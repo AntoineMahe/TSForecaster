@@ -1,0 +1,20 @@
+version: "3.6"
+services:
+    forcasttraining:
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        deploy:
+            resources:
+                reservations:
+                    devices:
+                    - driver: "nvidia"
+                      device_ids: ["0"]
+                      capabilities: [gpu]
+        volumes:
+            - /home/nol/Workspace/DockerWorkspace/remotelog/Forecast:/log
+            - /home/nol/Workspace/DockerWorkspace/data/Forecast:/data
+            - /home/nol/Workspace/DockerWorkspace/model/Forecast:/model 
+            - /home/nol/Workspace/DockerWorkspace/result/Forecast:/result 
+        command: python3 tf_tutorials/time_series_forcast.py
+
