@@ -16,5 +16,5 @@ services:
             - /home/nol/Workspace/DockerWorkspace/data/Forecast:/data
             - /home/nol/Workspace/DockerWorkspace/model/Forecast:/model 
             - /home/nol/Workspace/DockerWorkspace/result/Forecast:/result 
-        command: python3 tf_tutorials/time_series_forcast.py
+        command: python3 model/train_and_test.py
 

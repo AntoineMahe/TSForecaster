@@ -1,7 +1,6 @@
 h5py
 numpy
 pandas
-seaborn
 scikit-learn
 tables
 matplotlib

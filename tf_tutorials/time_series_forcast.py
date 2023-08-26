@@ -8,7 +8,6 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import tensorflow as tf
 
 mpl.rcParams['figure.figsize'] = (8, 6)
@@ -67,16 +66,16 @@ df['Year sin'] = np.sin(timestamp_s * (2 * np.pi / year))
 df['Year cos'] = np.cos(timestamp_s * (2 * np.pi / year))
 
 
-# determining relevent frequency of data :
-
-fft = tf.signal.rfft(df['T (degC)'])
-f_per_dataset = np.arange(0, len(fft))
-
-n_samples_h = len(df['T (degC)'])
-hours_per_year = 24*365.2524
-years_per_dataset = n_samples_h/(hours_per_year)
-
-f_per_year = f_per_dataset/years_per_dataset
+# # determining relevent frequency of data :
+#
+# fft = tf.signal.rfft(df['T (degC)'])
+# f_per_dataset = np.arange(0, len(fft))
+#
+# n_samples_h = len(df['T (degC)'])
+# hours_per_year = 24*365.2524
+# years_per_dataset = n_samples_h/(hours_per_year)
+#
+# f_per_year = f_per_dataset/years_per_dataset
 # plt.step(f_per_year, np.abs(fft))
 # plt.xscale('log')
 # plt.ylim(0, 400000)
@@ -493,7 +492,7 @@ def test_residual_lstm_model_multioutput():
     residual_lstm = ResidualWrapper(
         tf.keras.Sequential([
                 tf.keras.layers.LSTM(32, return_sequences=True),
-            tf.keras.layers.Dense(
+                tf.keras.layers.Dense(
                         num_features,
                         # The predicted deltas should start small.
                         # Therefore, initialize the output layer with zeros.
@@ -649,49 +648,46 @@ class FeedBack(tf.keras.Model):
         self.lstm_rnn = tf.keras.layers.RNN(self.lstm_cell, return_state=True)
         self.dense = tf.keras.layers.Dense(num_features)
 
-feedback_model = FeedBack(units=32, out_steps=OUT_STEPS)
+    def warmup(self, inputs):
+        # inputs.shape => (batch, time, features)
+        # x.shape => (batch, lstm_units)
+        x, *state = self.lstm_rnn(inputs)
 
-def warmup(self, inputs):
-    # inputs.shape => (batch, time, features)
-    # x.shape => (batch, lstm_units)
-    x, *state = self.lstm_rnn(inputs)
-
-    # predictions.shape => (batch, features)
-    prediction = self.dense(x)
-    return prediction, state
-
-FeedBack.warmup = warmup
-prediction, state = feedback_model.warmup(multi_window.example[0])
-
-def call(self, inputs, training=None):
-    # Use a TensorArray to capture dynamically unrolled outputs.
-    predictions = []
-    # Initialize the LSTM state.
-    prediction, state = self.warmup(inputs)
-
-    # Insert the first prediction.
-    predictions.append(prediction)
-
-    # Run the rest of the prediction steps.
-    for n in range(1, self.out_steps):
-        # Use the last prediction as input.
-        x = prediction
-        # Execute one lstm step.
-        x, state = self.lstm_cell(x, states=state,
-                                  training=training)
-        # Convert the lstm output to a prediction.
+        # predictions.shape => (batch, features)
         prediction = self.dense(x)
-        # Add the prediction to the output.
+        return prediction, state
+
+    def call(self, inputs, training=None):
+        # Use a TensorArray to capture dynamically unrolled outputs.
+        predictions = []
+        # Initialize the LSTM state.
+        prediction, state = self.warmup(inputs)
+
+        # Insert the first prediction.
         predictions.append(prediction)
 
-    # predictions.shape => (time, batch, features)
-    predictions = tf.stack(predictions)
-    # predictions.shape => (batch, time, features)
-    predictions = tf.transpose(predictions, [1, 0, 2])
-    return predictions
+        # Run the rest of the prediction steps.
+        for n in range(1, self.out_steps):
+            # Use the last prediction as input.
+            x = prediction
+            # Execute one lstm step.
+            x, state = self.lstm_cell(x, states=state,
+                                      training=training)
+            # Convert the lstm output to a prediction.
+            prediction = self.dense(x)
+            # Add the prediction to the output.
+            predictions.append(prediction)
+
+        # predictions.shape => (time, batch, features)
+        predictions = tf.stack(predictions)
+        # predictions.shape => (batch, time, features)
+        predictions = tf.transpose(predictions, [1, 0, 2])
+        return predictions
+
+feedback_model = FeedBack(units=32, out_steps=OUT_STEPS)
+prediction, state = feedback_model.warmup(multi_window.example[0])
 
 def test_autoregressive():
-    FeedBack.call = call
 
     history = compile_and_fit(feedback_model, multi_window)
 
