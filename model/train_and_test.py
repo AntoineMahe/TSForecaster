@@ -171,12 +171,12 @@ def test_dense():
     performance['Dense'] = dense.evaluate(multi_output_single_step_window.test, verbose=0)
     wide_window.plot(model=dense, plot_col='close', plot_name="ltc_dense")
 
+
+# test_baseline()
+# test_linear()
+# test_dense()
+
 # let's try to use model that take into account the different time step
-
-test_baseline()
-test_linear()
-test_dense()
-
 for name, value in performance.items():
     print(f'{name:15s}: {value[1]:0.4f}')
 
@@ -193,11 +193,12 @@ def test_multi_step_dense():
 
     ])
 
-    history = compile_and_fit(multi_step_dense, conv_window)
-    val_performance['Multi step dense'] = multi_step_dense.evaluate(conv_window.val)
-    performance['Multi step dense'] = multi_step_dense.evaluate(conv_window.test, verbose=0)
+    history = compile_and_fit(multi_step_dense, multi_output_conv_window)
+    val_performance['Multi step dense'] = multi_step_dense.evaluate(multi_output_conv_window.val)
+    performance['Multi step dense'] = multi_step_dense.evaluate(multi_output_conv_window.test, verbose=0)
 
-    wide_conv_window.plot(model=linear, plot_col='close', plot_name="ltc_dense_multi")
+    # FIXME shape issue
+    #multi_output_wide_conv_window.plot(model=multi_step_dense, plot_col='close', plot_name="ltc_dense_multi")
 # conv model
 
 def test_conv_model():
@@ -211,13 +212,13 @@ def test_conv_model():
 
     print("Conv model on `conv_window`")
     print('Input shape:', conv_window.example[0].shape)
-    print('Output shape:', conv_model(conv_window.example[0]).shape)
+    print('Output shape:', conv_model(multi_output_conv_window.example[0]).shape)
 
-    history = compile_and_fit(conv_model, conv_window)
+    history = compile_and_fit(conv_model, multi_output_conv_window)
 
-    val_performance['Conv'] = conv_model.evaluate(conv_window.val)
-    performance['Conv'] = conv_model.evaluate(conv_window.test, verbose=0)
-    wide_conv_window.plot(model=conv_model, plot_col='close', plot_name="ltc_conv" )
+    val_performance['Conv'] = conv_model.evaluate(multi_output_conv_window.val)
+    performance['Conv'] = conv_model.evaluate(multi_output_conv_window.test, verbose=0)
+    multi_output_wide_conv_window.plot(model=conv_model, plot_col='close', plot_name="ltc_conv" )
 
 # lstm model
 def test_lstm_model():
@@ -227,11 +228,18 @@ def test_lstm_model():
             # Shape => [batch, time, features]
             tf.keras.layers.Dense(units=1)
     ])
-    history = compile_and_fit(lstm_model, wide_window)
+    history = compile_and_fit(lstm_model, multi_output_wide_window)
 
-    val_performance['LSTM'] = lstm_model.evaluate(wide_window.val)
-    performance['LSTM'] = lstm_model.evaluate(wide_window.test, verbose=0)
+    val_performance['LSTM'] = lstm_model.evaluate(multi_output_wide_window.val)
+    performance['LSTM'] = lstm_model.evaluate(multi_output_wide_window.test, verbose=0)
 
-    wide_window.plot(model=lstm_model, plot_col='close', plot_name="ltc_lstm")
+    # FIXME shape issue
+    multi_output_wide_window.plot(model=lstm_model, plot_col='close', plot_name="ltc_lstm")
 
 
+# test_multi_step_dense()
+# test_baseline()
+# test_linear()
+# test_dense()
+# test_conv_model()
+test_lstm_model()
