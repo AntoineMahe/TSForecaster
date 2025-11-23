@@ -1,41 +1,64 @@
 #!/bin/bash
-# Simple TensorBoard launcher for Forcast experiments
+# TensorBoard launcher for Forcast experiments
+# TensorBoard is now part of the main docker-compose.yaml
 
-# Default port
+set -e
+
+CONTAINER_NAME="forcast_tensorboard"
 PORT=${1:-6006}
 
 # Check if logs directory exists
 if [ ! -d "logs/tensorboard" ]; then
-    echo "Error: logs/tensorboard directory not found"
-    echo "Have you run any training experiments yet?"
-    exit 1
+    echo "Warning: logs/tensorboard directory not found"
+    echo "Creating directory..."
+    mkdir -p logs/tensorboard
 fi
 
 # Count experiments
-NUM_EXPERIMENTS=$(find logs/tensorboard -mindepth 1 -maxdepth 1 -type d | wc -l)
-
-if [ $NUM_EXPERIMENTS -eq 0 ]; then
-    echo "No experiments found. Run a training first!"
-    exit 1
-fi
+NUM_EXPERIMENTS=$(find logs/tensorboard -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
 
 echo "============================================"
 echo "  Forcast TensorBoard Viewer"
 echo "============================================"
 echo ""
-echo "Found $NUM_EXPERIMENTS experiment(s):"
-find logs/tensorboard -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort | sed 's/^/  - /'
-echo ""
-echo "Starting TensorBoard on port $PORT..."
-echo ""
-echo "Access at: http://localhost:$PORT"
-echo ""
-echo "To stop: docker compose -f docker-compose.tensorboard.yaml down"
-echo "============================================"
-echo ""
 
-# Stop existing tensorboard if running
-docker compose -f docker-compose.tensorboard.yaml down 2>/dev/null
+if [ $NUM_EXPERIMENTS -eq 0 ]; then
+    echo "No experiments found yet."
+    echo "Run a training first with: ./train.sh --product btc_eur_5m --model MLP --epochs 10"
+    echo ""
+    echo "TensorBoard will still start and auto-detect experiments as they appear."
+    echo ""
+else
+    echo "Found $NUM_EXPERIMENTS experiment(s):"
+    find logs/tensorboard -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort | sed 's/^/  - /'
+    echo ""
+fi
 
-# Start TensorBoard with custom port
-TENSORBOARD_PORT=$PORT docker compose -f docker-compose.tensorboard.yaml up
+# Check if container is running
+if docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
+    echo "TensorBoard is already running!"
+    echo ""
+    echo "Access at: http://localhost:${PORT}"
+    echo ""
+    echo "To restart: docker compose restart tensorboard"
+    echo "To stop:    docker compose stop tensorboard"
+    echo "View logs:  docker logs ${CONTAINER_NAME} -f"
+    echo "============================================"
+else
+    echo "Starting TensorBoard on port $PORT..."
+    echo ""
+
+    # Start TensorBoard service
+    TENSORBOARD_PORT=$PORT docker compose up -d tensorboard
+
+    # Wait a moment for startup
+    sleep 2
+
+    echo "TensorBoard started!"
+    echo ""
+    echo "Access at: http://localhost:${PORT}"
+    echo ""
+    echo "To stop:   docker compose stop tensorboard"
+    echo "View logs: docker logs ${CONTAINER_NAME} -f"
+    echo "============================================"
+fi

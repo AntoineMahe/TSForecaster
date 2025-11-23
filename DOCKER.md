@@ -5,21 +5,22 @@
 Forcast uses a **long-running container** approach for efficient development:
 
 - **forcast_training**: Long-running GPU-enabled container that stays alive
-- **postgres**: External database from timeseriesdb project
-- **tensorboard**: Separate lightweight visualization container
+- **forcast_tensorboard**: Lightweight visualization container (auto-started)
+- **postgres**: External database from timeseriesdb project (shared)
 
 ## Quick Start
 
-### 1. Start the Training Container
+### 1. Start All Services
 
 ```bash
 docker compose up -d
 ```
 
-This starts the `forcast_training` container which:
-- Installs the timeseriesdb package
-- Stays running in the background
-- Keeps all code mounted for live development
+This starts both containers:
+- **forcast_training**: Installs timeseriesdb, stays running
+- **forcast_tensorboard**: TensorBoard on port 6006
+
+All code is mounted for live development.
 
 ### 2. Run Training
 
@@ -101,14 +102,19 @@ docker compose down && docker compose build && docker compose up -d
 
 ## TensorBoard
 
-TensorBoard runs in a **separate lightweight container**:
+TensorBoard runs in a **separate lightweight container** that auto-starts with `docker compose up`:
 
 ```bash
-./tensorboard.sh                 # Start TensorBoard
-# Access at http://localhost:6006
+# TensorBoard is already running!
+# Just open: http://localhost:6006
 
-# Stop TensorBoard
-docker compose -f docker-compose.tensorboard.yaml down
+# Or use helper script for status:
+./tensorboard.sh
+
+# Manage TensorBoard:
+docker compose stop tensorboard      # Stop only TensorBoard
+docker compose restart tensorboard   # Restart TensorBoard
+docker logs forcast_tensorboard -f   # View logs
 ```
 
 ---
