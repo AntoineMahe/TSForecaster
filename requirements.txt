@@ -2,9 +2,8 @@
 tensorflow>=2.15.0
 keras>=3.0.0
 
-# Database
-sqlalchemy>=2.0.0
-psycopg>=3.2.0
+# Database - timeseriesdb package (shared with pytrading)
+-e ../timeseriesdb
 python-dotenv>=1.0.0
 
 # Data Processing

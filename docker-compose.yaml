@@ -1,38 +1,16 @@
 version: "3.8"
 
-services:
-    postgres:
-        image: postgres:latest
-        container_name: forcast_postgres
-        restart: unless-stopped
-        volumes:
-            - ./postgres-data:/var/lib/postgresql/data
-        ports:
-            - "${POSTGRES_PORT:-5432}:5432"
-        environment:
-            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
-            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
-            POSTGRES_DB: ${POSTGRES_DB:-forcast}
-            PGDATA: /var/lib/postgresql/data/pgdata
-        env_file:
-            - .env
-        networks:
-            - forcast_network
-        healthcheck:
-            test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forcast_user}"]
-            interval: 10s
-            timeout: 5s
-            retries: 5
+# This docker-compose uses the timeseriesdb PostgreSQL database
+# Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker-compose up -d postgres
 
+services:
     forcasttraining:
         build:
-            context: .
-            dockerfile: docker/Dockerfile
+            context: ..
+            dockerfile: Forcast/docker/Dockerfile
         container_name: forcast_training
         restart: "no"
-        depends_on:
-            postgres:
-                condition: service_healthy
+        # No depends_on - uses external timeseriesdb postgres container
         deploy:
             resources:
                 reservations:
@@ -49,15 +27,17 @@ services:
             TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
             TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
         volumes:
-            - ./:/app
-            - ./logs:/app/logs
-            - ./checkpoints:/app/checkpoints
-            - ./results:/app/results
-        working_dir: /app
+            - ./:/app/Forcast
+            - ./logs:/app/Forcast/logs
+            - ./checkpoints:/app/Forcast/checkpoints
+            - ./results:/app/Forcast/results
+        working_dir: /app/Forcast
         networks:
-            - forcast_network
+            - timeseriesdb_network
         command: python3 model/train_and_test.py
 
+# Use the timeseriesdb network to access postgres container
 networks:
-    forcast_network:
-        driver: bridge
+    timeseriesdb_network:
+        external: true
+        name: timeseriesdb_timeseriesdb_network
