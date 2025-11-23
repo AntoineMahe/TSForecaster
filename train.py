@@ -17,6 +17,7 @@ from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
 from models import MLP
 from trainer import Trainer
+from visualize import quick_analysis
 
 
 def setup_logging(config):
@@ -119,6 +120,30 @@ def main():
         logger.info(f"Test Results:")
         logger.info(f"  Loss: {test_loss:.6f}")
         logger.info(f"  MAE:  {test_mae:.6f}")
+
+        # Generate visualizations
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 6: Generating visualizations")
+        logger.info("=" * 70)
+
+        # Define denormalization function if needed
+        def denormalize_fn(data):
+            # Get target feature index
+            target_idx = config.data.features.index(config.data.target_column)
+            # Denormalize using pipeline statistics
+            return data * pipeline.feature_std[target_idx] + pipeline.feature_mean[target_idx]
+
+        try:
+            vis_results = quick_analysis(
+                model=model,
+                test_dataset=test_dataset,
+                experiment_name=config.experiment_name,
+                result_dir=config.logging.result_dir,
+                denormalize_fn=denormalize_fn
+            )
+            logger.info(f"Visualizations saved to: {vis_results['result_dir']}")
+        except Exception as e:
+            logger.warning(f"Could not generate visualizations: {e}")
 
         # Save final summary
         logger.info("\n" + "=" * 70)
