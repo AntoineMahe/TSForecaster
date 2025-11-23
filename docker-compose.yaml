@@ -1,9 +1,38 @@
-version: "3.6"
+version: "3.8"
+
 services:
+    postgres:
+        image: postgres:latest
+        container_name: forcast_postgres
+        restart: unless-stopped
+        volumes:
+            - ./postgres-data:/var/lib/postgresql/data
+        ports:
+            - "${POSTGRES_PORT:-5432}:5432"
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+            POSTGRES_DB: ${POSTGRES_DB:-forcast}
+            PGDATA: /var/lib/postgresql/data/pgdata
+        env_file:
+            - .env
+        networks:
+            - forcast_network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forcast_user}"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
     forcasttraining:
         build:
             context: .
             dockerfile: docker/Dockerfile
+        container_name: forcast_training
+        restart: "no"
+        depends_on:
+            postgres:
+                condition: service_healthy
         deploy:
             resources:
                 reservations:
@@ -11,10 +40,24 @@ services:
                     - driver: "nvidia"
                       device_ids: ["0"]
                       capabilities: [gpu]
+        environment:
+            POSTGRES_HOST: postgres
+            POSTGRES_PORT: 5432
+            POSTGRES_DB: ${POSTGRES_DB:-forcast}
+            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+            TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
+            TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
         volumes:
-            - /home/nol/Workspace/DockerWorkspace/remotelog/Forecast:/log
-            - /home/nol/Workspace/DockerWorkspace/data/Forecast:/data
-            - /home/nol/Workspace/DockerWorkspace/model/Forecast:/model 
-            - /home/nol/Workspace/DockerWorkspace/result/Forecast:/result 
+            - ./:/app
+            - ./logs:/app/logs
+            - ./checkpoints:/app/checkpoints
+            - ./results:/app/results
+        working_dir: /app
+        networks:
+            - forcast_network
         command: python3 model/train_and_test.py
 
+networks:
+    forcast_network:
+        driver: bridge
