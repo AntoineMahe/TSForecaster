@@ -120,22 +120,139 @@ Run: `python3 tests/test_*.py` or `pytest tests/ -v`
 
 ## Docker Setup
 
+**Status**: ✅ Fully operational (2025-11-23)
+
+### Current Configuration
+
+**Base Image**: `nvcr.io/nvidia/tensorflow:25.02-tf2-py3` (TensorFlow 2.x, Python 3.12.3, CUDA support)
+
+**Architecture**: Single training container connecting to external timeseriesdb PostgreSQL database
+
 ```yaml
 services:
-    postgres:
-        image: postgres:latest
-        volumes: [./postgres-data:/var/lib/postgresql/data]
-        environment: {POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB}
-
     forcasttraining:
-        build: {context: ., dockerfile: docker/Dockerfile}
-        depends_on: [postgres]
-        environment: {POSTGRES_HOST: postgres}
-        volumes: [./logs:/log, ./checkpoints:/model, ./results:/result]
+        build:
+            context: ..  # Parent directory (contains both Forcast/ and timeseriesdb/)
+            dockerfile: Forcast/docker/Dockerfile
+        container_name: forcast_training
+        restart: "no"
+        environment:
+            POSTGRES_HOST: postgres  # References timeseriesdb_postgres container
+            POSTGRES_PORT: 5432
+            POSTGRES_DB: ${POSTGRES_DB:-forcast}
+            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        volumes:
+            - ./:/app/Forcast  # Live code mounting for development
+            - ./logs:/app/Forcast/logs
+            - ./checkpoints:/app/Forcast/checkpoints
+            - ./results:/app/Forcast/results
+        networks:
+            - timeseriesdb_network  # External network from timeseriesdb project
         deploy:
             resources:
                 reservations:
-                    devices: [{driver: nvidia, device_ids: ["0"], capabilities: [gpu]}]
+                    devices:
+                    - driver: "nvidia"
+                      device_ids: ["0"]
+                      capabilities: [gpu]
+
+networks:
+    timeseriesdb_network:
+        external: true
+        name: timeseriesdb_timeseriesdb_network
+```
+
+### Dockerfile Structure
+
+```dockerfile
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+
+WORKDIR /app
+
+# 1. Install system dependencies (PostgreSQL client libraries)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Install psycopg[binary] standalone (includes libpq)
+RUN pip install -U 'psycopg[binary]>=3.2.0'
+
+# 3. Copy and install timeseriesdb package
+COPY timeseriesdb /app/timeseriesdb
+RUN pip install -e /app/timeseriesdb
+
+# 4. Copy Forcast project and install requirements
+COPY Forcast /app/Forcast
+WORKDIR /app/Forcast
+RUN pip install -U tensorflow>=2.15.0 keras>=3.0.0 \
+    python-dotenv>=1.0.0 \
+    numpy>=1.24.0 pandas>=2.0.0 scikit-learn>=1.3.0 \
+    h5py>=3.10.0 tables>=3.9.0 \
+    matplotlib>=3.7.0 seaborn>=0.13.0 \
+    pytest>=7.4.0 pytest-cov>=4.1.0 \
+    pyyaml>=6.0.0 tqdm>=4.66.0
+```
+
+**Critical Installation Order**:
+1. System packages (`libpq-dev`) before Python packages
+2. `psycopg[binary]` before timeseriesdb (provides standalone libpq)
+3. timeseriesdb before Forcast requirements (dependency order)
+
+### Prerequisites
+
+1. **timeseriesdb PostgreSQL running**:
+   ```bash
+   cd ../timeseriesdb
+   docker compose up -d postgres
+   ```
+
+2. **Environment variables** (`.env` in Forcast directory):
+   ```bash
+   POSTGRES_HOST=postgres  # Container name in timeseriesdb network
+   POSTGRES_PORT=5432
+   POSTGRES_DB=forcast
+   POSTGRES_USER=forcast_user
+   POSTGRES_PASSWORD=<your-password>
+   ```
+
+### Build and Run
+
+```bash
+# Build image (from Forcast directory)
+docker compose build forcasttraining
+
+# Test database connection
+docker compose run --rm forcasttraining python3 test_docker_db.py
+
+# Run integration tests
+docker compose run --rm forcasttraining python3 tests/test_database_integration.py
+
+# Start training (when implemented)
+docker compose up forcasttraining
+```
+
+### Verified Capabilities
+
+✅ **Database connectivity**: Connects to timeseriesdb_postgres via external network
+✅ **Data access**: 14 cryptocurrency products available (BTC, ETH, LTC with 5m/1h/1d granularities)
+✅ **Integration tests**: All 8 tests passing (connection, data retrieval, train/val/test split)
+✅ **GPU support**: NVIDIA runtime with CUDA/cuDNN
+✅ **Live development**: Code mounted as volume for iterative development
+
+### Troubleshooting
+
+**Problem**: `no pq wrapper available` error
+**Solution**: Ensure `libpq-dev` installed and `psycopg[binary]` installed before timeseriesdb
+
+**Problem**: `cannot import name 'TypeAliasType'` from typing_extensions
+**Solution**: Use TensorFlow 25.02 (Python 3.12.3), not 23.03 (Python 3.8)
+
+**Problem**: Cannot connect to database
+**Solution**: Verify timeseriesdb postgres is running and network is created:
+```bash
+cd ../timeseriesdb && docker compose up -d postgres
+docker network ls | grep timeseriesdb
 ```
 
 ## Migration Phases
@@ -150,26 +267,33 @@ services:
 
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
-- ✅ Testing framework with database integration tests
+- ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
+- ✅ Testing framework with database integration tests (8/8 passing)
+- ✅ Database connectivity to external timeseriesdb PostgreSQL
 - Tutorial code in `model/` (WindowGenerator, Baseline/ResidualWrapper/FeedBack, train_and_test.py)
 
-**Data**: Currently HDF5 (`/data/LTC_EUR.h5`) → migrate to PostgreSQL via timeseriesdb
+**Data**: Available in PostgreSQL via timeseriesdb (14 products including BTC/ETH/LTC with 5m/1h/1d granularities)
 
 ## Key Commands
 
 ```bash
-# Setup
-pip install -r requirements.txt  # Includes timeseriesdb package
-cd ../timeseriesdb && docker-compose up -d postgres
-# Data already available from timeseriesdb (shared with pytrading)
+# Prerequisites
+cd ../timeseriesdb && docker compose up -d postgres  # Start PostgreSQL
 
-# Test database connection
-python3 tests/test_database_integration.py
-pytest tests/ -v
+# Docker workflow (recommended)
+docker compose build forcasttraining  # Build training container
+docker compose run --rm forcasttraining python3 test_docker_db.py  # Test DB connection
+docker compose run --rm forcasttraining python3 tests/test_database_integration.py  # Run tests
+docker compose up forcasttraining  # Start training (when implemented)
 
-# Run training (when implemented)
-python3 model/train_and_test.py --model LSTM --data btc_eur_5m --epochs 20
-docker-compose up forcasttraining
+# Local development (requires venv)
+pip install -e ../timeseriesdb  # Install timeseriesdb package
+pip install -r requirements.txt  # Install Forcast requirements
+python3 tests/test_database_integration.py  # Run tests locally
+pytest tests/ -v  # Run with pytest
+
+# Training (when implemented)
+docker compose run --rm forcasttraining python3 model/train_and_test.py --model LSTM --data btc_eur_5m --epochs 20
 ```
 
 ## Design Principles

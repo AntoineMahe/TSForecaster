@@ -1,14 +1,35 @@
 # This docker-compose uses the timeseriesdb PostgreSQL database
-# Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker-compose up -d postgres
+# Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker compose up -d postgres
 
 services:
     forcasttraining:
-        build:
-            context: ..
-            dockerfile: Forcast/docker/Dockerfile
         container_name: forcast_training
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
         restart: "no"
         # No depends_on - uses external timeseriesdb postgres container
+        environment:
+            POSTGRES_HOST: timeseriesdb_postgres  # External container
+            POSTGRES_PORT: 5432
+            POSTGRES_DB: ${POSTGRES_DB:-forcast}
+            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env file}
+            TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
+            TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
+        env_file:
+            - .env
+        volumes:
+            # Mount code for development
+            - ./:/app
+            # Mount timeseriesdb for runtime installation
+            - ../timeseriesdb:/opt/timeseriesdb
+            # Persistent volumes for outputs
+            - ./logs:/app/logs
+            - ./checkpoints:/app/checkpoints
+            - ./results:/app/results
+        networks:
+            - timeseriesdb_network
         deploy:
             resources:
                 reservations:
@@ -16,23 +37,11 @@ services:
                     - driver: "nvidia"
                       device_ids: ["0"]
                       capabilities: [gpu]
-        environment:
-            POSTGRES_HOST: postgres
-            POSTGRES_PORT: 5432
-            POSTGRES_DB: ${POSTGRES_DB:-forcast}
-            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
-            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-            TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
-            TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
-        volumes:
-            - ./:/app/Forcast
-            - ./logs:/app/Forcast/logs
-            - ./checkpoints:/app/Forcast/checkpoints
-            - ./results:/app/Forcast/results
-        working_dir: /app/Forcast
-        networks:
-            - timeseriesdb_network
-        command: python3 model/train_and_test.py
+        entrypoint: ["/bin/bash", "-c"]
+        command:
+            - |
+              pip install -e /opt/timeseriesdb
+              python3 model/train_and_test.py
 
 # Use the timeseriesdb network to access postgres container
 networks:
