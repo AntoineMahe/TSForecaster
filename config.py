@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""
+Configuration management for Forcast training.
+Combines environment variables (.env) with command-line arguments.
+"""
+
+import os
+import argparse
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Optional, List
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DataConfig:
+    """Data-related configuration."""
+    product: str  # e.g., 'btc_eur_5m'
+    sequence_length: int = 12  # Input window size
+    forecast_horizon: int = 1  # Number of steps to predict
+    train_ratio: float = 0.7
+    val_ratio: float = 0.2
+    test_ratio: float = 0.1
+    features: List[str] = field(default_factory=lambda: ['open', 'high', 'low', 'close', 'volume'])
+    target_column: str = 'close'
+
+
+@dataclass
+class ModelConfig:
+    """Model architecture configuration."""
+    model_type: str  # e.g., 'MLP', 'LSTM', 'CNN'
+    hidden_units: List[int] = field(default_factory=lambda: [64, 32])
+    dropout: float = 0.1
+    activation: str = 'relu'
+
+
+@dataclass
+class TrainingConfig:
+    """Training loop configuration."""
+    batch_size: int = 32
+    epochs: int = 100
+    learning_rate: float = 0.001
+    optimizer: str = 'adam'
+    loss: str = 'mse'
+    patience: int = 10  # Early stopping patience
+
+    # Advanced training schemes
+    training_scheme: str = 'uniform'  # 'uniform', 'per', 'grad', 'coteaching'
+
+    # PER (Prioritized Experience Replay) parameters
+    per_alpha: Optional[float] = None
+    per_beta: Optional[float] = None
+    per_epsilon: float = 1e-7
+    per_refresh_rate: Optional[int] = None
+
+    # GRAD (Gradient-based) parameters
+    superbatch_size: Optional[int] = None
+
+    # Co-teaching parameters
+    tau: Optional[float] = None
+    k_iter: Optional[int] = None
+
+
+@dataclass
+class LoggingConfig:
+    """Logging and checkpointing configuration."""
+    log_dir: Path = field(default_factory=lambda: Path('./logs'))
+    checkpoint_dir: Path = field(default_factory=lambda: Path('./checkpoints'))
+    result_dir: Path = field(default_factory=lambda: Path('./results'))
+    tensorboard_dir: Path = field(default_factory=lambda: Path('./logs/tensorboard'))
+    log_frequency: int = 10  # Log every N batches
+    save_best_only: bool = True
+
+
+@dataclass
+class Config:
+    """Complete configuration for Forcast training."""
+    data: DataConfig
+    model: ModelConfig
+    training: TrainingConfig
+    logging: LoggingConfig
+
+    # Experiment metadata
+    experiment_name: Optional[str] = None
+    seed: int = 42
+
+    def __post_init__(self):
+        """Create directories and validate configuration."""
+        if self.experiment_name is None:
+            self.experiment_name = self._generate_experiment_name()
+
+        self._create_directories()
+        self._validate()
+
+    def _generate_experiment_name(self) -> str:
+        """Generate experiment name from config."""
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        return f"{self.model.model_type}_{self.data.product}_{timestamp}"
+
+    def _create_directories(self):
+        """Create necessary directories."""
+        for dir_path in [
+            self.logging.log_dir,
+            self.logging.checkpoint_dir,
+            self.logging.result_dir,
+            self.logging.tensorboard_dir
+        ]:
+            dir_path.mkdir(parents=True, exist_ok=True)
+
+    def _validate(self):
+        """Validate configuration parameters."""
+        # Check training scheme requirements
+        scheme = self.training.training_scheme.lower()
+
+        if scheme == 'per':
+            required = ['per_alpha', 'per_beta', 'per_refresh_rate']
+            missing = [p for p in required if getattr(self.training, p) is None]
+            if missing:
+                raise ValueError(
+                    f"PER training scheme requires: {', '.join(missing)}"
+                )
+
+        elif scheme == 'grad':
+            if self.training.superbatch_size is None:
+                raise ValueError(
+                    "GRAD training scheme requires superbatch_size parameter"
+                )
+
+        elif scheme == 'coteaching':
+            if self.training.tau is None or self.training.k_iter is None:
+                raise ValueError(
+                    "Co-teaching requires tau and k_iter parameters"
+                )
+
+        elif scheme not in ['uniform']:
+            raise ValueError(
+                f"Unknown training scheme: '{scheme}'. "
+                f"Supported: uniform, per, grad, coteaching"
+            )
+
+        # Validate data split ratios
+        total_ratio = self.data.train_ratio + self.data.val_ratio + self.data.test_ratio
+        if not 0.99 <= total_ratio <= 1.01:
+            raise ValueError(
+                f"Data split ratios must sum to 1.0, got {total_ratio}"
+            )
+
+
+def parse_args() -> Config:
+    """Parse command-line arguments and create Config object."""
+    parser = argparse.ArgumentParser(
+        description='Train time-series forecasting models',
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
+
+    # Data arguments
+    data_group = parser.add_argument_group('data', 'Data configuration')
+    data_group.add_argument('--product', type=str, required=True,
+                           help='Product to train on (e.g., btc_eur_5m)')
+    data_group.add_argument('--sequence-length', type=int, default=12,
+                           help='Input sequence length')
+    data_group.add_argument('--forecast-horizon', type=int, default=1,
+                           help='Number of steps to forecast')
+    data_group.add_argument('--train-ratio', type=float, default=0.7)
+    data_group.add_argument('--val-ratio', type=float, default=0.2)
+    data_group.add_argument('--test-ratio', type=float, default=0.1)
+    data_group.add_argument('--target-column', type=str, default='close')
+
+    # Model arguments
+    model_group = parser.add_argument_group('model', 'Model architecture')
+    model_group.add_argument('--model', type=str, required=True,
+                            help='Model type (MLP, LSTM, CNN, etc.)')
+    model_group.add_argument('--hidden-units', type=int, nargs='+', default=[64, 32])
+    model_group.add_argument('--dropout', type=float, default=0.1)
+    model_group.add_argument('--activation', type=str, default='relu')
+
+    # Training arguments
+    train_group = parser.add_argument_group('training', 'Training configuration')
+    train_group.add_argument('--batch-size', type=int, default=32)
+    train_group.add_argument('--epochs', type=int, default=100)
+    train_group.add_argument('--learning-rate', type=float, default=0.001)
+    train_group.add_argument('--optimizer', type=str, default='adam')
+    train_group.add_argument('--loss', type=str, default='mse')
+    train_group.add_argument('--patience', type=int, default=10)
+    train_group.add_argument('--training-scheme', type=str, default='uniform',
+                            choices=['uniform', 'per', 'grad', 'coteaching'])
+
+    # PER arguments
+    per_group = parser.add_argument_group('per', 'Prioritized Experience Replay')
+    per_group.add_argument('--per-alpha', type=float)
+    per_group.add_argument('--per-beta', type=float)
+    per_group.add_argument('--per-epsilon', type=float, default=1e-7)
+    per_group.add_argument('--per-refresh-rate', type=int)
+
+    # GRAD arguments
+    grad_group = parser.add_argument_group('grad', 'Gradient-based sampling')
+    grad_group.add_argument('--superbatch-size', type=int)
+
+    # Co-teaching arguments
+    coteach_group = parser.add_argument_group('coteaching', 'Co-teaching')
+    coteach_group.add_argument('--tau', type=float)
+    coteach_group.add_argument('--k-iter', type=int)
+
+    # Logging arguments
+    log_group = parser.add_argument_group('logging', 'Logging configuration')
+    log_group.add_argument('--log-dir', type=Path, default=Path('./logs'))
+    log_group.add_argument('--checkpoint-dir', type=Path, default=Path('./checkpoints'))
+    log_group.add_argument('--result-dir', type=Path, default=Path('./results'))
+    log_group.add_argument('--experiment-name', type=str)
+    log_group.add_argument('--log-frequency', type=int, default=10)
+
+    # Misc arguments
+    parser.add_argument('--seed', type=int, default=42)
+
+    args = parser.parse_args()
+
+    # Build Config from args
+    config = Config(
+        data=DataConfig(
+            product=args.product,
+            sequence_length=args.sequence_length,
+            forecast_horizon=args.forecast_horizon,
+            train_ratio=args.train_ratio,
+            val_ratio=args.val_ratio,
+            test_ratio=args.test_ratio,
+            target_column=args.target_column,
+        ),
+        model=ModelConfig(
+            model_type=args.model,
+            hidden_units=args.hidden_units,
+            dropout=args.dropout,
+            activation=args.activation,
+        ),
+        training=TrainingConfig(
+            batch_size=args.batch_size,
+            epochs=args.epochs,
+            learning_rate=args.learning_rate,
+            optimizer=args.optimizer,
+            loss=args.loss,
+            patience=args.patience,
+            training_scheme=args.training_scheme,
+            per_alpha=args.per_alpha,
+            per_beta=args.per_beta,
+            per_epsilon=args.per_epsilon,
+            per_refresh_rate=args.per_refresh_rate,
+            superbatch_size=args.superbatch_size,
+            tau=args.tau,
+            k_iter=args.k_iter,
+        ),
+        logging=LoggingConfig(
+            log_dir=args.log_dir,
+            checkpoint_dir=args.checkpoint_dir,
+            result_dir=args.result_dir,
+            log_frequency=args.log_frequency,
+        ),
+        experiment_name=args.experiment_name,
+        seed=args.seed,
+    )
+
+    logger.info(f"Configuration loaded for experiment: {config.experiment_name}")
+    return config
