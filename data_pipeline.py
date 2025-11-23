@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""
+Data pipeline for time-series forecasting.
+Connects PostgreSQL database to tf.data.Dataset.
+"""
+
+import tensorflow as tf
+import numpy as np
+import pandas as pd
+import logging
+from typing import Tuple, Optional
+from datetime import datetime, timedelta
+
+from database.dbmanager import DBManager, get_training_data
+
+
+logger = logging.getLogger(__name__)
+
+
+class TimeSeriesDataPipeline:
+    """
+    Pipeline to load time-series data from PostgreSQL and create tf.data.Datasets.
+
+    Handles:
+    - Data loading from database
+    - Train/val/test splitting
+    - Normalization
+    - Window generation
+    - Batching and prefetching
+    """
+
+    def __init__(self, config):
+        """
+        Initialize data pipeline.
+
+        Args:
+            config: Configuration object with data parameters
+        """
+        self.config = config
+        self.logger = logging.getLogger(self.__class__.__name__)
+
+        # Normalization statistics (computed on training data)
+        self.feature_mean = None
+        self.feature_std = None
+
+        self.logger.info(f"Initialized pipeline for product: {config.data.product}")
+
+    def load_data_from_db(
+        self,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None
+    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        """
+        Load and split data from database.
+
+        Args:
+            start_time: Start timestamp (None = from beginning)
+            end_time: End timestamp (None = to end)
+
+        Returns:
+            Tuple of (train_df, val_df, test_df)
+        """
+        self.logger.info(f"Loading data from database: {self.config.data.product}")
+
+        with DBManager() as db:
+            # If no time range specified, get full data range
+            if start_time is None or end_time is None:
+                table_name = self.config.data.product
+                first_time, last_time = db.getTimeWindow(table_name)
+                if start_time is None:
+                    start_time = first_time
+                if end_time is None:
+                    end_time = last_time
+
+            self.logger.info(f"Time range: {start_time} to {end_time}")
+
+            # Get split data
+            train_df, val_df, test_df = get_training_data(
+                db,
+                self.config.data.product,
+                start_time,
+                end_time,
+                train_ratio=self.config.data.train_ratio,
+                val_ratio=self.config.data.val_ratio,
+                test_ratio=self.config.data.test_ratio
+            )
+
+        self.logger.info(
+            f"Data split: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+        )
+
+        return train_df, val_df, test_df
+
+    def normalize_data(
+        self,
+        train_df: pd.DataFrame,
+        val_df: pd.DataFrame,
+        test_df: pd.DataFrame
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Normalize data using training set statistics.
+
+        Args:
+            train_df, val_df, test_df: DataFrames with time-series data
+
+        Returns:
+            Tuple of normalized numpy arrays (train, val, test)
+        """
+        # Extract features
+        features = self.config.data.features
+        train_data = train_df[features].values
+        val_data = val_df[features].values
+        test_data = test_df[features].values
+
+        # Compute normalization statistics from training data
+        self.feature_mean = train_data.mean(axis=0)
+        self.feature_std = train_data.std(axis=0)
+
+        # Prevent division by zero
+        self.feature_std = np.where(self.feature_std == 0, 1.0, self.feature_std)
+
+        # Normalize
+        train_norm = (train_data - self.feature_mean) / self.feature_std
+        val_norm = (val_data - self.feature_mean) / self.feature_std
+        test_norm = (test_data - self.feature_mean) / self.feature_std
+
+        self.logger.info(
+            f"Normalized features: {features}\n"
+            f"  Mean: {self.feature_mean}\n"
+            f"  Std:  {self.feature_std}"
+        )
+
+        return train_norm, val_norm, test_norm
+
+    def create_windows(
+        self,
+        data: np.ndarray,
+        target_column_idx: int
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """
+        Create sliding windows for time-series forecasting.
+
+        Args:
+            data: Normalized data array (timesteps, features)
+            target_column_idx: Index of target column in features
+
+        Returns:
+            Tuple of (X, y) where:
+                X: (num_windows, sequence_length, num_features)
+                y: (num_windows, forecast_horizon, 1)
+        """
+        sequence_length = self.config.data.sequence_length
+        forecast_horizon = self.config.data.forecast_horizon
+
+        num_samples = len(data) - sequence_length - forecast_horizon + 1
+
+        if num_samples <= 0:
+            raise ValueError(
+                f"Not enough data for windowing: "
+                f"need {sequence_length + forecast_horizon} samples, "
+                f"got {len(data)}"
+            )
+
+        X = np.zeros((num_samples, sequence_length, data.shape[1]))
+        y = np.zeros((num_samples, forecast_horizon, 1))
+
+        for i in range(num_samples):
+            # Input window
+            X[i] = data[i:i + sequence_length]
+
+            # Target window (only target column)
+            y[i] = data[
+                i + sequence_length:i + sequence_length + forecast_horizon,
+                target_column_idx:target_column_idx + 1
+            ]
+
+        self.logger.info(
+            f"Created windows: X={X.shape}, y={y.shape} "
+            f"(seq_len={sequence_length}, horizon={forecast_horizon})"
+        )
+
+        return X, y
+
+    def create_dataset(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        batch_size: int,
+        shuffle: bool = False
+    ) -> tf.data.Dataset:
+        """
+        Create tf.data.Dataset from numpy arrays.
+
+        Args:
+            X: Input windows
+            y: Target windows
+            batch_size: Batch size
+            shuffle: Whether to shuffle data
+
+        Returns:
+            tf.data.Dataset
+        """
+        dataset = tf.data.Dataset.from_tensor_slices((X, y))
+
+        if shuffle:
+            # Shuffle with buffer size = dataset size
+            dataset = dataset.shuffle(buffer_size=len(X), reshuffle_each_iteration=True)
+
+        dataset = dataset.batch(batch_size)
+        dataset = dataset.prefetch(tf.data.AUTOTUNE)
+
+        return dataset
+
+    def build_datasets(
+        self,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None
+    ) -> Tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
+        """
+        Complete pipeline: load data, normalize, create windows, and build datasets.
+
+        Args:
+            start_time: Start time for data (None = from beginning)
+            end_time: End time for data (None = to end)
+
+        Returns:
+            Tuple of (train_dataset, val_dataset, test_dataset)
+        """
+        self.logger.info("=" * 70)
+        self.logger.info("Building datasets")
+        self.logger.info("=" * 70)
+
+        # 1. Load data from database
+        train_df, val_df, test_df = self.load_data_from_db(start_time, end_time)
+
+        # 2. Normalize
+        train_norm, val_norm, test_norm = self.normalize_data(train_df, val_df, test_df)
+
+        # 3. Get target column index
+        target_col = self.config.data.target_column
+        target_idx = self.config.data.features.index(target_col)
+        self.logger.info(f"Target column: {target_col} (index {target_idx})")
+
+        # 4. Create windows
+        X_train, y_train = self.create_windows(train_norm, target_idx)
+        X_val, y_val = self.create_windows(val_norm, target_idx)
+        X_test, y_test = self.create_windows(test_norm, target_idx)
+
+        # 5. Create tf.data.Datasets
+        train_dataset = self.create_dataset(
+            X_train, y_train,
+            batch_size=self.config.training.batch_size,
+            shuffle=True
+        )
+        val_dataset = self.create_dataset(
+            X_val, y_val,
+            batch_size=self.config.training.batch_size,
+            shuffle=False
+        )
+        test_dataset = self.create_dataset(
+            X_test, y_test,
+            batch_size=self.config.training.batch_size,
+            shuffle=False
+        )
+
+        self.logger.info("=" * 70)
+        self.logger.info("Datasets ready")
+        self.logger.info("=" * 70)
+
+        return train_dataset, val_dataset, test_dataset
+
+    def denormalize(self, normalized_data: np.ndarray, feature_idx: int) -> np.ndarray:
+        """
+        Denormalize data back to original scale.
+
+        Args:
+            normalized_data: Normalized data
+            feature_idx: Index of feature to denormalize
+
+        Returns:
+            Denormalized data
+        """
+        if self.feature_mean is None or self.feature_std is None:
+            raise ValueError("Must normalize data first before denormalizing")
+
+        return normalized_data * self.feature_std[feature_idx] + self.feature_mean[feature_idx]

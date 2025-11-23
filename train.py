@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""
+Main training script for time-series forecasting.
+
+Example usage:
+    python train.py --product btc_eur_5m --model MLP --epochs 50
+"""
+
+import sys
+import logging
+from datetime import datetime
+from pathlib import Path
+
+import tensorflow as tf
+
+from config import parse_args
+from data_pipeline import TimeSeriesDataPipeline
+from models import MLP
+from trainer import Trainer
+
+
+def setup_logging(config):
+    """Setup logging configuration."""
+    log_file = config.logging.log_dir / f"{config.experiment_name}.log"
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler(log_file),
+            logging.StreamHandler(sys.stdout)
+        ]
+    )
+
+    logger = logging.getLogger(__name__)
+    logger.info("=" * 70)
+    logger.info(f"Experiment: {config.experiment_name}")
+    logger.info("=" * 70)
+
+    return logger
+
+
+def create_model(config):
+    """Create model based on config."""
+    model_type = config.model.model_type.upper()
+
+    if model_type == 'MLP':
+        model = MLP(config, output_dim=1)
+    else:
+        raise ValueError(f"Unknown model type: {model_type}")
+
+    return model
+
+
+def main():
+    """Main training function."""
+    # Parse arguments
+    config = parse_args()
+
+    # Setup logging
+    logger = setup_logging(config)
+
+    # Set random seeds for reproducibility
+    tf.random.set_seed(config.seed)
+
+    logger.info("Configuration:")
+    logger.info(f"  Product: {config.data.product}")
+    logger.info(f"  Model: {config.model.model_type}")
+    logger.info(f"  Sequence length: {config.data.sequence_length}")
+    logger.info(f"  Forecast horizon: {config.data.forecast_horizon}")
+    logger.info(f"  Batch size: {config.training.batch_size}")
+    logger.info(f"  Epochs: {config.training.epochs}")
+    logger.info(f"  Learning rate: {config.training.learning_rate}")
+    logger.info(f"  Training scheme: {config.training.training_scheme}")
+
+    try:
+        # Build data pipeline
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 1: Building data pipeline")
+        logger.info("=" * 70)
+
+        pipeline = TimeSeriesDataPipeline(config)
+        train_dataset, val_dataset, test_dataset = pipeline.build_datasets()
+
+        # Create model
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 2: Creating model")
+        logger.info("=" * 70)
+
+        model = create_model(config)
+        logger.info(f"Model: {config.model.model_type}")
+        logger.info(f"Hidden units: {config.model.hidden_units}")
+        logger.info(f"Dropout: {config.model.dropout}")
+
+        # Create trainer
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 3: Initializing trainer")
+        logger.info("=" * 70)
+
+        trainer = Trainer(model, config)
+
+        # Train
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 4: Training")
+        logger.info("=" * 70)
+
+        trainer.train(train_dataset, val_dataset)
+
+        # Restore best checkpoint for evaluation
+        trainer.restore_best_checkpoint()
+
+        # Evaluate on test set
+        logger.info("\n" + "=" * 70)
+        logger.info("Step 5: Evaluating on test set")
+        logger.info("=" * 70)
+
+        test_loss, test_mae = trainer.validate(test_dataset)
+
+        logger.info(f"Test Results:")
+        logger.info(f"  Loss: {test_loss:.6f}")
+        logger.info(f"  MAE:  {test_mae:.6f}")
+
+        # Save final summary
+        logger.info("\n" + "=" * 70)
+        logger.info("Training Complete!")
+        logger.info("=" * 70)
+        logger.info(f"Experiment: {config.experiment_name}")
+        logger.info(f"Best validation loss: {trainer.best_val_loss:.6f}")
+        logger.info(f"Test loss: {test_loss:.6f}")
+        logger.info(f"Test MAE: {test_mae:.6f}")
+        logger.info(f"Checkpoints: {config.logging.checkpoint_dir / config.experiment_name}")
+        logger.info(f"Logs: {config.logging.log_dir}")
+        logger.info(f"TensorBoard: tensorboard --logdir {config.logging.tensorboard_dir}")
+        logger.info("=" * 70)
+
+        return 0
+
+    except Exception as e:
+        logger.error(f"Training failed with error: {e}", exc_info=True)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
