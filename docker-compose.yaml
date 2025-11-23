@@ -1,5 +1,3 @@
-version: "3.8"
-
 # This docker-compose uses the timeseriesdb PostgreSQL database
 # Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker-compose up -d postgres
 

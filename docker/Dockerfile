@@ -1,4 +1,4 @@
-FROM nvcr.io/nvidia/tensorflow:23.03-tf2-py3
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
 
 WORKDIR /app
 
