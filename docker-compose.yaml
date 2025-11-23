@@ -7,7 +7,7 @@ services:
         build:
             context: .
             dockerfile: docker/Dockerfile
-        restart: "no"
+        restart: unless-stopped
         # No depends_on - uses external timeseriesdb postgres container
         environment:
             POSTGRES_HOST: timeseriesdb_postgres  # External container
@@ -37,11 +37,16 @@ services:
                     - driver: "nvidia"
                       device_ids: ["0"]
                       capabilities: [gpu]
+        # Keep container running - install timeseriesdb and sleep
         entrypoint: ["/bin/bash", "-c"]
         command:
             - |
-              pip install -e /opt/timeseriesdb
-              python3 model/train_and_test.py
+              echo "Installing timeseriesdb package..."
+              pip install -q -e /opt/timeseriesdb
+              echo "Forcast training container ready!"
+              echo "Run training with: docker exec forcast_training python train.py --help"
+              # Keep container alive
+              tail -f /dev/null
 
 # Use the timeseriesdb network to access postgres container
 networks:
