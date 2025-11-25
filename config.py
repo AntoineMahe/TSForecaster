@@ -28,9 +28,10 @@ class DataConfig:
     target_column: str = 'close'
 
     # Data source configuration
-    source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv'
-    data_dir: Optional[str] = None  # For CSV source
+    source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv', 'hdf5'
+    data_dir: Optional[str] = None  # For CSV/HDF5 source
     num_timesteps: int = 10000  # For synthetic source
+    use_pandas: bool = True  # For HDF5 source: use pandas.read_hdf() vs h5py
 
 
 @dataclass
@@ -176,7 +177,7 @@ def parse_args() -> Config:
     # Data arguments
     data_group = parser.add_argument_group('data', 'Data configuration')
     data_group.add_argument('--source-type', type=str, default='postgres',
-                           choices=['postgres', 'synthetic', 'csv'],
+                           choices=['postgres', 'synthetic', 'csv', 'hdf5', 'h5'],
                            help='Data source type')
     data_group.add_argument('--product', type=str, required=True,
                            help='Product to train on (e.g., btc_eur_5m or easy/medium/hard for synthetic)')

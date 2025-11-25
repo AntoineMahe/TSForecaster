@@ -14,6 +14,7 @@ import logging
 
 import pandas as pd
 import numpy as np
+import h5py
 
 from database.dbmanager import DBManager, get_training_data, get_available_products
 from tests.synthetic_data import create_easy_pattern, create_medium_pattern, create_hard_pattern
@@ -270,6 +271,115 @@ class CSVDataSource(DataSource):
         return df.index.min(), df.index.max()
 
 
+class HDF5DataSource(DataSource):
+    """HDF5 file data source (compatible with Deep-Model-Identification-Toolbox format)."""
+
+    def __init__(self, data_dir: str, use_pandas: bool = True):
+        """
+        Initialize HDF5 data source.
+
+        Args:
+            data_dir: Directory containing HDF5 files (one per product)
+            use_pandas: If True, use pandas.read_hdf(); if False, use h5py directly
+        """
+        self.data_dir = Path(data_dir)
+        if not self.data_dir.exists():
+            raise ValueError(f"Data directory does not exist: {data_dir}")
+
+        self.use_pandas = use_pandas
+        logger.info(f"HDF5 data source initialized: {data_dir} (pandas={use_pandas})")
+
+    def _read_h5_file(self, file_path: Path) -> np.ndarray:
+        """
+        Read HDF5 file and return numpy array.
+
+        Args:
+            file_path: Path to .h5 file
+
+        Returns:
+            Numpy array of data
+        """
+        if self.use_pandas:
+            # Use pandas (supports more formats)
+            df = pd.read_hdf(file_path, key="train_X", mode='r')
+            return df.to_numpy()
+        else:
+            # Use h5py directly (faster for simple arrays)
+            with h5py.File(file_path, 'r') as f:
+                # Try common keys
+                for key in ['train_X', 'data', 'dataset']:
+                    if key in f:
+                        return np.array(f[key])
+                # If no known key, use first dataset
+                first_key = list(f.keys())[0]
+                logger.warning(f"Using first key '{first_key}' from HDF5 file")
+                return np.array(f[first_key])
+
+    def load_data(
+        self,
+        product: str,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None
+    ) -> pd.DataFrame:
+        """
+        Load data from HDF5 file.
+
+        Args:
+            product: Product name (HDF5 filename without extension)
+            start_time, end_time: Optional time filtering (row-based indexing)
+
+        Returns:
+            DataFrame with time-series data
+        """
+        h5_file = self.data_dir / f"{product}.h5"
+
+        if not h5_file.exists():
+            raise ValueError(f"HDF5 file not found: {h5_file}")
+
+        # Read data
+        data = self._read_h5_file(h5_file)
+
+        # Create timestamps (assuming regular intervals starting from 2020-01-01)
+        # In practice, if timestamps are in the file, we should extract them
+        timestamps = pd.date_range(
+            start='2020-01-01',
+            periods=len(data),
+            freq='5min'  # Default frequency
+        )
+
+        # Assume columns are: [open, high, low, close, volume] or similar
+        # If data has more/fewer columns, adjust accordingly
+        if data.shape[1] >= 5:
+            columns = ['open', 'high', 'low', 'close', 'volume']
+            # If more columns, use first 5 or add generic names
+            if data.shape[1] > 5:
+                columns += [f'feature_{i}' for i in range(5, data.shape[1])]
+        else:
+            # Fewer than 5 columns, use generic names
+            columns = [f'feature_{i}' for i in range(data.shape[1])]
+
+        df = pd.DataFrame(data, columns=columns[:data.shape[1]], index=timestamps)
+        df.index.name = 'time'
+
+        # Apply time filtering if specified (row-based)
+        if start_time is not None:
+            df = df[df.index >= start_time]
+        if end_time is not None:
+            df = df[df.index <= end_time]
+
+        logger.info(f"Loaded {len(df)} rows from HDF5 '{h5_file.name}'")
+        return df
+
+    def get_available_products(self) -> List[str]:
+        """List available HDF5 files."""
+        return [f.stem for f in self.data_dir.glob("*.h5")]
+
+    def get_time_range(self, product: str) -> Tuple[datetime, datetime]:
+        """Get time range from HDF5."""
+        df = self.load_data(product)
+        return df.index.min(), df.index.max()
+
+
 class DataSourceFactory:
     """Factory to create data sources from configuration."""
 
@@ -300,8 +410,13 @@ class DataSourceFactory:
             data_dir = getattr(config.data, 'data_dir', './data')
             return CSVDataSource(data_dir=data_dir)
 
+        elif source_type == 'hdf5' or source_type == 'h5':
+            data_dir = getattr(config.data, 'data_dir', './data')
+            use_pandas = getattr(config.data, 'use_pandas', True)
+            return HDF5DataSource(data_dir=data_dir, use_pandas=use_pandas)
+
         else:
             raise ValueError(
                 f"Unknown data source type: {source_type}. "
-                f"Available: postgres, synthetic, csv"
+                f"Available: postgres, synthetic, csv, hdf5"
             )

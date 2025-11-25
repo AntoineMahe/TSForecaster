@@ -18,12 +18,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import pandas as pd
 import numpy as np
+import h5py
 
 from data_sources import (
     DataSource,
     PostgresDataSource,
     SyntheticDataSource,
     CSVDataSource,
+    HDF5DataSource,
     DataSourceFactory
 )
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
@@ -349,6 +351,153 @@ class TestCSVDataSource(unittest.TestCase):
         self.assertIn('Data directory does not exist', str(context.exception))
 
 
+class TestHDF5DataSource(unittest.TestCase):
+    """Test HDF5 data source."""
+
+    def setUp(self):
+        """Create temporary directory with test HDF5 files."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        # Create test HDF5 file using h5py
+        test_data = np.random.randn(500, 5) + [100, 101, 99, 100, 1000]
+
+        h5_file = self.temp_path / 'test_product.h5'
+        with h5py.File(h5_file, 'w') as f:
+            f.create_dataset('train_X', data=test_data)
+
+        # Create data source with h5py backend
+        self.data_source_h5py = HDF5DataSource(data_dir=str(self.temp_path), use_pandas=False)
+
+    def tearDown(self):
+        """Clean up temporary directory."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_available_products(self):
+        """Test that HDF5 files are listed as products."""
+        products = self.data_source_h5py.get_available_products()
+
+        self.assertIsInstance(products, list)
+        self.assertIn('test_product', products)
+
+    def test_load_data_h5py(self):
+        """Test loading data from HDF5 using h5py."""
+        df = self.data_source_h5py.load_data('test_product')
+
+        # Check shape
+        self.assertEqual(len(df), 500)
+        self.assertEqual(len(df.columns), 5)
+
+        # Check columns
+        expected_cols = ['open', 'high', 'low', 'close', 'volume']
+        self.assertListEqual(list(df.columns), expected_cols)
+
+        # Check index is datetime
+        self.assertIsInstance(df.index, pd.DatetimeIndex)
+        self.assertEqual(df.index.name, 'time')
+
+    def test_load_data_pandas(self):
+        """Test loading data from HDF5 using pandas."""
+        # Create HDF5 file using pandas format
+        test_data = pd.DataFrame(
+            np.random.randn(500, 5) + [100, 101, 99, 100, 1000],
+            columns=['open', 'high', 'low', 'close', 'volume']
+        )
+
+        h5_file_pandas = self.temp_path / 'test_pandas.h5'
+        test_data.to_hdf(h5_file_pandas, key='train_X', mode='w')
+
+        # Create data source with pandas backend
+        data_source_pandas = HDF5DataSource(data_dir=str(self.temp_path), use_pandas=True)
+        df = data_source_pandas.load_data('test_pandas')
+
+        # Check shape
+        self.assertEqual(len(df), 500)
+        self.assertEqual(len(df.columns), 5)
+
+    def test_time_range(self):
+        """Test get_time_range for HDF5."""
+        start_time, end_time = self.data_source_h5py.get_time_range('test_product')
+
+        # Check types
+        self.assertIsInstance(start_time, pd.Timestamp)
+        self.assertIsInstance(end_time, pd.Timestamp)
+
+        # Check ordering
+        self.assertLess(start_time, end_time)
+
+    def test_time_filtering(self):
+        """Test that time filtering works on HDF5 data."""
+        df_full = self.data_source_h5py.load_data('test_product')
+
+        # Filter to middle 50%
+        start_time = df_full.index[125]
+        end_time = df_full.index[375]
+
+        df_filtered = self.data_source_h5py.load_data('test_product', start_time, end_time)
+
+        # Check filtered length
+        self.assertLessEqual(len(df_filtered), 251)  # 375-125+1
+        self.assertGreater(len(df_filtered), 200)
+
+        # Check all timestamps within range
+        self.assertGreaterEqual(df_filtered.index.min(), start_time)
+        self.assertLessEqual(df_filtered.index.max(), end_time)
+
+    def test_missing_file_raises_error(self):
+        """Test that missing HDF5 file raises ValueError."""
+        with self.assertRaises(ValueError) as context:
+            self.data_source_h5py.load_data('nonexistent_product')
+
+        self.assertIn('HDF5 file not found', str(context.exception))
+
+    def test_invalid_directory_raises_error(self):
+        """Test that invalid directory raises ValueError."""
+        with self.assertRaises(ValueError) as context:
+            HDF5DataSource(data_dir='/nonexistent/directory')
+
+        self.assertIn('Data directory does not exist', str(context.exception))
+
+    def test_data_split(self):
+        """Test data splitting on HDF5 data."""
+        df = self.data_source_h5py.load_data('test_product')
+
+        train_df, val_df, test_df = self.data_source_h5py.split_data(
+            df, train_ratio=0.7, val_ratio=0.2, test_ratio=0.1
+        )
+
+        # Check chronological ordering
+        self.assertLess(train_df.index.max(), val_df.index.min())
+        self.assertLess(val_df.index.max(), test_df.index.min())
+
+    def test_different_column_counts(self):
+        """Test HDF5 with different number of columns."""
+        # Create file with 3 columns
+        test_data_3col = np.random.randn(100, 3)
+        h5_file_3col = self.temp_path / 'test_3col.h5'
+        with h5py.File(h5_file_3col, 'w') as f:
+            f.create_dataset('train_X', data=test_data_3col)
+
+        df = self.data_source_h5py.load_data('test_3col')
+
+        # Should have 3 columns with generic names
+        self.assertEqual(len(df.columns), 3)
+        self.assertTrue(all('feature_' in col for col in df.columns))
+
+        # Create file with 7 columns
+        test_data_7col = np.random.randn(100, 7)
+        h5_file_7col = self.temp_path / 'test_7col.h5'
+        with h5py.File(h5_file_7col, 'w') as f:
+            f.create_dataset('train_X', data=test_data_7col)
+
+        df = self.data_source_h5py.load_data('test_7col')
+
+        # Should have 7 columns (5 standard + 2 extra)
+        self.assertEqual(len(df.columns), 7)
+        expected_cols = ['open', 'high', 'low', 'close', 'volume', 'feature_5', 'feature_6']
+        self.assertListEqual(list(df.columns), expected_cols)
+
+
 class TestDataSourceFactory(unittest.TestCase):
     """Test data source factory."""
 
@@ -428,6 +577,53 @@ class TestDataSourceFactory(unittest.TestCase):
         self.assertIsInstance(data_source, CSVDataSource)
         self.assertEqual(data_source.data_dir, self.temp_path)
 
+    def test_create_hdf5_source(self):
+        """Test factory creates HDF5 source."""
+        config = Config(
+            data=DataConfig(
+                product='test',
+                source_type='hdf5',
+                data_dir=str(self.temp_path),
+                use_pandas=False
+            ),
+            model=ModelConfig(model_type='MLP'),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        data_source = DataSourceFactory.create(config)
+
+        self.assertIsInstance(data_source, HDF5DataSource)
+        self.assertEqual(data_source.data_dir, self.temp_path)
+        self.assertEqual(data_source.use_pandas, False)
+
+    def test_create_h5_source_alias(self):
+        """Test factory accepts 'h5' as alias for 'hdf5'."""
+        config = Config(
+            data=DataConfig(
+                product='test',
+                source_type='h5',  # Alias for hdf5
+                data_dir=str(self.temp_path)
+            ),
+            model=ModelConfig(model_type='MLP'),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        data_source = DataSourceFactory.create(config)
+
+        self.assertIsInstance(data_source, HDF5DataSource)
+
     def test_unknown_source_type_raises_error(self):
         """Test that unknown source type raises ValueError."""
         config = Config(
@@ -479,6 +675,20 @@ class TestDataSourceInterface(unittest.TestCase):
         temp_dir = tempfile.mkdtemp()
         try:
             source = CSVDataSource(data_dir=temp_dir)
+
+            # Check all methods exist and are callable
+            self.assertTrue(callable(source.load_data))
+            self.assertTrue(callable(source.get_available_products))
+            self.assertTrue(callable(source.get_time_range))
+            self.assertTrue(callable(source.split_data))
+        finally:
+            shutil.rmtree(temp_dir)
+
+    def test_hdf5_implements_interface(self):
+        """Test HDF5DataSource implements all abstract methods."""
+        temp_dir = tempfile.mkdtemp()
+        try:
+            source = HDF5DataSource(data_dir=temp_dir, use_pandas=False)
 
             # Check all methods exist and are callable
             self.assertTrue(callable(source.load_data))
