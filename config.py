@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class DataConfig:
     """Data-related configuration."""
-    product: str  # e.g., 'btc_eur_5m'
+    product: str  # e.g., 'btc_eur_5m' (postgres) or 'easy' (synthetic)
     sequence_length: int = 12  # Input window size
     forecast_horizon: int = 1  # Number of steps to predict
     train_ratio: float = 0.7
@@ -26,6 +26,11 @@ class DataConfig:
     test_ratio: float = 0.1
     features: List[str] = field(default_factory=lambda: ['open', 'high', 'low', 'close', 'volume'])
     target_column: str = 'close'
+
+    # Data source configuration
+    source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv'
+    data_dir: Optional[str] = None  # For CSV source
+    num_timesteps: int = 10000  # For synthetic source
 
 
 @dataclass
@@ -170,8 +175,11 @@ def parse_args() -> Config:
 
     # Data arguments
     data_group = parser.add_argument_group('data', 'Data configuration')
+    data_group.add_argument('--source-type', type=str, default='postgres',
+                           choices=['postgres', 'synthetic', 'csv'],
+                           help='Data source type')
     data_group.add_argument('--product', type=str, required=True,
-                           help='Product to train on (e.g., btc_eur_5m)')
+                           help='Product to train on (e.g., btc_eur_5m or easy/medium/hard for synthetic)')
     data_group.add_argument('--sequence-length', type=int, default=12,
                            help='Input sequence length')
     data_group.add_argument('--forecast-horizon', type=int, default=1,
@@ -239,6 +247,7 @@ def parse_args() -> Config:
             val_ratio=args.val_ratio,
             test_ratio=args.test_ratio,
             target_column=args.target_column,
+            source_type=args.source_type,
         ),
         model=ModelConfig(
             model_type=args.model,

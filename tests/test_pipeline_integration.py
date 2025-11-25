@@ -217,6 +217,7 @@ class TestPipelineIntegration(unittest.TestCase):
             ),
             model=ModelConfig(
                 model_type='CNN',
+                conv_filters=[16, 32],  # CNN-specific parameter
                 hidden_units=[16],
                 dropout=0.0
             ),
@@ -251,6 +252,7 @@ class TestPipelineIntegration(unittest.TestCase):
             ),
             model=ModelConfig(
                 model_type='LSTM',
+                lstm_units=[32, 16],  # LSTM-specific parameter
                 hidden_units=[16],
                 dropout=0.0
             ),
@@ -285,6 +287,7 @@ class TestPipelineIntegration(unittest.TestCase):
             ),
             model=ModelConfig(
                 model_type='GRU',
+                lstm_units=[32, 16],  # GRU uses lstm_units parameter
                 hidden_units=[16],
                 dropout=0.0
             ),
@@ -347,10 +350,10 @@ class TestPipelineIntegration(unittest.TestCase):
         """Test all models on the same dataset for comparison."""
         models_to_test = [
             ('MLP', MLP, {'hidden_units': [16]}),
-            ('CNN', CNN, {'hidden_units': [16]}),
-            ('LSTM', LSTM, {'hidden_units': [16]}),
-            ('GRU', GRU, {'hidden_units': [16]}),
-            ('Attention', Attention, {'hidden_units': [16]}),
+            ('CNN', CNN, {'conv_filters': [16, 32], 'hidden_units': [16]}),
+            ('LSTM', LSTM, {'lstm_units': [32, 16], 'hidden_units': [16]}),
+            ('GRU', GRU, {'lstm_units': [32, 16], 'hidden_units': [16]}),
+            ('Attention', Attention, {'attention_dim': 32, 'hidden_units': [16]}),
         ]
 
         results = {}

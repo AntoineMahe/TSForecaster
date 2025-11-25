@@ -12,6 +12,7 @@ from typing import Tuple, Optional
 from datetime import datetime, timedelta
 
 from database.dbmanager import DBManager, get_training_data
+from data_sources import DataSource, DataSourceFactory
 
 
 logger = logging.getLogger(__name__)
@@ -29,21 +30,26 @@ class TimeSeriesDataPipeline:
     - Batching and prefetching
     """
 
-    def __init__(self, config):
+    def __init__(self, config, data_source: Optional[DataSource] = None):
         """
         Initialize data pipeline.
 
         Args:
             config: Configuration object with data parameters
+            data_source: Optional DataSource instance (auto-created from config if None)
         """
         self.config = config
         self.logger = logging.getLogger(self.__class__.__name__)
+
+        # Use provided data_source or create from config
+        self.data_source = data_source or DataSourceFactory.create(config)
 
         # Normalization statistics (computed on training data)
         self.feature_mean = None
         self.feature_std = None
 
         self.logger.info(f"Initialized pipeline for product: {config.data.product}")
+        self.logger.info(f"Data source: {self.data_source.__class__.__name__}")
 
     def load_data_from_db(
         self,
@@ -51,7 +57,7 @@ class TimeSeriesDataPipeline:
         end_time: Optional[datetime] = None
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
-        Load and split data from database.
+        Load and split data using the configured data source.
 
         Args:
             start_time: Start timestamp (None = from beginning)
@@ -60,33 +66,25 @@ class TimeSeriesDataPipeline:
         Returns:
             Tuple of (train_df, val_df, test_df)
         """
-        self.logger.info(f"Loading data from database: {self.config.data.product}")
+        self.logger.info(f"Loading data: {self.config.data.product}")
 
-        with DBManager() as db:
-            # If no time range specified, get full data range
-            if start_time is None or end_time is None:
-                table_name = self.config.data.product
-                first_time, last_time = db.getTimeWindow(table_name)
-                if start_time is None:
-                    start_time = first_time
-                if end_time is None:
-                    end_time = last_time
+        # Get time range if not specified
+        if start_time is None or end_time is None:
+            first_time, last_time = self.data_source.get_time_range(self.config.data.product)
+            start_time = start_time or first_time
+            end_time = end_time or last_time
 
-            self.logger.info(f"Time range: {start_time} to {end_time}")
+        self.logger.info(f"Time range: {start_time} to {end_time}")
 
-            # Get split data
-            train_df, val_df, test_df = get_training_data(
-                db,
-                self.config.data.product,
-                start_time,
-                end_time,
-                train_ratio=self.config.data.train_ratio,
-                val_ratio=self.config.data.val_ratio,
-                test_ratio=self.config.data.test_ratio
-            )
+        # Load full data
+        df = self.data_source.load_data(self.config.data.product, start_time, end_time)
 
-        self.logger.info(
-            f"Data split: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+        # Split using data source's split method
+        train_df, val_df, test_df = self.data_source.split_data(
+            df,
+            train_ratio=self.config.data.train_ratio,
+            val_ratio=self.config.data.val_ratio,
+            test_ratio=self.config.data.test_ratio
         )
 
         return train_df, val_df, test_df

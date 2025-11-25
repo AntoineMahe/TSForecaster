@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import MLP
+from models import MLP, Attention
 from trainer import Trainer
 from tests.synthetic_data import (
     SyntheticTimeSeriesGenerator,
