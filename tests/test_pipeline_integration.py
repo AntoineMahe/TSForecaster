@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP
+from models import MLP, CNN, LSTM, GRU, Attention
 from trainer import Trainer
 from database.dbmanager import DBManager, get_available_products
 
@@ -205,6 +205,203 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
         self.assertGreater(test_mae, 0)
+
+
+    def test_cnn_end_to_end(self):
+        """Test CNN model end-to-end training."""
+        config = Config(
+            data=DataConfig(
+                product=self.test_table,
+                sequence_length=24,  # CNN needs longer sequences
+                forecast_horizon=1,
+            ),
+            model=ModelConfig(
+                model_type='CNN',
+                hidden_units=[16],
+                dropout=0.0
+            ),
+            training=TrainingConfig(batch_size=8, epochs=2),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard',
+            )
+        )
+
+        pipeline = TimeSeriesDataPipeline(config)
+        train_ds, val_ds, test_ds = pipeline.build_datasets()
+
+        model = CNN(config, output_dim=1)
+        trainer = Trainer(model, config)
+        trainer.train(train_ds, val_ds)
+
+        self.assertLess(trainer.best_val_loss, float('inf'))
+
+        test_loss, test_mae = trainer.validate(test_ds)
+        self.assertGreater(test_loss, 0)
+
+    def test_lstm_end_to_end(self):
+        """Test LSTM model end-to-end training."""
+        config = Config(
+            data=DataConfig(
+                product=self.test_table,
+                sequence_length=12,
+                forecast_horizon=1,
+            ),
+            model=ModelConfig(
+                model_type='LSTM',
+                hidden_units=[16],
+                dropout=0.0
+            ),
+            training=TrainingConfig(batch_size=8, epochs=2),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard',
+            )
+        )
+
+        pipeline = TimeSeriesDataPipeline(config)
+        train_ds, val_ds, test_ds = pipeline.build_datasets()
+
+        model = LSTM(config, output_dim=1)
+        trainer = Trainer(model, config)
+        trainer.train(train_ds, val_ds)
+
+        self.assertLess(trainer.best_val_loss, float('inf'))
+
+        test_loss, test_mae = trainer.validate(test_ds)
+        self.assertGreater(test_loss, 0)
+
+    def test_gru_end_to_end(self):
+        """Test GRU model end-to-end training."""
+        config = Config(
+            data=DataConfig(
+                product=self.test_table,
+                sequence_length=12,
+                forecast_horizon=1,
+            ),
+            model=ModelConfig(
+                model_type='GRU',
+                hidden_units=[16],
+                dropout=0.0
+            ),
+            training=TrainingConfig(batch_size=8, epochs=2),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard',
+            )
+        )
+
+        pipeline = TimeSeriesDataPipeline(config)
+        train_ds, val_ds, test_ds = pipeline.build_datasets()
+
+        model = GRU(config, output_dim=1)
+        trainer = Trainer(model, config)
+        trainer.train(train_ds, val_ds)
+
+        self.assertLess(trainer.best_val_loss, float('inf'))
+
+        test_loss, test_mae = trainer.validate(test_ds)
+        self.assertGreater(test_loss, 0)
+
+    def test_attention_end_to_end(self):
+        """Test Attention model end-to-end training."""
+        config = Config(
+            data=DataConfig(
+                product=self.test_table,
+                sequence_length=24,  # Attention needs longer sequences
+                forecast_horizon=1,
+            ),
+            model=ModelConfig(
+                model_type='Attention',
+                hidden_units=[16],
+                dropout=0.0
+            ),
+            training=TrainingConfig(batch_size=8, epochs=2),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard',
+            )
+        )
+
+        pipeline = TimeSeriesDataPipeline(config)
+        train_ds, val_ds, test_ds = pipeline.build_datasets()
+
+        model = Attention(config, output_dim=1)
+        trainer = Trainer(model, config)
+        trainer.train(train_ds, val_ds)
+
+        self.assertLess(trainer.best_val_loss, float('inf'))
+
+        test_loss, test_mae = trainer.validate(test_ds)
+        self.assertGreater(test_loss, 0)
+
+    def test_all_models_same_data(self):
+        """Test all models on the same dataset for comparison."""
+        models_to_test = [
+            ('MLP', MLP, {'hidden_units': [16]}),
+            ('CNN', CNN, {'hidden_units': [16]}),
+            ('LSTM', LSTM, {'hidden_units': [16]}),
+            ('GRU', GRU, {'hidden_units': [16]}),
+            ('Attention', Attention, {'hidden_units': [16]}),
+        ]
+
+        results = {}
+
+        for model_name, model_class, model_kwargs in models_to_test:
+            config = Config(
+                data=DataConfig(
+                    product=self.test_table,
+                    sequence_length=24,
+                    forecast_horizon=1,
+                ),
+                model=ModelConfig(
+                    model_type=model_name,
+                    **model_kwargs,
+                    dropout=0.0
+                ),
+                training=TrainingConfig(batch_size=8, epochs=2),
+                logging=LoggingConfig(
+                    log_dir=self.temp_path / f'logs_{model_name}',
+                    checkpoint_dir=self.temp_path / f'checkpoints_{model_name}',
+                    result_dir=self.temp_path / f'results_{model_name}',
+                    tensorboard_dir=self.temp_path / f'tensorboard_{model_name}',
+                )
+            )
+
+            pipeline = TimeSeriesDataPipeline(config)
+            train_ds, val_ds, test_ds = pipeline.build_datasets()
+
+            model = model_class(config, output_dim=1)
+            trainer = Trainer(model, config)
+            trainer.train(train_ds, val_ds)
+
+            test_loss, test_mae = trainer.validate(test_ds)
+            results[model_name] = {
+                'test_loss': test_loss,
+                'test_mae': test_mae,
+                'best_val_loss': trainer.best_val_loss
+            }
+
+        # Verify all models trained successfully
+        for model_name, metrics in results.items():
+            self.assertGreater(metrics['test_loss'], 0, f"{model_name} failed to train")
+            self.assertLess(metrics['best_val_loss'], float('inf'), f"{model_name} did not update val loss")
+
+        print("\n" + "=" * 70)
+        print("Model Comparison Results (2 epochs)")
+        print("=" * 70)
+        for model_name, metrics in results.items():
+            print(f"{model_name:12s} - Val Loss: {metrics['best_val_loss']:.4f}, "
+                  f"Test Loss: {metrics['test_loss']:.4f}, Test MAE: {metrics['test_mae']:.4f}")
+        print("=" * 70)
 
 
 import logging

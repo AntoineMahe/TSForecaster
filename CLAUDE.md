@@ -2,6 +2,45 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Development Workflow - CRITICAL
+
+**DOCKER WORKFLOW**: Start services once, execute commands as needed.
+
+### Step 1: Start Services (Once per session)
+```bash
+# Start PostgreSQL (from timeseriesdb)
+cd ../timeseriesdb && docker compose up -d postgres
+
+# Start Forcast services
+cd /home/nol/Workspace/Forcast
+docker compose up -d  # Services stay running
+```
+
+### Step 2: Run Commands (via exec)
+```bash
+# Run tests (services already up)
+docker compose exec forcasttraining python3 tests/test_models_unit.py         # CPU tests (37 tests)
+docker compose exec forcasttraining python3 tests/test_models_gpu.py          # GPU tests (9 tests)
+docker compose exec forcasttraining python3 tests/test_database_integration.py # DB tests
+docker compose exec forcasttraining python3 tests/test_pipeline_integration.py # Full pipeline
+
+# Train models
+docker compose exec forcasttraining python3 train.py --model CNN --product btc_eur_5m
+
+# Interactive shell
+docker compose exec forcasttraining bash
+```
+
+### Why This Way?
+- **Faster**: No container startup overhead each time
+- **Efficient**: Services stay warm, imports cached
+- **Better flow**: Like working with a running development server
+
+### Stop Services
+```bash
+docker compose down  # When done for the day
+```
+
 ## Project Mission
 
 **TensorFlow 1.x → 2.x migration** of Deep-Model-Identification-Toolbox with PostgreSQL database and modern infrastructure. Goal: Comprehensive time-series forecasting benchmark framework supporting 13+ architectures and 7+ training schemes from literature.
@@ -274,26 +313,22 @@ docker network ls | grep timeseriesdb
 
 **Data**: Available in PostgreSQL via timeseriesdb (14 products including BTC/ETH/LTC with 5m/1h/1d granularities)
 
-## Key Commands
+## Quick Start Commands
 
 ```bash
-# Prerequisites
-cd ../timeseriesdb && docker compose up -d postgres  # Start PostgreSQL
+# 1. Start PostgreSQL
+cd ../timeseriesdb && docker compose up -d postgres
 
-# Docker workflow (recommended)
-docker compose build forcasttraining  # Build training container
-docker compose run --rm forcasttraining python3 test_docker_db.py  # Test DB connection
-docker compose run --rm forcasttraining python3 tests/test_database_integration.py  # Run tests
-docker compose up forcasttraining  # Start training (when implemented)
+# 2. Build Forcast image (one time)
+cd /home/nol/Workspace/Forcast
+docker compose build forcasttraining
 
-# Local development (requires venv)
-pip install -e ../timeseriesdb  # Install timeseriesdb package
-pip install -r requirements.txt  # Install Forcast requirements
-python3 tests/test_database_integration.py  # Run tests locally
-pytest tests/ -v  # Run with pytest
+# 3. Run tests
+docker compose run --rm forcasttraining python3 tests/test_models_unit.py
+docker compose run --rm forcasttraining python3 tests/test_database_integration.py
 
-# Training (when implemented)
-docker compose run --rm forcasttraining python3 model/train_and_test.py --model LSTM --data btc_eur_5m --epochs 20
+# 4. Train models
+docker compose run --rm forcasttraining python3 train.py --model CNN --product btc_eur_5m
 ```
 
 ## Design Principles

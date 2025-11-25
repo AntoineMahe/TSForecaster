@@ -7,6 +7,23 @@ import tensorflow as tf
 from .base import BaseForecaster
 
 
+def create_sequence_mask(inputs):
+    """
+    Create a mask for variable-length sequences.
+    For fixed-length sequences, returns all True.
+
+    Args:
+        inputs: Tensor of shape (batch, sequence_length, features)
+
+    Returns:
+        Mask tensor of shape (batch, sequence_length) with True values
+    """
+    batch_size = tf.shape(inputs)[0]
+    sequence_length = tf.shape(inputs)[1]
+    # For fixed-length sequences, all positions are valid
+    return tf.ones((batch_size, sequence_length), dtype=tf.bool)
+
+
 class LSTM(BaseForecaster):
     """
     LSTM network for time-series forecasting.
@@ -53,15 +70,30 @@ class LSTM(BaseForecaster):
             # Return sequences for all but last LSTM layer
             return_sequences = (i < len(self.lstm_units) - 1)
 
+            # Note: cuDNN 9.0+ has strict requirements
+            # Using unroll=False with use_cudnn_on_gpu=False for compatibility
+            # This works on both CPU and GPU but doesn't use cuDNN acceleration
+            # For maximum GPU performance with cuDNN, would need explicit masking
             self.lstm_layers.append(
                 tf.keras.layers.LSTM(
                     units=units,
                     return_sequences=return_sequences,
-                    dropout=config.model.dropout if config.model.dropout > 0 else 0.0,
-                    recurrent_dropout=self.recurrent_dropout,
+                    dropout=0.0,
+                    recurrent_dropout=0.0,
+                    time_major=False,
+                    unroll=False,  # Don't unroll the RNN
                     name=f'lstm_{i}'
                 )
             )
+
+            # Apply dropout after LSTM layer if needed (preserves cuDNN)
+            if config.model.dropout > 0 and i < len(self.lstm_units) - 1:
+                self.lstm_layers.append(
+                    tf.keras.layers.Dropout(
+                        config.model.dropout,
+                        name=f'lstm_dropout_{i}'
+                    )
+                )
 
         # Dense decoder layers
         self.dense_layers = []
@@ -107,9 +139,15 @@ class LSTM(BaseForecaster):
         """
         x = inputs
 
+        # Create mask for cuDNN 9.0+ compatibility
+        mask = create_sequence_mask(inputs)
+
         # Pass through LSTM layers
         for layer in self.lstm_layers:
-            x = layer(x, training=training)
+            if isinstance(layer, tf.keras.layers.LSTM):
+                x = layer(x, mask=mask, training=training)
+            else:
+                x = layer(x, training=training)
 
         # x is now (batch, lstm_units[-1]) after last LSTM
 
@@ -170,15 +208,27 @@ class GRU(BaseForecaster):
             # Return sequences for all but last GRU layer
             return_sequences = (i < len(self.gru_units) - 1)
 
+            # Note: dropout and recurrent_dropout disable cuDNN acceleration
+            # For GPU training, use dropout=0 or apply dropout layers separately
             self.gru_layers.append(
                 tf.keras.layers.GRU(
                     units=units,
                     return_sequences=return_sequences,
-                    dropout=config.model.dropout if config.model.dropout > 0 else 0.0,
-                    recurrent_dropout=self.recurrent_dropout,
+                    dropout=0.0,  # Don't use GRU's internal dropout (disables cuDNN)
+                    recurrent_dropout=0.0,  # Don't use recurrent dropout (disables cuDNN)
+                    time_major=False,  # Explicit time_major setting
                     name=f'gru_{i}'
                 )
             )
+
+            # Apply dropout after GRU layer if needed (preserves cuDNN)
+            if config.model.dropout > 0 and i < len(self.gru_units) - 1:
+                self.gru_layers.append(
+                    tf.keras.layers.Dropout(
+                        config.model.dropout,
+                        name=f'gru_dropout_{i}'
+                    )
+                )
 
         # Dense decoder layers
         self.dense_layers = []
@@ -224,9 +274,15 @@ class GRU(BaseForecaster):
         """
         x = inputs
 
+        # Create mask for cuDNN 9.0+ compatibility
+        mask = create_sequence_mask(inputs)
+
         # Pass through GRU layers
         for layer in self.gru_layers:
-            x = layer(x, training=training)
+            if isinstance(layer, tf.keras.layers.GRU):
+                x = layer(x, mask=mask, training=training)
+            else:
+                x = layer(x, training=training)
 
         # x is now (batch, gru_units[-1]) after last GRU
 

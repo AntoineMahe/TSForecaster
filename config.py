@@ -36,6 +36,18 @@ class ModelConfig:
     dropout: float = 0.1
     activation: str = 'relu'
 
+    # LSTM/GRU specific
+    lstm_units: Optional[List[int]] = None  # LSTM/GRU hidden state sizes
+    recurrent_dropout: float = 0.0
+
+    # CNN specific
+    conv_filters: Optional[List[int]] = None  # CNN filter counts
+    kernel_size: int = 3
+    pool_size: int = 2
+
+    # Attention specific
+    attention_dim: int = 64
+
 
 @dataclass
 class TrainingConfig:

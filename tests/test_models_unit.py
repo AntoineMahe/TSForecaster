@@ -5,17 +5,21 @@ Unit tests for model architectures.
 
 import unittest
 import sys
+import os
 from pathlib import Path
 import tempfile
 import shutil
 import numpy as np
+
+# Force CPU for tests to avoid CUDA errors
+os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import BaseForecaster, MLP
+from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention
 
 
 class TestBaseForecaster(unittest.TestCase):
@@ -254,6 +258,539 @@ class TestMLP(unittest.TestCase):
 
         # Should be identical in inference mode
         tf.debugging.assert_near(output1, output2)
+
+
+class TestCNN(unittest.TestCase):
+    """Test CNN model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type='CNN',
+                conv_filters=[32, 64, 128],
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='relu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_cnn_initialization(self):
+        """Test CNN model can be initialized."""
+        model = CNN(self.config, output_dim=1)
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.conv_filters, [32, 64, 128])
+        self.assertEqual(model.kernel_size, 3)
+        self.assertEqual(model.pool_size, 2)
+
+    def test_cnn_forward_pass_shape(self):
+        """Test CNN forward pass produces correct output shape."""
+        model = CNN(self.config, output_dim=1)
+
+        batch_size = 4
+        sequence_length = 24
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_cnn_multi_step_forecast(self):
+        """Test CNN with multi-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=5
+            ),
+            model=ModelConfig(model_type='CNN', conv_filters=[32, 64], hidden_units=[64, 32]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = CNN(config, output_dim=1)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 5, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_cnn_multivariate_output(self):
+        """Test CNN with multivariate output."""
+        model = CNN(self.config, output_dim=3)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 1, 3)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_cnn_gradient_flow(self):
+        """Test that gradients flow through CNN correctly."""
+        model = CNN(self.config, output_dim=1)
+
+        x = tf.random.normal((4, 24, 5))
+        y_true = tf.random.normal((4, 1, 1))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_cnn_get_config(self):
+        """Test CNN get_config method."""
+        model = CNN(self.config, output_dim=1)
+        config_dict = model.get_config()
+
+        self.assertEqual(config_dict['model_type'], 'CNN')
+        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['forecast_horizon'], 1)
+
+
+class TestLSTM(unittest.TestCase):
+    """Test LSTM model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type='LSTM',
+                lstm_units=[64, 32],
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='relu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_lstm_initialization(self):
+        """Test LSTM model can be initialized."""
+        model = LSTM(self.config, output_dim=1)
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.lstm_units, [64, 32])
+
+    def test_lstm_forward_pass_shape(self):
+        """Test LSTM forward pass produces correct output shape."""
+        model = LSTM(self.config, output_dim=1)
+
+        batch_size = 4
+        sequence_length = 24
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_lstm_multi_step_forecast(self):
+        """Test LSTM with multi-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=5
+            ),
+            model=ModelConfig(model_type='LSTM', lstm_units=[64, 32], hidden_units=[64, 32]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = LSTM(config, output_dim=1)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 5, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_lstm_multivariate_output(self):
+        """Test LSTM with multivariate output."""
+        model = LSTM(self.config, output_dim=3)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 1, 3)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_lstm_gradient_flow(self):
+        """Test that gradients flow through LSTM correctly."""
+        model = LSTM(self.config, output_dim=1)
+
+        x = tf.random.normal((4, 24, 5))
+        y_true = tf.random.normal((4, 1, 1))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_lstm_single_layer(self):
+        """Test LSTM with single layer."""
+        config = Config(
+            data=DataConfig(product='btc_eur_5m', sequence_length=24),
+            model=ModelConfig(model_type='LSTM', lstm_units=[128], hidden_units=[16]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = LSTM(config, output_dim=1)
+        self.assertEqual(len(model.lstm_units), 1)
+
+        x = tf.random.normal((2, 24, 5))
+        output = model(x)
+        self.assertEqual(output.shape, (2, 1, 1))
+
+    def test_lstm_get_config(self):
+        """Test LSTM get_config method."""
+        model = LSTM(self.config, output_dim=1)
+        config_dict = model.get_config()
+
+        self.assertEqual(config_dict['model_type'], 'LSTM')
+        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['forecast_horizon'], 1)
+        self.assertEqual(config_dict['lstm_units'], [64, 32])
+
+
+class TestGRU(unittest.TestCase):
+    """Test GRU model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type='GRU',
+                lstm_units=[64, 32],  # GRU reuses lstm_units config
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='relu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_gru_initialization(self):
+        """Test GRU model can be initialized."""
+        model = GRU(self.config, output_dim=1)
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.gru_units, [64, 32])
+
+    def test_gru_forward_pass_shape(self):
+        """Test GRU forward pass produces correct output shape."""
+        model = GRU(self.config, output_dim=1)
+
+        batch_size = 4
+        sequence_length = 24
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_gru_multi_step_forecast(self):
+        """Test GRU with multi-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=5
+            ),
+            model=ModelConfig(model_type='GRU', lstm_units=[64, 32], hidden_units=[64, 32]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = GRU(config, output_dim=1)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 5, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_gru_gradient_flow(self):
+        """Test that gradients flow through GRU correctly."""
+        model = GRU(self.config, output_dim=1)
+
+        x = tf.random.normal((4, 24, 5))
+        y_true = tf.random.normal((4, 1, 1))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_gru_get_config(self):
+        """Test GRU get_config method."""
+        model = GRU(self.config, output_dim=1)
+        config_dict = model.get_config()
+
+        self.assertEqual(config_dict['model_type'], 'GRU')
+        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['forecast_horizon'], 1)
+        self.assertEqual(config_dict['gru_units'], [64, 32])
+
+
+class TestAttention(unittest.TestCase):
+    """Test Attention model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type='Attention',
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='relu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_attention_initialization(self):
+        """Test Attention model can be initialized."""
+        model = Attention(self.config, output_dim=1)
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.attention_dim, 64)
+        self.assertEqual(model.sequence_length, 24)
+
+    def test_attention_forward_pass_shape(self):
+        """Test Attention forward pass produces correct output shape."""
+        model = Attention(self.config, output_dim=1)
+
+        batch_size = 4
+        sequence_length = 24
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_attention_multi_step_forecast(self):
+        """Test Attention with multi-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=5
+            ),
+            model=ModelConfig(model_type='Attention', hidden_units=[64, 32]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = Attention(config, output_dim=1)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 5, 1)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_attention_multivariate_output(self):
+        """Test Attention with multivariate output."""
+        model = Attention(self.config, output_dim=3)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 1, 3)
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_attention_gradient_flow(self):
+        """Test that gradients flow through Attention correctly."""
+        model = Attention(self.config, output_dim=1)
+
+        x = tf.random.normal((4, 24, 5))
+        y_true = tf.random.normal((4, 1, 1))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_attention_causal_mask(self):
+        """Test that causal mask is properly created."""
+        model = Attention(self.config, output_dim=1)
+
+        self.assertIsNotNone(model.causal_mask)
+        self.assertEqual(model.causal_mask.shape, (24, 24))
+
+        mask_np = model.causal_mask.numpy()
+        self.assertTrue(np.all(np.tril(mask_np) == mask_np))
+
+    def test_attention_positional_encoding(self):
+        """Test positional encoding."""
+        model = Attention(self.config, output_dim=1)
+
+        batch_size = 2
+        sequence_length = 24
+        embedded = tf.random.normal((batch_size, sequence_length, model.attention_dim))
+
+        pos_encoded = model.positional_encoding(embedded)
+
+        self.assertEqual(pos_encoded.shape, embedded.shape)
+
+    def test_attention_get_config(self):
+        """Test Attention get_config method."""
+        model = Attention(self.config, output_dim=1)
+        config_dict = model.get_config()
+
+        self.assertEqual(config_dict['model_type'], 'Attention')
+        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['forecast_horizon'], 1)
+        self.assertEqual(config_dict['attention_dim'], 64)
 
 
 if __name__ == '__main__':
