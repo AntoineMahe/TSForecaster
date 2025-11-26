@@ -347,16 +347,9 @@ class HDF5DataSource(DataSource):
             freq='5min'  # Default frequency
         )
 
-        # Assume columns are: [open, high, low, close, volume] or similar
-        # If data has more/fewer columns, adjust accordingly
-        if data.shape[1] >= 5:
-            columns = ['open', 'high', 'low', 'close', 'volume']
-            # If more columns, use first 5 or add generic names
-            if data.shape[1] > 5:
-                columns += [f'feature_{i}' for i in range(5, data.shape[1])]
-        else:
-            # Fewer than 5 columns, use generic names
-            columns = [f'feature_{i}' for i in range(data.shape[1])]
+        # Use generic column names - domain-agnostic
+        # Users specify meaningful names in config.data.features
+        columns = [f'feature_{i}' for i in range(data.shape[1])]
 
         df = pd.DataFrame(data, columns=columns[:data.shape[1]], index=timestamps)
         df.index.name = 'time'

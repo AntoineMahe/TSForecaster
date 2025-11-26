@@ -388,8 +388,8 @@ class TestHDF5DataSource(unittest.TestCase):
         self.assertEqual(len(df), 500)
         self.assertEqual(len(df.columns), 5)
 
-        # Check columns
-        expected_cols = ['open', 'high', 'low', 'close', 'volume']
+        # Check columns - generic feature names (domain-agnostic)
+        expected_cols = ['feature_0', 'feature_1', 'feature_2', 'feature_3', 'feature_4']
         self.assertListEqual(list(df.columns), expected_cols)
 
         # Check index is datetime
@@ -482,7 +482,8 @@ class TestHDF5DataSource(unittest.TestCase):
 
         # Should have 3 columns with generic names
         self.assertEqual(len(df.columns), 3)
-        self.assertTrue(all('feature_' in col for col in df.columns))
+        expected_cols = ['feature_0', 'feature_1', 'feature_2']
+        self.assertListEqual(list(df.columns), expected_cols)
 
         # Create file with 7 columns
         test_data_7col = np.random.randn(100, 7)
@@ -492,9 +493,10 @@ class TestHDF5DataSource(unittest.TestCase):
 
         df = self.data_source_h5py.load_data('test_7col')
 
-        # Should have 7 columns (5 standard + 2 extra)
+        # Should have 7 columns with generic names (domain-agnostic)
         self.assertEqual(len(df.columns), 7)
-        expected_cols = ['open', 'high', 'low', 'close', 'volume', 'feature_5', 'feature_6']
+        expected_cols = ['feature_0', 'feature_1', 'feature_2', 'feature_3',
+                        'feature_4', 'feature_5', 'feature_6']
         self.assertListEqual(list(df.columns), expected_cols)
 
 

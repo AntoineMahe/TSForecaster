@@ -13,6 +13,17 @@ Forcast supports 4 data sources, each with specific format requirements:
 
 All data sources must provide time-series data with consistent structure.
 
+### Application Domains
+
+Forcast is designed for **general time-series forecasting** and supports:
+
+- **Financial markets**: OHLCV (Open-High-Low-Close-Volume) cryptocurrency/stock data
+- **Dynamic systems**: State variables (positions, velocities) + control inputs (commands)
+- **Robotics**: Joint positions, velocities, accelerations + motor commands
+- **Custom domains**: Any multivariate time-series with arbitrary features
+
+The examples below use financial data terminology, but the framework is **domain-agnostic**. Simply replace feature names with your domain-specific variables (e.g., `velocity_x`, `position_y`, `command_1`, etc.).
+
 ---
 
 ## Common Requirements
@@ -28,20 +39,38 @@ All data sources must provide:
 
 ### Standard Feature Names
 
-The default feature set expected by Forcast is:
+**Default (Financial)**: The default feature set for cryptocurrency/stock data is:
 
 ```python
 ['open', 'high', 'low', 'close', 'volume']
 ```
 
-These correspond to OHLCV (Open-High-Low-Close-Volume) financial data format.
-
-**Custom Features**: You can use different column names by specifying them in the config:
+**Custom Features**: You can use **any** column names for your domain:
 
 ```python
+# Example 1: Dynamic systems (7D velocity + commands)
+config.data.features = [
+    'vel_x', 'vel_y', 'vel_z',           # Linear velocities
+    'vel_roll', 'vel_pitch', 'vel_yaw',  # Rotational velocities
+    'vel_w',                              # Additional dimension
+    'cmd_x', 'cmd_y', 'cmd_z',           # Control commands (optional)
+    'cmd_roll', 'cmd_pitch', 'cmd_yaw', 'cmd_w'
+]
+config.data.target_column = 'vel_x'  # Predict x-velocity
+
+# Example 2: Robotics (joint states)
+config.data.features = [
+    'joint1_pos', 'joint1_vel', 'joint1_torque',
+    'joint2_pos', 'joint2_vel', 'joint2_torque'
+]
+config.data.target_column = 'joint1_pos'
+
+# Example 3: Generic feature names
 config.data.features = ['feature_0', 'feature_1', 'feature_2']
 config.data.target_column = 'feature_0'
 ```
+
+**Important**: Feature names are arbitrary - use whatever is meaningful for your domain!
 
 ---
 
@@ -253,27 +282,39 @@ Data must be a 2D numpy array:
 ```
 Shape: (num_timesteps, num_features)
 
-Example: (10000, 5) - 10,000 timesteps with 5 features each
+Example: (10000, 14) - 10,000 timesteps with 14 features each
 
 Array layout:
-[[open_0,  high_0,  low_0,  close_0,  volume_0],   # timestep 0
- [open_1,  high_1,  low_1,  close_1,  volume_1],   # timestep 1
- [open_2,  high_2,  low_2,  close_2,  volume_2],   # timestep 2
+[[feat_0,  feat_1,  feat_2,  ...,  feat_13],   # timestep 0
+ [feat_0,  feat_1,  feat_2,  ...,  feat_13],   # timestep 1
  ...
- [open_N,  high_N,  low_N,  close_N,  volume_N]]   # timestep N
+ [feat_0,  feat_1,  feat_2,  ...,  feat_13]]   # timestep N
 ```
 
-### Column Mapping
+### Column Mapping (Domain-Agnostic)
 
-The HDF5DataSource automatically maps columns based on count:
+The HDF5DataSource uses **generic feature names** by default:
 
 | Num Columns | Column Names |
 |-------------|--------------|
-| 5 or more | `['open', 'high', 'low', 'close', 'volume', ...]` |
-| 3-4 | `['feature_0', 'feature_1', 'feature_2', ...]` |
-| 1-2 | `['feature_0', 'feature_1']` |
+| Any number | `['feature_0', 'feature_1', 'feature_2', ...]` |
 
-For more than 5 columns, extra columns are named `feature_5`, `feature_6`, etc.
+**You specify meaningful names** in `config.data.features`:
+
+```python
+# Example: 5 financial features
+config.data.features = ['open', 'high', 'low', 'close', 'volume']
+
+# Example: 14 dynamics features (7 velocities + 7 commands)
+config.data.features = [
+    'vel_x', 'vel_y', 'vel_z', 'vel_roll', 'vel_pitch', 'vel_yaw', 'vel_w',
+    'cmd_x', 'cmd_y', 'cmd_z', 'cmd_roll', 'cmd_pitch', 'cmd_yaw', 'cmd_w'
+]
+
+# Example: 18 robot features (6 joints × 3 measurements)
+config.data.features = [f'joint{i//3+1}_{["pos","vel","torque"][i%3]}'
+                        for i in range(18)]
+```
 
 ### Creating HDF5 Files
 
@@ -391,6 +432,115 @@ python3 train.py --source-type hdf5 --data-dir ./data --product my_experiment --
 # Using pandas (add use_pandas to DataConfig programmatically)
 python3 train.py --source-type h5 --data-dir ./data --product my_experiment --model GRU
 ```
+
+---
+
+## Domain-Specific Examples
+
+### Dynamic Systems & Robotics
+
+The original Deep-Model-Identification-Toolbox format for dynamic systems:
+
+**Format**: `Time-stamp, Continuity-bit, States (1 or more), Commands (1 or more)`
+
+#### Example: 7D Velocity System
+
+A system with 7 velocity dimensions (3 linear + 4 rotational) and corresponding commands:
+
+**CSV Format**:
+```csv
+time,continuity,vel_x,vel_y,vel_z,vel_roll,vel_pitch,vel_yaw,vel_w,cmd_x,cmd_y,cmd_z,cmd_roll,cmd_pitch,cmd_yaw,cmd_w
+2024-01-01 00:00:00,1,0.5,0.3,-0.1,0.05,0.02,-0.03,0.01,0.1,0.05,0.0,0.02,0.01,-0.01,0.0
+2024-01-01 00:00:01,1,0.52,0.31,-0.09,0.051,0.021,-0.029,0.011,0.1,0.05,0.0,0.02,0.01,-0.01,0.0
+2024-01-01 00:00:02,1,0.54,0.32,-0.08,0.052,0.022,-0.028,0.012,0.1,0.05,0.0,0.02,0.01,-0.01,0.0
+```
+
+**HDF5 Format** (Deep-Model-Identification-Toolbox compatible):
+```python
+import h5py
+import numpy as np
+
+# Data structure: [timestamp, continuity, states..., commands...]
+# Shape: (num_timesteps, 16)  # 1 time + 1 continuity + 7 states + 7 commands
+data = np.random.randn(10000, 16)
+
+# Save in toolbox format
+with h5py.File('drone_dynamics.h5', 'w') as f:
+    f.create_dataset('train_X', data=data, dtype='float32')
+```
+
+**Configuration**:
+```python
+config = Config(
+    data=DataConfig(
+        source_type='hdf5',
+        data_dir='./dynamics_data',
+        product='drone_dynamics',
+
+        # Select which columns to use (skip timestamp and continuity)
+        features=[
+            'vel_x', 'vel_y', 'vel_z',
+            'vel_roll', 'vel_pitch', 'vel_yaw', 'vel_w',
+            'cmd_x', 'cmd_y', 'cmd_z',
+            'cmd_roll', 'cmd_pitch', 'cmd_yaw', 'cmd_w'
+        ],
+
+        # Predict one of the velocity states
+        target_column='vel_x',
+
+        # Sequence length for dynamics
+        sequence_length=50,  # 50 timesteps history
+        forecast_horizon=10   # Predict 10 steps ahead
+    ),
+    ...
+)
+```
+
+**Note on Continuity Bit**:
+- Original toolbox used this to indicate data gaps (trajectory restarts)
+- Current implementation: Ensure continuous data or split trajectories into separate files
+- Future: May add explicit continuity handling
+
+#### Example: Robot Manipulator
+
+6-DOF robot arm with position, velocity, and torque for each joint:
+
+```csv
+time,joint1_pos,joint1_vel,joint1_torque,joint2_pos,joint2_vel,joint2_torque,...
+2024-01-01 00:00:00,0.0,0.0,0.0,1.57,0.0,0.0,...
+2024-01-01 00:00:01,0.01,0.01,0.5,1.58,0.01,0.3,...
+```
+
+```python
+config.data.features = [
+    'joint1_pos', 'joint1_vel', 'joint1_torque',
+    'joint2_pos', 'joint2_vel', 'joint2_torque',
+    # ... up to joint6
+]
+config.data.target_column = 'joint1_pos'  # Predict joint 1 position
+```
+
+#### Migration from Original Toolbox
+
+**Old toolbox** (readers.py):
+```python
+reader = H5Reader(settings)
+reader.sts.state_idx = [2, 3, 4, 5, 6, 7, 8]  # Indices of state variables
+reader.sts.cmd_idx = [9, 10, 11, 12, 13, 14, 15]  # Indices of commands
+```
+
+**New Forcast**:
+```python
+# Simply list the column names explicitly
+config.data.features = [
+    'vel_x', 'vel_y', 'vel_z',  # States
+    'vel_roll', 'vel_pitch', 'vel_yaw', 'vel_w',
+    'cmd_x', 'cmd_y', 'cmd_z',  # Commands
+    'cmd_roll', 'cmd_pitch', 'cmd_yaw', 'cmd_w'
+]
+```
+
+The framework automatically handles any number of features!
 
 ---
 
