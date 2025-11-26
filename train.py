@@ -44,17 +44,18 @@ def setup_logging(config):
 def create_model(config):
     """Create model based on config."""
     model_type = config.model.model_type.upper()
+    output_dim = config.data.get_num_outputs()
 
     if model_type == 'MLP':
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=output_dim)
     elif model_type == 'CNN':
-        model = CNN(config, output_dim=1)
+        model = CNN(config, output_dim=output_dim)
     elif model_type == 'LSTM':
-        model = LSTM(config, output_dim=1)
+        model = LSTM(config, output_dim=output_dim)
     elif model_type == 'GRU':
-        model = GRU(config, output_dim=1)
+        model = GRU(config, output_dim=output_dim)
     elif model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
-        model = Attention(config, output_dim=1)
+        model = Attention(config, output_dim=output_dim)
     else:
         raise ValueError(f"Unknown model type: {model_type}")
 
@@ -136,10 +137,20 @@ def main():
 
         # Define denormalization function if needed
         def denormalize_fn(data):
-            # Get target feature index
-            target_idx = config.data.features.index(config.data.target_column)
+            # Get target feature indices
+            target_indices = config.data.get_target_indices()
             # Denormalize using pipeline statistics
-            return data * pipeline.feature_std[target_idx] + pipeline.feature_mean[target_idx]
+            # data shape: (..., num_outputs)
+            if data.shape[-1] == 1:
+                # Single output - backward compatible
+                target_idx = target_indices[0]
+                return data * pipeline.feature_std[target_idx] + pipeline.feature_mean[target_idx]
+            else:
+                # Multi-output
+                result = data.copy()
+                for i, target_idx in enumerate(target_indices):
+                    result[..., i] = data[..., i] * pipeline.feature_std[target_idx] + pipeline.feature_mean[target_idx]
+                return result
 
         try:
             vis_results = quick_analysis(

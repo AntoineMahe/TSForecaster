@@ -192,7 +192,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
 
         # Create model and trainer
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
 
         # Get initial loss
@@ -255,7 +255,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
 
         # Create model and trainer
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
 
         # Get initial loss
@@ -310,7 +310,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
 
         # Create model and trainer
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
 
         # Train
@@ -351,7 +351,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
 
         # Create model and trainer
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
 
         # Train

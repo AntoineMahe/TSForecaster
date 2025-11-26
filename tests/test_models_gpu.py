@@ -82,7 +82,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = MLP(config, output_dim=1)
+            model = MLP(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 12, 5))
             output = model(x, training=False)
 
@@ -106,7 +106,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = CNN(config, output_dim=1)
+            model = CNN(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
             output = model(x, training=False)
 
@@ -139,7 +139,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = LSTM(config, output_dim=1)
+            model = LSTM(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
 
             # Test inference
@@ -178,7 +178,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = GRU(config, output_dim=1)
+            model = GRU(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
 
             # Test inference
@@ -211,7 +211,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = Attention(config, output_dim=1)
+            model = Attention(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
             output = model(x, training=False)
 
@@ -240,7 +240,7 @@ class TestModelsOnGPU(unittest.TestCase):
         )
 
         with tf.device('/GPU:0'):
-            model = CNN(config, output_dim=1)
+            model = CNN(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
             y_true = tf.random.normal((4, 1, 1))
 
@@ -281,7 +281,7 @@ class TestModelsOnGPU(unittest.TestCase):
             )
 
             with tf.device('/GPU:0'):
-                model = CNN(config, output_dim=1)
+                model = CNN(config, output_dim=config.data.get_num_outputs())
                 x = tf.random.normal((4, 24, 5))
                 output = model(x, training=True)
 

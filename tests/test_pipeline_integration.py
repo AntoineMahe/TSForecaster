@@ -141,10 +141,10 @@ class TestPipelineIntegration(unittest.TestCase):
         # Create dummy data
         import numpy as np
         data = np.random.randn(100, 5)  # 100 timesteps, 5 features
-        target_idx = 3  # Close price index
+        target_indices = [3]  # Close price index (as list)
 
         # Create windows
-        X, y = pipeline.create_windows(data, target_idx)
+        X, y = pipeline.create_windows(data, target_indices)
 
         # Check shapes
         expected_num_windows = 100 - self.config.data.sequence_length - self.config.data.forecast_horizon + 1
@@ -175,10 +175,10 @@ class TestPipelineIntegration(unittest.TestCase):
             self.assertEqual(x_batch.shape[1], self.config.data.sequence_length)
             self.assertEqual(x_batch.shape[2], len(self.config.data.features))
 
-            # y: (batch, forecast_horizon, 1)
+            # y: (batch, forecast_horizon, num_outputs)
             self.assertEqual(len(y_batch.shape), 3)
             self.assertEqual(y_batch.shape[1], self.config.data.forecast_horizon)
-            self.assertEqual(y_batch.shape[2], 1)
+            self.assertEqual(y_batch.shape[2], self.config.data.get_num_outputs())
 
     def test_end_to_end_training(self):
         """Test complete training pipeline end-to-end."""
@@ -187,7 +187,7 @@ class TestPipelineIntegration(unittest.TestCase):
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
         # Create model
-        model = MLP(self.config, output_dim=1)
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         # Create trainer
         trainer = Trainer(model, self.config)
@@ -233,7 +233,7 @@ class TestPipelineIntegration(unittest.TestCase):
         pipeline = TimeSeriesDataPipeline(config)
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
-        model = CNN(config, output_dim=1)
+        model = CNN(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -268,7 +268,7 @@ class TestPipelineIntegration(unittest.TestCase):
         pipeline = TimeSeriesDataPipeline(config)
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
-        model = LSTM(config, output_dim=1)
+        model = LSTM(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -303,7 +303,7 @@ class TestPipelineIntegration(unittest.TestCase):
         pipeline = TimeSeriesDataPipeline(config)
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
-        model = GRU(config, output_dim=1)
+        model = GRU(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -337,7 +337,7 @@ class TestPipelineIntegration(unittest.TestCase):
         pipeline = TimeSeriesDataPipeline(config)
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
-        model = Attention(config, output_dim=1)
+        model = Attention(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -382,7 +382,7 @@ class TestPipelineIntegration(unittest.TestCase):
             pipeline = TimeSeriesDataPipeline(config)
             train_ds, val_ds, test_ds = pipeline.build_datasets()
 
-            model = model_class(config, output_dim=1)
+            model = model_class(config, output_dim=config.data.get_num_outputs())
             trainer = Trainer(model, config)
             trainer.train(train_ds, val_ds)
 

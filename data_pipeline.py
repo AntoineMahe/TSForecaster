@@ -8,7 +8,7 @@ import tensorflow as tf
 import numpy as np
 import pandas as pd
 import logging
-from typing import Tuple, Optional
+from typing import Tuple, Optional, List
 from datetime import datetime, timedelta
 
 from database.dbmanager import DBManager, get_training_data
@@ -133,24 +133,25 @@ class TimeSeriesDataPipeline:
     def create_windows(
         self,
         data: np.ndarray,
-        target_column_idx: int
+        target_indices: List[int]
     ) -> Tuple[np.ndarray, np.ndarray]:
         """
         Create sliding windows for time-series forecasting.
 
         Args:
             data: Normalized data array (timesteps, features)
-            target_column_idx: Index of target column in features
+            target_indices: Indices of target columns to predict
 
         Returns:
             Tuple of (X, y) where:
-                X: (num_windows, sequence_length, num_features)
-                y: (num_windows, forecast_horizon, 1)
+                X: (num_windows, sequence_length, num_input_features)
+                y: (num_windows, forecast_horizon, num_output_features)
         """
         sequence_length = self.config.data.sequence_length
         forecast_horizon = self.config.data.forecast_horizon
 
         num_samples = len(data) - sequence_length - forecast_horizon + 1
+        num_outputs = len(target_indices)
 
         if num_samples <= 0:
             raise ValueError(
@@ -160,21 +161,21 @@ class TimeSeriesDataPipeline:
             )
 
         X = np.zeros((num_samples, sequence_length, data.shape[1]))
-        y = np.zeros((num_samples, forecast_horizon, 1))
+        y = np.zeros((num_samples, forecast_horizon, num_outputs))
 
         for i in range(num_samples):
-            # Input window
+            # Input window (all features)
             X[i] = data[i:i + sequence_length]
 
-            # Target window (only target column)
+            # Target window (selected features)
             y[i] = data[
                 i + sequence_length:i + sequence_length + forecast_horizon,
-                target_column_idx:target_column_idx + 1
+                target_indices
             ]
 
         self.logger.info(
             f"Created windows: X={X.shape}, y={y.shape} "
-            f"(seq_len={sequence_length}, horizon={forecast_horizon})"
+            f"(inputs={data.shape[1]}, outputs={num_outputs})"
         )
 
         return X, y
@@ -234,15 +235,18 @@ class TimeSeriesDataPipeline:
         # 2. Normalize
         train_norm, val_norm, test_norm = self.normalize_data(train_df, val_df, test_df)
 
-        # 3. Get target column index
-        target_col = self.config.data.target_column
-        target_idx = self.config.data.features.index(target_col)
-        self.logger.info(f"Target column: {target_col} (index {target_idx})")
+        # 3. Get target column indices (multivariate support)
+        target_indices = self.config.data.get_target_indices()
+        target_names = [self.config.data.features[i] for i in target_indices]
+        self.logger.info(
+            f"Target columns: {target_names} (indices {target_indices}) "
+            f"- predicting {len(target_indices)} outputs"
+        )
 
         # 4. Create windows
-        X_train, y_train = self.create_windows(train_norm, target_idx)
-        X_val, y_val = self.create_windows(val_norm, target_idx)
-        X_test, y_test = self.create_windows(test_norm, target_idx)
+        X_train, y_train = self.create_windows(train_norm, target_indices)
+        X_val, y_val = self.create_windows(val_norm, target_indices)
+        X_test, y_test = self.create_windows(test_norm, target_indices)
 
         # 5. Create tf.data.Datasets
         train_dataset = self.create_dataset(

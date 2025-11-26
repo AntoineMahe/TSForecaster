@@ -25,13 +25,40 @@ class DataConfig:
     val_ratio: float = 0.2
     test_ratio: float = 0.1
     features: List[str] = field(default_factory=lambda: ['open', 'high', 'low', 'close', 'volume'])
-    target_column: str = 'close'
+
+    # Target column(s) configuration - multivariate support
+    target_columns: Optional[List[str]] = None  # None = predict all features (default)
+    target_column: Optional[str] = None  # Deprecated, kept for backward compatibility
 
     # Data source configuration
     source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv', 'hdf5'
     data_dir: Optional[str] = None  # For CSV/HDF5 source
     num_timesteps: int = 10000  # For synthetic source
     use_pandas: bool = True  # For HDF5 source: use pandas.read_hdf() vs h5py
+
+    def get_target_indices(self) -> List[int]:
+        """
+        Get indices of target columns to predict.
+
+        Returns:
+            List of column indices to predict
+
+        Default behavior: Predict ALL features
+        """
+        # Backward compatibility: single target_column
+        if self.target_column is not None and self.target_columns is None:
+            return [self.features.index(self.target_column)]
+
+        # Explicit target_columns list
+        if self.target_columns is not None:
+            return [self.features.index(col) for col in self.target_columns]
+
+        # Default: predict all features
+        return list(range(len(self.features)))
+
+    def get_num_outputs(self) -> int:
+        """Get number of output features."""
+        return len(self.get_target_indices())
 
 
 @dataclass
@@ -188,7 +215,12 @@ def parse_args() -> Config:
     data_group.add_argument('--train-ratio', type=float, default=0.7)
     data_group.add_argument('--val-ratio', type=float, default=0.2)
     data_group.add_argument('--test-ratio', type=float, default=0.1)
-    data_group.add_argument('--target-column', type=str, default='close')
+    data_group.add_argument('--target-columns', type=str, nargs='*', default=None,
+                           help='Columns to predict (default: all features). '
+                                'Examples: --target-columns close  OR  '
+                                '--target-columns vel_x vel_y vel_z')
+    data_group.add_argument('--target-column', type=str, default=None,
+                           help='Single column to predict (deprecated, use --target-columns)')
 
     # Model arguments
     model_group = parser.add_argument_group('model', 'Model architecture')
@@ -247,6 +279,7 @@ def parse_args() -> Config:
             train_ratio=args.train_ratio,
             val_ratio=args.val_ratio,
             test_ratio=args.test_ratio,
+            target_columns=args.target_columns,
             target_column=args.target_column,
             source_type=args.source_type,
         ),

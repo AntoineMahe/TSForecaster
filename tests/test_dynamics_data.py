@@ -125,7 +125,7 @@ class TestDynamicSystemsData(unittest.TestCase):
             self.assertEqual(y_batch.shape[2], 1)
 
         # Train model briefly
-        model = LSTM(config, output_dim=1)
+        model = LSTM(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -207,7 +207,7 @@ class TestDynamicSystemsData(unittest.TestCase):
             self.assertEqual(y_batch.shape[2], 1)
 
         # Train model
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
@@ -275,7 +275,7 @@ class TestDynamicSystemsData(unittest.TestCase):
         for x_batch, y_batch in train_ds.take(1):
             self.assertEqual(x_batch.shape[2], 6)  # 6 custom features
 
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 

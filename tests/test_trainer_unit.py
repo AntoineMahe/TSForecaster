@@ -49,7 +49,7 @@ class TestTrainerInitialization(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=1)
+        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
 
     def tearDown(self):
         """Clean up."""
@@ -133,7 +133,7 @@ class TestTrainerSteps(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=1)
+        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
         self.trainer = Trainer(self.model, self.config)
 
     def tearDown(self):
@@ -227,7 +227,7 @@ class TestTrainerLoop(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=1)
+        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
         self.trainer = Trainer(self.model, self.config)
 
         # Create dummy datasets
@@ -295,7 +295,7 @@ class TestTrainerLoop(unittest.TestCase):
             )
         )
 
-        model = MLP(config, output_dim=1)
+        model = MLP(config, output_dim=config.data.get_num_outputs())
         trainer = Trainer(model, config)
 
         # Create dataset that won't improve (constant predictions)
@@ -338,7 +338,7 @@ class TestTrainerCheckpointing(unittest.TestCase):
     def test_checkpoint_save_and_restore(self):
         """Test saving and restoring checkpoints."""
         # Train first model
-        model1 = MLP(self.config, output_dim=1)
+        model1 = MLP(self.config, output_dim=config.data.get_num_outputs())
         trainer1 = Trainer(model1, self.config)
 
         # Create dummy dataset
@@ -353,7 +353,7 @@ class TestTrainerCheckpointing(unittest.TestCase):
         trained_weights = [w.numpy().copy() for w in model1.trainable_variables]
 
         # Create new model with same config
-        model2 = MLP(self.config, output_dim=1)
+        model2 = MLP(self.config, output_dim=config.data.get_num_outputs())
         trainer2 = Trainer(model2, self.config)
 
         # Restore checkpoint
