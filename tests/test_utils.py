@@ -25,63 +25,106 @@ from io import StringIO
 # Global configuration
 ENABLE_PROFILING = True  # Set to False to disable profiling overhead
 PROFILE_THRESHOLD = 0.5  # Profile tests slower than this (seconds)
+PERFORMANCE_REGRESSION_MULTIPLIER = 3.0  # Fail if test exceeds expected time by this factor
 
 # Performance tracking
 test_timings = {}
 test_suite_start = None
+test_expected_times = {}  # Expected times for performance regression detection
 
 
-def timed_test(func):
+def timed_test(expected_time=None):
     """
-    Decorator to time individual test execution.
+    Decorator to time individual test execution with optional expected time benchmark.
 
-    Prints timing info and optionally profiles with cProfile for slow tests.
+    Args:
+        expected_time: Expected execution time in seconds (None = no benchmark check)
 
     Usage:
-        @timed_test
+        @timed_test(expected_time=0.01)  # Expect ~10ms
         def test_something(self):
             ...
+
+        @timed_test()  # No expected time
+        def test_other(self):
+            ...
     """
-    @functools.wraps(func)
-    def wrapper(self):
-        test_name = func.__name__
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(self):
+            test_name = func.__name__
+            profiler = None
 
-        if ENABLE_PROFILING:
-            # Profile with cProfile
-            profiler = cProfile.Profile()
-            profiler.enable()
+            # Store expected time for this test
+            if expected_time is not None:
+                test_expected_times[test_name] = expected_time
 
-        start = time.perf_counter()
-        result = func(self)
-        elapsed = time.perf_counter() - start
+            if ENABLE_PROFILING:
+                # Profile with cProfile - create fresh profiler for each test
+                try:
+                    profiler = cProfile.Profile()
+                    profiler.enable()
+                except ValueError:
+                    # Profiler already active, skip profiling for this test
+                    profiler = None
 
-        if ENABLE_PROFILING:
-            profiler.disable()
+            start = time.perf_counter()
+            result = func(self)
+            elapsed = time.perf_counter() - start
 
-        # Store timing
-        test_timings[test_name] = elapsed
+            if ENABLE_PROFILING and profiler is not None:
+                try:
+                    profiler.disable()
+                except:
+                    pass  # Ignore errors during disable
 
-        # Print timing with visual indicator
-        status = "⚡" if elapsed < 0.1 else "⏱️" if elapsed < 1.0 else "🐌"
-        print(f"  {status} {test_name}: {elapsed:.4f}s")
+            # Store timing
+            test_timings[test_name] = elapsed
 
-        # Print profiling if test was slow
-        if ENABLE_PROFILING and elapsed > PROFILE_THRESHOLD:
-            print(f"    ⚠️  Slow test detected! Profiling details:")
-            s = StringIO()
-            ps = pstats.Stats(profiler, stream=s)
-            ps.strip_dirs()
-            ps.sort_stats('cumulative')
-            ps.print_stats(10)  # Top 10 functions
+            # Check for performance regression
+            if expected_time is not None:
+                max_allowed = expected_time * PERFORMANCE_REGRESSION_MULTIPLIER
+                if elapsed > max_allowed:
+                    self.fail(
+                        f"Performance regression detected!\n"
+                        f"  Expected: ~{expected_time:.4f}s\n"
+                        f"  Actual: {elapsed:.4f}s\n"
+                        f"  Threshold: {max_allowed:.4f}s ({PERFORMANCE_REGRESSION_MULTIPLIER}x)\n"
+                        f"  Exceeded by: {(elapsed/expected_time):.2f}x"
+                    )
 
-            # Print first 15 lines of profiling output
-            lines = s.getvalue().split('\n')
-            for line in lines[:15]:
-                if line.strip():
-                    print(f"    {line}")
+            # Print timing with visual indicator
+            status = "⚡" if elapsed < 0.1 else "⏱️" if elapsed < 1.0 else "🐌"
+            expected_str = f" (expected ~{expected_time:.4f}s)" if expected_time is not None else ""
+            print(f"  {status} {test_name}: {elapsed:.4f}s{expected_str}")
 
-        return result
-    return wrapper
+            # Print profiling if test was slow
+            if ENABLE_PROFILING and profiler is not None and elapsed > PROFILE_THRESHOLD:
+                print(f"    ⚠️  Slow test detected! Profiling details:")
+                s = StringIO()
+                ps = pstats.Stats(profiler, stream=s)
+                ps.strip_dirs()
+                ps.sort_stats('cumulative')
+                ps.print_stats(10)  # Top 10 functions
+
+                # Print first 15 lines of profiling output
+                lines = s.getvalue().split('\n')
+                for line in lines[:15]:
+                    if line.strip():
+                        print(f"    {line}")
+
+            return result
+        return wrapper
+
+    # Handle both @timed_test and @timed_test() syntax
+    if callable(expected_time):
+        # Called as @timed_test without parentheses
+        func = expected_time
+        expected_time = None
+        return decorator(func)
+    else:
+        # Called as @timed_test(expected_time=...)
+        return decorator
 
 
 def start_test_suite():

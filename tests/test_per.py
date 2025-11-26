@@ -21,7 +21,7 @@ from tests.test_utils import timed_test, print_test_summary, start_test_suite
 class TestSumTree(unittest.TestCase):
     """Test SumTree data structure."""
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_initialization(self):
         """Test tree initialization."""
         tree = SumTree(capacity=4)
@@ -29,7 +29,7 @@ class TestSumTree(unittest.TestCase):
         self.assertEqual(tree.num_entries, 0)
         self.assertEqual(tree.total(), 0.0)
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_add_single(self):
         """Test adding single element."""
         tree = SumTree(capacity=4)
@@ -38,7 +38,7 @@ class TestSumTree(unittest.TestCase):
         self.assertEqual(tree.num_entries, 1)
         self.assertAlmostEqual(tree.total(), 1.5, places=5)
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_add_multiple(self):
         """Test adding multiple elements."""
         tree = SumTree(capacity=4)
@@ -50,7 +50,7 @@ class TestSumTree(unittest.TestCase):
         self.assertEqual(tree.num_entries, 4)
         self.assertAlmostEqual(tree.total(), 10.0, places=5)
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_circular_buffer(self):
         """Test circular buffer behavior when capacity exceeded."""
         tree = SumTree(capacity=4)
@@ -66,7 +66,7 @@ class TestSumTree(unittest.TestCase):
         # Total should be 2+3+4+5 = 14 (replaced 1 with 5)
         self.assertAlmostEqual(tree.total(), 14.0, places=5)
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_update(self):
         """Test updating priorities."""
         tree = SumTree(capacity=4)
@@ -83,7 +83,7 @@ class TestSumTree(unittest.TestCase):
         # New total should be 5+2 = 7
         self.assertAlmostEqual(tree.total(), 7.0, places=5)
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_get_sampling(self):
         """Test sampling from tree."""
         tree = SumTree(capacity=4)
@@ -105,7 +105,7 @@ class TestSumTree(unittest.TestCase):
         self.assertEqual(data_idx, 3)
         self.assertAlmostEqual(priority, 4.0, places=5)
 
-    @timed_test
+    @timed_test(expected_time=0.001)
     def test_sampling_distribution(self):
         """Test that sampling distribution matches priorities."""
         tree = SumTree(capacity=20)
@@ -131,7 +131,7 @@ class TestSumTree(unittest.TestCase):
 class TestPrioritizedReplayBuffer(unittest.TestCase):
     """Test PrioritizedReplayBuffer."""
 
-    @timed_test
+    @timed_test(expected_time=0.0001)
     def test_initialization(self):
         """Test buffer initialization."""
         buffer = PrioritizedReplayBuffer(
@@ -147,7 +147,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         self.assertEqual(buffer.epsilon, 0.01)
         self.assertEqual(len(buffer), 0)
 
-    @timed_test
+    @timed_test(expected_time=0.0002)
     def test_add_experience(self):
         """Test adding experiences."""
         buffer = PrioritizedReplayBuffer(capacity=10)
@@ -161,7 +161,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         self.assertEqual(len(buffer.data_X), 1)
         self.assertEqual(len(buffer.data_y), 1)
 
-    @timed_test
+    @timed_test(expected_time=0.0002)
     def test_add_without_error(self):
         """Test adding experiences without explicit error (max priority)."""
         buffer = PrioritizedReplayBuffer(capacity=10)
@@ -173,7 +173,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         buffer.add(X, y, error=None)
         self.assertEqual(len(buffer), 1)
 
-    @timed_test
+    @timed_test(expected_time=0.0002)
     def test_circular_buffer_behavior(self):
         """Test buffer overwrites when capacity exceeded."""
         buffer = PrioritizedReplayBuffer(capacity=5)
@@ -188,7 +188,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         self.assertEqual(len(buffer), 5)
         self.assertEqual(len(buffer.data_X), 5)
 
-    @timed_test
+    @timed_test(expected_time=0.001)
     def test_sample_batch(self):
         """Test sampling a batch."""
         buffer = PrioritizedReplayBuffer(capacity=50, alpha=0.6, beta=0.4)
@@ -217,7 +217,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         self.assertLessEqual(weights.max(), 1.0)
         self.assertGreaterEqual(weights.min(), 0.0)
 
-    @timed_test
+    @timed_test(expected_time=0.0005)
     def test_importance_sampling_weights(self):
         """Test that importance sampling weights are computed correctly."""
         buffer = PrioritizedReplayBuffer(capacity=30, alpha=0.6, beta=1.0)
@@ -235,7 +235,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         weight_std = np.std(weights)
         self.assertLess(weight_std, 0.1)  # Low variance
 
-    @timed_test
+    @timed_test(expected_time=0.0003)
     def test_update_priorities(self):
         """Test updating priorities after sampling."""
         buffer = PrioritizedReplayBuffer(capacity=30, alpha=0.6, beta=0.4)
@@ -258,7 +258,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         new_total = buffer.tree.total()
         self.assertGreater(new_total, old_total)
 
-    @timed_test
+    @timed_test(expected_time=0.001)
     def test_beta_annealing(self):
         """Test that beta increases with sampling."""
         buffer = PrioritizedReplayBuffer(
@@ -286,7 +286,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         # Beta should not exceed 1.0
         self.assertLessEqual(buffer.beta, 1.0)
 
-    @timed_test
+    @timed_test(expected_time=0.005)
     def test_prioritization_effect(self):
         """Test that high-priority experiences are sampled more often."""
         buffer = PrioritizedReplayBuffer(capacity=20, alpha=1.0, beta=0.0)

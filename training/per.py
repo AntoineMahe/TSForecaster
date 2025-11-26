@@ -247,12 +247,9 @@ class PrioritizedReplayBuffer:
         segment = self.tree.total() / batch_size
         self.beta = min(1.0, self.beta + self.beta_increment)
 
-        # Min probability for normalization
-        min_prob = np.min(self.tree.tree[self.capacity-1:self.capacity+self.tree.num_entries-1]) / self.tree.total()
-        if min_prob == 0:
-            min_prob = 1e-6
-
-        max_weight = (self.tree.num_entries * min_prob) ** (-self.beta)
+        # Compute weights then find max for normalization
+        # We'll do this in two passes to ensure correct normalization
+        raw_weights = []
 
         for i in range(batch_size):
             # Sample from segment
@@ -267,20 +264,39 @@ class PrioritizedReplayBuffer:
             if data_idx >= len(self.data_X):
                 data_idx = len(self.data_X) - 1
 
-            # Calculate importance sampling weight
-            prob = priority / self.tree.total()
-            weight = (self.tree.num_entries * prob) ** (-self.beta)
-            weight /= max_weight  # Normalize
+            # Calculate importance sampling weight with numeric stability
+            total = self.tree.total()
+            if total == 0:
+                prob = 1.0 / max(1, self.tree.num_entries)  # Uniform fallback
+            else:
+                prob = priority / total
+                prob = max(prob, 1e-6)  # Avoid zero probability
+
+            # Compute raw weight
+            if self.tree.num_entries == 0:
+                weight_raw = 1.0
+            else:
+                weight_raw = (self.tree.num_entries * prob) ** (-self.beta)
+                if not np.isfinite(weight_raw):
+                    weight_raw = 1.0  # Fallback
 
             batch_X.append(self.data_X[data_idx])
             batch_y.append(self.data_y[data_idx])
-            weights.append(weight)
+            raw_weights.append(weight_raw)
             indices.append(idx)
+
+        # Normalize weights so max weight = 1.0
+        raw_weights = np.array(raw_weights, dtype=np.float32)
+        max_weight = np.max(raw_weights)
+        if max_weight > 0 and np.isfinite(max_weight):
+            weights = raw_weights / max_weight
+        else:
+            weights = np.ones_like(raw_weights)
 
         return (
             np.array(batch_X),
             np.array(batch_y),
-            np.array(weights, dtype=np.float32),
+            weights,  # Already numpy array
             np.array(indices, dtype=np.int32)
         )
 
