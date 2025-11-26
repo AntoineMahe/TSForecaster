@@ -1,408 +1,608 @@
-  Step-by-Step Implementation Plan
-
-  PHASE 0: Foundation & Setup (Week 1-2)
-
-  Milestone 0.1: Project Infrastructure
-
-  1. Create .env.example template with all required variables
-  2. Update requirements.txt with all dependencies:
-    - tensorflow>=2.15.0
-    - sqlalchemy>=2.0
-    - psycopg>=3.2
-    - python-dotenv
-    - pandas, numpy, matplotlib
-    - pytest (for testing)
-  3. Create directory structure:
-  /database     # DBManager and migrations
-  /model        # Model architectures
-  /training     # Training loops and schemes
-  /data         # Data utilities (WindowGenerator, etc.)
-  /tests        # Test suite
-  /configs      # YAML configs for experiments
-  /logs         # Training logs
-  /checkpoints  # Model checkpoints
-  /results      # Plots and results
-  4. Update docker-compose.yaml to include PostgreSQL service
-  5. Create .gitignore (credentials, checkpoints, logs, data)
-
-  Deliverable: Clean project structure with Docker + PostgreSQL working
-
-  ---
-  PHASE 1: Database Integration (Week 2-3)
-
-  Milestone 1.1: DBManager Implementation
-
-  1. Copy /home/nol/Workspace/pytrading/database/postremanager.py as starting point
-  2. Adapt for time-series forecasting data (keep OHLCV schema initially)
-  3. Implement core methods:
-    - connect() - SQLAlchemy engine setup
-    - select() - Query data returning pandas DataFrame
-    - insert() - Bulk insert with conflict handling
-    - getTimeWindow() - Get data range
-    - get_data_gaps() - Detect missing data
-    - Context manager support
-  4. Add logging throughout
-
-  Test: Create tests/test_database_integration.py
-  - Test connection
-  - Test data insertion
-  - Test data retrieval
-  - Test gap detection
-
-  Milestone 1.2: Data Loading Pipeline
-
-  1. Migrate existing data from HDF5 to PostgreSQL:
-    - Script to load /data/LTC_EUR.h5 into ltc_eur tables
-    - Support multiple granularities if needed
-  2. Create data/data_loader.py:
-    - Load data from PostgreSQL
-    - Return pandas DataFrame
-    - Handle missing data/gaps
-  3. Integrate with existing WindowGenerator
-
-  Test: Verify data integrity (HDF5 vs PostgreSQL results match)
-
-  Deliverable: PostgreSQL database with cryptocurrency data, working data loader
-
-  ---
-  PHASE 2: Core TF2 Architecture (Week 3-5)
-
-  Milestone 2.1: Settings & Configuration
-
-  1. Port training/settings.py from original toolbox
-  2. Convert to use .env + argparse
-  3. Key parameters:
-    - Data settings (sequence_length, forecast_horizon, features)
-    - Training (batch_size, learning_rate, epochs, optimizer)
-    - Model architecture string
-    - Checkpoint/logging paths
-  4. Fix indentation issues from original
-
-  Test: Verify all arguments parse correctly
-
-  Milestone 2.2: Basic Model Architecture (MLP)
-
-  1. Create model/models.py with base class:
-  class BaseForecaster(tf.keras.Model):
-      def __init__(self, config):
-          super().__init__()
-          self.logger = logging.getLogger(self.__class__.__name__)
-
-      def call(self, inputs, training=False):
-          raise NotImplementedError
-  2. Implement simple MLP as first model:
-  class MLP(BaseForecaster):
-      def __init__(self, config):
-          super().__init__(config)
-          self.dense_layers = [...]
-
-      def call(self, inputs, training=False):
-          x = inputs
-          for layer in self.dense_layers:
-              x = layer(x, training=training)
-          return x
-  3. Adapt existing WindowGenerator to work with new pipeline
-
-  Test: tests/test_model_training_unit.py
-  - Test MLP initialization
-  - Test forward pass
-  - Test output shapes
-
-  Milestone 2.3: Training Loop (Uniform Sampling)
+# Forcast - TODO & Progress Tracker
 
-  1. Create training/trainer.py with basic training loop:
-  class Trainer:
-      def __init__(self, model, config):
-          self.model = model
-          self.optimizer = tf.keras.optimizers.Adam(config.learning_rate)
-          self.loss_fn = tf.keras.losses.MeanSquaredError()
-          self.logger = logging.getLogger(self.__class__.__name__)
+**Last Updated**: 2025-11-26
+**Project Status**: Phase 2 Complete - Core Infrastructure & Data Layer ✅
 
-      @tf.function
-      def train_step(self, x, y):
-          with tf.GradientTape() as tape:
-              predictions = self.model(x, training=True)
-              loss = self.loss_fn(y, predictions)
-          gradients = tape.gradient(loss, self.model.trainable_variables)
-          self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
-          return loss
+---
 
-      def train(self, train_dataset, val_dataset, epochs):
-          # Training loop with logging
-  2. Implement checkpointing:
-  checkpoint = tf.train.Checkpoint(optimizer=optimizer, model=model)
-  manager = tf.train.CheckpointManager(checkpoint, directory, max_to_keep=3)
-  3. Add TensorBoard integration (tf.summary v2):
-  writer = tf.summary.create_file_writer(log_dir)
-  with writer.as_default():
-      tf.summary.scalar('loss', loss, step=step)
+## Quick Status
 
-  Test: End-to-end training test with MLP on small dataset
+**What Works** ✅:
+- PostgreSQL integration (14 crypto products)
+- Docker + GPU setup (NVIDIA TensorFlow 25.02)
+- Data abstraction (PostgreSQL, CSV, HDF5, Synthetic)
+- Domain-agnostic design (finance, dynamics, robotics)
+- **Multivariate prediction** (predict 1, some, or ALL features - default: all)
+- 5 core models: MLP, CNN, LSTM, GRU, Attention
+- Training infrastructure with early stopping, checkpointing, TensorBoard
+- **95+ tests passing**
 
-  Deliverable: Working TF2 training pipeline with MLP model
+**What's Missing** ❌:
+- 8 more architectures (RNN, CNN-LSTM, multi-head, physics-informed, evidential)
+- 6 training schemes (PER, GRAD, Co-teaching, Seq2Seq variants)
+- Paper reproduction validation
 
-  ---
-  PHASE 3: Model Migration (Week 5-9)
+---
 
-  Milestone 3.1: Feed-Forward Models
+## Current TODO (Dependency-Aware Priority)
 
-  Port models in order of complexity:
-
-  1. CNN (Week 5)
-    - tf.keras.layers.Conv1D + Dense
-    - Test on cryptocurrency data
-  2. MLP_PHY (Week 6)
-    - Physics-informed architecture
-    - Separate linear (A, B matrices) + nonlinear components
-    - Dual loss function
-    - More complex but important for system identification
-
-  Test each model: Unit tests + integration tests
-
-  Milestone 3.2: Recurrent Models (Week 6-7)
-
-  1. LSTM (simpler, start here)
-    - tf.keras.layers.LSTM
-    - Return sequences for multi-step
-    - Stateful vs stateless
-  2. GRU (similar to LSTM)
-  3. RNN (basic)
+### 🎯 Phase 1: Immediate Actions (Can Start Now)
 
-  Critical: Test hidden state management, sequence handling
+#### 1. Benchmark Current Models (1 day) - HIGH PRIORITY
+- [ ] Compare MLP/CNN/LSTM/GRU/Attention on synthetic data
+  - Run on easy/medium/hard patterns
+  - Metrics: convergence speed, final loss, prediction quality
+  - Create benchmark report
+- [ ] Document baseline performance
+- [ ] Identify best model per use case
 
-  Milestone 3.3: Attention Models (Week 8-9)
-
-  1. ATTNSP - Single-head attention (sequence-to-point)
-    - Implement scaled dot-product attention
-    - Positional encoding
-    - Test causal masking
-  2. ATTNMP - Sequence-to-sequence variant
-  3. ATTNMPMH - Multi-head attention
-    - Separate state/command embeddings
-    - More complex but powerful
+**Status**: READY TO START
+**Blocking**: Nothing
+**Deliverable**: `BENCHMARK_REPORT.md`
 
-  Defer: ATTNMPMH_PHY, EVDMLP, MLP_CPLX to Phase 4
+---
 
-  Test: Attention weights visualization, multi-step prediction accuracy
+#### 2. Inspect RSS Boat Paper Data (1 day) - HIGH PRIORITY
+- [ ] Examine data structure at `/home/nol/Data/bibliothèque/These_Home/Workspace/rss_boat_paper/rss-kingfisher-drone/data`
+  - `datasets_401/*/final_data.h5` (14+ boat experiments)
+  - `datasets/drone/*/real_drone_teleop_*.h5` (drone data)
+- [ ] Analyze HDF5 keys, shapes, feature names
+- [ ] Identify which models/training schemes were used in paper
+- [ ] Document requirements for paper reproduction
 
-  Deliverable: 8+ working model architectures in TF2
+**Status**: READY TO START
+**Blocking**: Nothing
+**Deliverable**: `RSS_BOAT_DATA_ANALYSIS.md`
 
-  ---
-  PHASE 4: Advanced Training Schemes (Week 10-12)
+---
 
-  Milestone 4.1: Network Generator
+### 🔧 Phase 2: Missing Architectures (Required for Paper)
 
-  1. Port network_generator.py - string-based model parser
-  2. Support syntax: LSTM_TANH_hs64_l2_d32
-  3. Create model registry/factory pattern
-  4. Test parsing and model instantiation
+#### 3. Implement RNN (2 days) - HIGH PRIORITY
+- [ ] Basic recurrent neural network
+- [ ] Test on synthetic data
+- [ ] Integration tests
+- [ ] Compare with LSTM/GRU
 
-  Milestone 4.2: Prioritized Experience Replay (PER)
+**Status**: PENDING
+**Blocking**: Nothing (can start after benchmark/data inspection)
+**Deliverable**: `models/rnn.py`, tests
 
-  1. Port samplers.py - PERSampler class
-  2. Implement priority computation based on prediction error
-  3. Weighted sampling with α/β parameters
-  4. Integrate with training loop
+---
 
-  Test: Verify prioritization improves learning on noisy data
+#### 4. Implement CNN-LSTM Hybrid (2 days) - HIGH PRIORITY
+- [ ] Convolutional feature extraction + LSTM temporal modeling
+- [ ] Test on multivariate time series
+- [ ] Compare with pure CNN and pure LSTM
 
-  Milestone 4.3: Gradient-Based Prioritization (GRAD)
+**Status**: PENDING
+**Blocking**: RNN complete (optional, can be parallel)
+**Deliverable**: `models/cnn_lstm.py`, tests
 
-  1. Port GRADSampler
-  2. Superbatch sampling with gradient upper-bound
-  3. Integration with training loop
+---
 
-  Test: Compare convergence vs uniform sampling
+#### 5. Implement Multi-Head Attention (3 days) - HIGH PRIORITY
+- [ ] **ATTNMP** - Multi-head attention (single position)
+- [ ] **ATTNMPMH** - Multi-head attention (multi-position)
+- [ ] Compare with current ATTNSP (single-head)
+- [ ] Visualization of attention weights across heads
 
-  Milestone 4.4: Continuous RNN Training
+**Status**: PENDING
+**Blocking**: RNN, CNN-LSTM (for full comparison)
+**Deliverable**: `models/attention_multihead.py`, tests
 
-  1. Implement Training_Continuous_Seq2Seq
-  2. Hidden state persistence across batches
-  3. Continuity flags to avoid state resets
-  4. Data augmentation via sequence rolling
+**Checkpoint**: After this, we have **9/13 architectures (69%)**
 
-  Test: Verify long-term dependencies learned better
+---
 
-  Deliverable: Multiple training schemes working with different models
+### 🧬 Phase 3: Physics-Informed Models (Required for Paper)
 
-  ---
-  PHASE 5: Testing & Validation (Week 13-14)
+#### 6. Implement MLP_PHY (3-4 days) - HIGH PRIORITY
+- [ ] Linear state-space component: `A*X_t + B*U_t`
+- [ ] Neural residual component: `F(X, U)`
+- [ ] Combined: `X_{t+1} = A*X_t + B*U_t + F(X,U)`
+- [ ] Dual loss function (physics + residual)
+- [ ] Test on boat dynamics data
 
-  Milestone 5.1: Comprehensive Test Suite
+**Status**: PENDING
+**Blocking**: Core architectures complete
+**Deliverable**: `models/mlp_phy.py`, tests
 
-  Create tests following pytrading pattern:
+---
 
-  1. Unit Tests (tests/test_*_unit.py):
-    - Data loading
-    - WindowGenerator
-    - Each model architecture
-    - Each training scheme
-    - Loss functions
-    - Learning rate schedules
-    - 50+ test cases total
-  2. Integration Tests (tests/test_*_integration.py):
-    - End-to-end training
-    - Multi-product testing
-    - Multi-granularity data
-    - 20+ test cases
-  3. Validation Tests (tests/test_tf1_vs_tf2.py):
-    - Numerical equivalence checks (if possible)
-    - Same data → similar predictions
-    - Performance benchmarks
+#### 7. Implement ATTNMPMH_PHY (3-4 days) - HIGH PRIORITY
+- [ ] Physics-informed multi-head attention
+- [ ] State-space integration with attention
+- [ ] Test on complex dynamics
 
-  Milestone 5.2: Documentation & Examples
+**Status**: PENDING
+**Blocking**: ATTNMPMH + MLP_PHY complete
+**Deliverable**: `models/attention_phy.py`, tests
 
-  1. Create tests/README.md (like pytrading)
-  2. Add examples in examples/:
-    - Basic training script
-    - Grid search example
-    - Custom model example
-    - Inference/deployment example
-  3. Update CLAUDE.md with learnings
+**Checkpoint**: After this, we have **11/13 architectures (85%)**
 
-  Deliverable: Production-ready codebase with 70+ tests
+---
 
-  ---
-  PHASE 6: Advanced Features (Week 15-17)
+### 🎓 Phase 4: Training Schemes (Required for Paper)
 
-  Milestone 6.1: Remaining Models
+#### 8. Implement PER - Prioritized Experience Replay (2-3 days) - HIGH PRIORITY
+- [ ] Priority queue based on prediction error
+- [ ] Parameters: `per_alpha`, `per_beta`, `per_refresh_rate`
+- [ ] Weighted sampling mechanism
+- [ ] Integration with training loop
+- [ ] Test on noisy data
 
-  1. EVDMLP - Evidential Deep Learning
-    - DenseNormalGamma layer
-    - NIG-NLL loss
-    - Uncertainty quantification
-  2. MLP_CPLX - Complex-valued networks
-    - Custom layers for complex operations
-  3. MLP_EN - Energy-based
-  4. ATTNMPMH_PHY - Physics-informed attention
+**Status**: PENDING
+**Blocking**: Architecture implementations (to test on)
+**Deliverable**: `training/per_trainer.py`, tests
 
-  Test: Each model with appropriate metrics
+---
 
-  Milestone 6.2: Co-Teaching
+#### 9. Implement GRAD - Gradient-Based Sampling (2-3 days) - HIGH PRIORITY
+- [ ] Sample windows with high gradients
+- [ ] Superbatch sampling with gradient upper-bound
+- [ ] Parameter: `superbatch_size`
+- [ ] Test convergence vs uniform sampling
 
-  1. Port Training_CoTeaching
-  2. Dual model training for noisy labels
-  3. Cross-teaching mechanism
+**Status**: PENDING
+**Blocking**: PER complete (for comparison)
+**Deliverable**: `training/grad_trainer.py`, tests
 
-  Test: Verify robustness to label noise
+---
 
-  Milestone 6.3: Grid Search Infrastructure
+#### 10. Implement Co-Teaching (2-3 days) - HIGH PRIORITY
+- [ ] Dual model training for noise robustness
+- [ ] Cross-teaching mechanism
+- [ ] Parameters: `tau`, `k_iter`
+- [ ] Test on noisy labels
 
-  1. Create scripts/run_grid_search.py
-  2. YAML configuration support
-  3. Parallel execution (multiprocessing or joblib)
-  4. Result aggregation
-  5. Visualization scripts
-
-  Test: Run small grid search, verify results collection
-
-  Deliverable: Complete toolbox matching original features
-
-  ---
-  PHASE 7: Benchmarking & Optimization (Week 18-20)
-
-  Milestone 7.1: Performance Benchmarking
-
-  1. Compare training speed (TF1 vs TF2)
-  2. Memory usage profiling
-  3. GPU utilization
-  4. Inference speed
-
-  Milestone 7.2: Model Comparison Studies
-
-  1. Run systematic benchmarks across:
-    - All model architectures
-    - Multiple datasets (BTC, ETH, LTC, etc.)
-    - Different granularities
-    - Various training schemes
-  2. Generate comparison plots/tables
-  3. Document best practices
-
-  Milestone 7.3: Optimization
-
-  1. Mixed precision training (if beneficial)
-  2. XLA compilation with tf.function(jit_compile=True)
-  3. Data pipeline optimization (prefetch, cache)
-  4. Batch size tuning
-
-  Deliverable: Benchmark report, optimized pipeline
-
-  ---
-  PHASE 8: Documentation & Paper (Week 21-22)
-
-  Milestone 8.1: User Documentation
-
-  1. Comprehensive README.md
-  2. API documentation (docstrings)
-  3. Tutorial notebooks
-  4. Architecture diagrams
-
-  Milestone 8.2: Research Output
-
-  1. Technical report on migration
-  2. Benchmark paper comparing architectures
-  3. Open-source release preparation
-
-  Deliverable: Publication-ready toolbox
-
-  ---
-  Prioritization & Risk Management
-
-  Must-Have (MVP - Phases 0-3):
-
-  - Database integration
-  - Basic models (MLP, CNN, LSTM)
-  - Uniform training
-  - Testing framework
-  - Timeline: 9 weeks
-
-  Should-Have (Phases 4-5):
-
-  - Advanced training schemes
-  - More model architectures
-  - Comprehensive tests
-  - Timeline: +5 weeks (14 weeks total)
-
-  Nice-to-Have (Phases 6-8):
-
-  - Exotic models (evidential, complex-valued)
-  - Grid search infrastructure
-  - Benchmarking studies
-  - Timeline: +8 weeks (22 weeks total)
-
-  Risk Mitigation:
-
-  1. Start with simple models - Validate TF2 pipeline early
-  2. Test continuously - Catch issues early
-  3. Keep TF1 reference - For validation
-  4. Iterate - Don't try to port everything at once
-  5. Document as you go - Update CLAUDE.md
-
-  Key Decision Points:
-
-  - Week 5: After MLP+CNN working, decide if architecture is solid
-  - Week 9: After LSTM+Attention working, evaluate before advanced training
-  - Week 14: After PER+GRAD, decide on remaining features vs optimization
-
-  ---
-  Suggested First Sprint (Next 2 Weeks)
-
-  Focus: Get something working end-to-end
-
-  Week 1:
-
-  - Day 1-2: Setup infrastructure (directories, Docker, .env)
-  - Day 3-4: Implement DBManager, load data to PostgreSQL
-  - Day 5: Write database integration tests
-
-  Week 2:
-
-  - Day 1-2: Port settings.py, create config system
-  - Day 3-4: Implement MLP model + basic training loop
-  - Day 5: End-to-end test (PostgreSQL → MLP → checkpoints)
-
-  Success Criteria: Train MLP on cryptocurrency data from PostgreSQL, save checkpoint, see loss decreasing on
-  TensorBoard
-
-  Would you like me to start with any specific phase or milestone?
-
+**Status**: PENDING
+**Blocking**: GRAD complete
+**Deliverable**: `training/coteaching_trainer.py`, tests
+
+---
+
+#### 11. Implement Seq2Seq Training Schemes (4-5 days) - HIGH PRIORITY
+- [ ] **Seq2Seq** - Encoder-decoder architecture
+- [ ] **RNN_Seq2Seq** - Recurrent encoder-decoder
+- [ ] **Continuous_Seq2Seq** - Stateful sequence-to-sequence
+- [ ] Test on long-horizon prediction
+
+**Status**: PENDING
+**Blocking**: Co-teaching complete
+**Deliverable**: `training/seq2seq_trainer.py`, tests
+
+---
+
+#### 12. Implement Continuous RNN (3-4 days) - HIGH PRIORITY
+- [ ] Hidden state persistence across batches
+- [ ] Continuity flags to avoid state resets
+- [ ] Data augmentation via sequence rolling
+- [ ] Test long-term dependencies
+
+**Status**: PENDING
+**Blocking**: Seq2Seq complete
+**Deliverable**: `training/continuous_rnn.py`, tests
+
+**Checkpoint**: After this, we have **7/7 training schemes (100%)**
+
+---
+
+### 🎓 Phase 5: Paper Reproduction (FINAL VALIDATION)
+
+#### 13. Reproduce RSS Boat Paper Results (3-5 days) - HIGHEST PRIORITY
+**⚠️ BLOCKED BY**: All architectures + all training schemes complete
+
+- [ ] Load boat/drone data with correct preprocessing
+- [ ] Use original hyperparameters from paper
+- [ ] Run experiments with same models/schemes as paper
+- [ ] Compare TF2 results with TF1 published results
+- [ ] Validate framework correctness (target: within 5%)
+- [ ] Document discrepancies and explanations
+
+**Status**: BLOCKED
+**Blocking Dependencies**:
+  - 11/13 architectures complete
+  - 7/7 training schemes complete
+  - Data inspection complete
+
+**Success Criteria**: Match paper results within 5%
+**Deliverable**: `PAPER_REPRODUCTION_REPORT.md`
+
+---
+
+### 🛠️ Phase 6: Enhancement Features (Lower Priority)
+
+#### 14. Dataset Size Estimation Helper (1 day) - MEDIUM PRIORITY
+- [ ] Calculate model parameters for each architecture
+- [ ] Provide data requirements estimation
+- [ ] Rule of thumb: 10x params → dataset size
+- [ ] CLI helper: `python estimate_data.py --model LSTM --lstm-units 64 32`
+
+**Status**: PENDING
+**Blocking**: Nothing (can do anytime)
+**Deliverable**: `tools/estimate_data_requirements.py`
+
+---
+
+#### 15. Multi-Granularity Data Support (2-3 days) - MEDIUM PRIORITY
+- [ ] Design multi-granularity data loading
+  - Combine 5m + 1h + 1d for same product
+- [ ] Hierarchical time-series features
+- [ ] Cross-granularity attention mechanisms
+- [ ] Test on crypto data with multiple granularities
+
+**Status**: PENDING
+**Blocking**: Nothing (enhancement feature)
+**Deliverable**: `data_pipeline_multigran.py`
+
+---
+
+#### 16. Implement EVDMLP - Evidential Deep Learning (3-4 days) - LOW PRIORITY
+- [ ] DenseNormalGamma layer
+- [ ] Normal-Inverse-Gamma loss
+- [ ] Epistemic + aleatoric uncertainty
+- [ ] Prediction intervals
+- [ ] Uncertainty visualization
+
+**Status**: PENDING
+**Blocking**: Paper reproduction complete (nice-to-have)
+**Deliverable**: `models/evdmlp.py`
+
+---
+
+#### 17. Grid Search Infrastructure (2-3 days) - MEDIUM PRIORITY
+- [ ] Create `scripts/run_grid_search.py`
+  - Hyperparameter grid specification
+  - Parallel execution (multiprocessing or joblib)
+  - Resource management (GPU allocation)
+- [ ] YAML configuration support
+  - Grid search config files
+  - Model/training parameter ranges
+  - Cross-validation setup
+- [ ] Result aggregation and storage
+  - SQLite database for results
+  - CSV export
+  - Best model tracking
+- [ ] Visualization scripts
+  - Hyperparameter importance plots
+  - Convergence comparison across configs
+  - Performance heatmaps
+- [ ] Example configurations
+  - LSTM grid search example
+  - Attention hyperparameter tuning
+  - Training scheme comparison
+
+**Status**: PENDING
+**Blocking**: Core architectures implemented (need models to grid search)
+**Deliverable**: `scripts/run_grid_search.py`, `configs/grid_search_*.yaml`, `tools/visualize_grid_results.py`
+
+---
+
+#### 18. Learning Rate Schedules (1-2 days) - MEDIUM PRIORITY
+- [ ] Implement 7 learning rate schedules from original toolbox:
+  - Constant (already implemented)
+  - Exponential decay
+  - Step decay
+  - Polynomial decay
+  - Cosine annealing
+  - Warm restarts
+  - Reduce on plateau (already via early stopping)
+- [ ] Add CLI arguments for schedule selection
+- [ ] Test with different models
+
+**Status**: PENDING
+**Blocking**: Nothing (can implement anytime)
+**Deliverable**: `training/lr_schedules.py`
+
+---
+
+#### 19. Additional Loss Functions (1 day) - LOW PRIORITY
+- [ ] Implement additional loss functions:
+  - Huber loss (robust to outliers)
+  - Quantile loss (for prediction intervals)
+  - Custom physics-informed losses
+- [ ] Add loss function registry
+- [ ] CLI support for loss selection
+
+**Status**: PENDING
+**Blocking**: Nothing (enhancement)
+**Deliverable**: `training/losses.py`
+
+---
+
+#### 20. Model String Parser (2 days) - MEDIUM PRIORITY
+- [ ] Network generator from original toolbox
+  - Parse model strings: `LSTM_TANH_hs64_l2_d32`
+  - Support all architecture types
+  - Support activation functions
+  - Support layer sizes and depths
+- [ ] Model factory/registry pattern
+  - Register all model classes
+  - Create from config or string
+- [ ] CLI support for string-based model specification
+- [ ] Documentation with examples
+
+**Status**: PENDING
+**Blocking**: Most architectures implemented
+**Deliverable**: `models/network_generator.py`
+
+---
+
+#### 21. Performance Benchmarking & Optimization (2-3 days) - LOW PRIORITY
+- [ ] Benchmark TF1 vs TF2 performance
+  - Training speed comparison
+  - Memory usage profiling
+  - GPU utilization
+  - Inference speed
+- [ ] Optimization techniques
+  - Mixed precision training (if beneficial)
+  - XLA compilation with `tf.function(jit_compile=True)`
+  - Data pipeline optimization (prefetch, cache)
+  - Batch size tuning
+- [ ] Documentation of best practices
+- [ ] Performance benchmark report
+
+**Status**: PENDING
+**Blocking**: Paper reproduction complete (final optimization)
+**Deliverable**: `PERFORMANCE_BENCHMARK.md`
+
+---
+
+#### 22. Model Variants (2-3 days) - LOW PRIORITY
+- [ ] **MLP_EN** - Ensemble MLP
+  - Multiple MLPs with voting/averaging
+  - Dropout as ensemble approximation
+- [ ] **MLP_CPLX** - Complex-valued MLP
+  - Custom layers for complex operations
+  - Complex activation functions
+- [ ] Tests and comparisons
+
+**Status**: PENDING
+**Blocking**: Paper reproduction (nice-to-have)
+**Deliverable**: `models/mlp_en.py`, `models/mlp_cplx.py`
+
+---
+
+## Progress Tracking
+
+### Architecture Completeness
+| Category | Status | Count | Completion |
+|----------|--------|-------|------------|
+| **Feed-Forward** | 🟢 | 2/2 | 100% |
+| MLP | ✅ | - | Done |
+| CNN | ✅ | - | Done |
+| **Recurrent** | 🟡 | 2/3 | 67% |
+| LSTM | ✅ | - | Done |
+| GRU | ✅ | - | Done |
+| RNN | ❌ | - | **TODO** |
+| **Attention** | 🔴 | 1/4 | 25% |
+| ATTNSP (single-head) | ✅ | - | Done |
+| ATTNMP | ❌ | - | **TODO** |
+| ATTNMPMH | ❌ | - | **TODO** |
+| ATTNMPMH_PHY | ❌ | - | **TODO** |
+| **Hybrid** | 🔴 | 0/1 | 0% |
+| CNN-LSTM | ❌ | - | **TODO** |
+| **Physics-Informed** | 🔴 | 0/2 | 0% |
+| MLP_PHY | ❌ | - | **TODO** |
+| ATTNMPMH_PHY | ❌ | - | **TODO** |
+| **Uncertainty** | 🔴 | 0/1 | 0% |
+| EVDMLP | ❌ | - | TODO (low priority) |
+| **TOTAL** | 🟡 | **5/13** | **38%** |
+
+### Training Schemes Completeness
+| Scheme | Status | Priority |
+|--------|--------|----------|
+| Uniform | ✅ | Done |
+| PER | ❌ | **HIGH - Required for paper** |
+| GRAD | ❌ | **HIGH - Required for paper** |
+| Co-teaching | ❌ | **HIGH - Required for paper** |
+| Seq2Seq | ❌ | **HIGH - Required for paper** |
+| RNN_Seq2Seq | ❌ | **HIGH - Required for paper** |
+| Continuous_Seq2Seq | ❌ | **HIGH - Required for paper** |
+| **TOTAL** | 🔴 | **1/7 (14%)** |
+
+### Test Coverage
+| Test Suite | Status | Count |
+|------------|--------|-------|
+| Data Sources | ✅ | 39/39 |
+| Dynamics Data | ✅ | 3/3 |
+| Multivariate | ✅ | 4/4 |
+| Integration | ✅ | 10/10 |
+| Models Unit | ✅ | 15/15 |
+| Trainer Unit | ✅ | 6/6 |
+| Convergence | ✅ | 5/5 |
+| GPU | ✅ | 5/5 |
+| Database | ✅ | 8/8 |
+| **TOTAL** | ✅ | **95+/95+** |
+
+---
+
+## Timeline Estimates
+
+### Week 1 (Can Start Immediately)
+- ✅ Benchmark 5 current models (1 day)
+- ✅ Inspect RSS boat data (1 day)
+- 🔧 Implement RNN (2 days)
+- 🔧 Start CNN-LSTM (1 day)
+
+**Deliverable**: Baseline benchmark + data requirements + 6/13 architectures
+
+---
+
+### Week 2
+- 🔧 Complete CNN-LSTM (1 day)
+- 🔧 Implement ATTNMP (2 days)
+- 🔧 Start ATTNMPMH (2 days)
+
+**Deliverable**: 8/13 architectures (62%)
+
+---
+
+### Week 3
+- 🔧 Complete ATTNMPMH (1 day)
+- 🔧 Implement MLP_PHY (3 days)
+- 🔧 Start ATTNMPMH_PHY (1 day)
+
+**Deliverable**: 10/13 architectures (77%)
+
+---
+
+### Week 4
+- 🔧 Complete ATTNMPMH_PHY (2 days)
+- 🔧 Implement PER (2 days)
+- 🔧 Start GRAD (1 day)
+
+**Deliverable**: 11/13 architectures + 2/7 training schemes
+
+---
+
+### Week 5
+- 🔧 Complete GRAD (1-2 days)
+- 🔧 Implement Co-teaching (2-3 days)
+
+**Deliverable**: 4/7 training schemes (57%)
+
+---
+
+### Week 6
+- 🔧 Implement Seq2Seq variants (4-5 days)
+
+**Deliverable**: 6/7 training schemes (86%)
+
+---
+
+### Week 7
+- 🔧 Implement Continuous RNN (3-4 days)
+- 🧪 Integration testing (1 day)
+
+**Deliverable**: 7/7 training schemes (100%)
+
+---
+
+### Week 8 (FINAL VALIDATION)
+- 🎓 **Reproduce RSS boat paper results** (3-5 days)
+- 📊 Compare TF1 vs TF2
+- 📄 Document findings
+
+**Deliverable**: Paper reproduction validation ✅
+
+---
+
+## Risk Assessment
+
+### High Risk Items
+- **Seq2Seq training schemes**: Require significant architectural changes
+- **Physics-informed models**: State-space integration complex
+- **Continuous RNN**: Stateful behavior may differ TF1→TF2
+- **Paper hyperparameters**: May need original code inspection
+
+### Medium Risk Items
+- **Multi-head attention**: Implementation complexity
+- **RSS boat data format**: May differ from expected structure
+- **Co-teaching**: Dual model coordination
+
+### Low Risk Items
+- **RNN, CNN-LSTM**: Straightforward implementations
+- **Benchmarking**: Current infrastructure sufficient
+- **PER, GRAD**: Well-documented algorithms
+
+---
+
+## Known Issues
+
+### Docker Argument Parsing (RESOLVED ✅)
+**Issue**: `docker compose exec -T` causes parsing errors with multi-value arguments
+**Solution**: Remove `-T` flag:
+```bash
+# ❌ WRONG
+docker compose exec -T forcasttraining python3 train.py --hidden-units 64 32
+
+# ✅ CORRECT
+docker compose exec forcasttraining python3 train.py --hidden-units 64 32
+```
+
+See `KNOWN_ISSUES.md` for details.
+
+---
+
+## Quick Reference
+
+### Data Locations
+- **PostgreSQL**: 14 crypto products (BTC/ETH/LTC × 5m/1h/1d)
+- **RSS Paper Data**: `/home/nol/Data/bibliothèque/These_Home/Workspace/rss_boat_paper/rss-kingfisher-drone/data`
+- **Original Toolbox**: `/home/nol/Workspace/Deep-Model-Identification-Toolbox`
+- **Database Package**: `/home/nol/Workspace/timeseriesdb`
+
+### Running Training
+```bash
+# Financial data (single output)
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --target-column close \
+  --epochs 50
+
+# Dynamics data (multivariate - predict all by default)
+docker compose exec forcasttraining python3 train.py \
+  --source-type hdf5 \
+  --data-dir /data \
+  --product drone_data \
+  --model Attention \
+  --epochs 50
+
+# Dynamics data (select specific outputs)
+docker compose exec forcasttraining python3 train.py \
+  --source-type csv \
+  --data-dir /data \
+  --product drone_dynamics \
+  --model LSTM \
+  --target-columns vel_x vel_y vel_z \
+  --epochs 50
+```
+
+### Running Tests
+```bash
+# All tests
+docker compose exec forcasttraining python3 -m pytest tests/ -v
+
+# Specific test suite
+docker compose exec forcasttraining python3 tests/test_multivariate.py
+docker compose exec forcasttraining python3 tests/test_dynamics_data.py
+```
+
+---
+
+## Summary
+
+**Current State**:
+- Strong foundation with 5 models, multivariate prediction, comprehensive data layer
+- 95+ tests passing (100% pass rate)
+- Infrastructure complete (PostgreSQL, Docker, GPU, data abstraction)
+- Domain-agnostic design validated (finance, dynamics, robotics)
+
+**TODO Summary**:
+- **Items 1-2**: Immediate (benchmark + data inspection) - Can start now ✅
+- **Items 3-7**: Core architectures - Required for paper
+- **Items 8-12**: Training schemes - Required for paper
+- **Item 13**: Paper reproduction - BLOCKED until above complete
+- **Items 14-22**: Enhancement features - Lower priority
+
+**Total Items**: 22 tasks
+- **High Priority**: 13 items (paper requirements)
+- **Medium Priority**: 5 items (infrastructure/utilities)
+- **Low Priority**: 4 items (optimizations/variants)
+
+**Goals**:
+- **Immediate**: Benchmark + data inspection (can start now)
+- **Main**: Complete all 13 architectures + 7 training schemes
+- **Final**: Reproduce RSS boat paper results within 5%
+
+**Estimated Timeline**:
+- **Core features**: 7-8 weeks to paper reproduction
+- **Full toolbox**: 10-12 weeks including all enhancements
+
+**Next Steps**:
+1. Run benchmark on current 5 models (1 day)
+2. Inspect RSS boat data structure (1 day)
+3. Implement RNN → CNN-LSTM → Multi-head Attention (1 week)
