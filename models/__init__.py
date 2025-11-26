@@ -5,7 +5,9 @@ Model architectures for time-series forecasting.
 from .base import BaseForecaster
 from .mlp import MLP
 from .cnn import CNN
+from .mhcnn import MHCNN
 from .lstm import LSTM, GRU
+from .rnn import RNN
 from .attention import Attention
 
-__all__ = ['BaseForecaster', 'MLP', 'CNN', 'LSTM', 'GRU', 'Attention']
+__all__ = ['BaseForecaster', 'MLP', 'CNN', 'MHCNN', 'RNN', 'LSTM', 'GRU', 'Attention']

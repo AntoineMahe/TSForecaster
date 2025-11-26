@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, LSTM, GRU, Attention
+from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
 from trainer import Trainer
 from database.dbmanager import DBManager, get_available_products
 
@@ -351,6 +351,8 @@ class TestPipelineIntegration(unittest.TestCase):
         models_to_test = [
             ('MLP', MLP, {'hidden_units': [16]}),
             ('CNN', CNN, {'conv_filters': [16, 32], 'hidden_units': [16]}),
+            ('MHCNN', MHCNN, {'conv_filters': [16], 'kernel_sizes': [3, 4, 5, 6], 'hidden_units': [16]}),
+            ('RNN', RNN, {'lstm_units': [32, 16], 'hidden_units': [16]}),
             ('LSTM', LSTM, {'lstm_units': [32, 16], 'hidden_units': [16]}),
             ('GRU', GRU, {'lstm_units': [32, 16], 'hidden_units': [16]}),
             ('Attention', Attention, {'attention_dim': 32, 'hidden_units': [16]}),

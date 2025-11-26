@@ -15,7 +15,7 @@ import tensorflow as tf
 
 from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, LSTM, GRU, Attention
+from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
 from trainer import Trainer
 from visualize import quick_analysis
 
@@ -50,6 +50,10 @@ def create_model(config):
         model = MLP(config, output_dim=output_dim)
     elif model_type == 'CNN':
         model = CNN(config, output_dim=output_dim)
+    elif model_type in ['MHCNN', 'MH-CNN', 'MULTIHEADCNN']:
+        model = MHCNN(config, output_dim=output_dim)
+    elif model_type == 'RNN':
+        model = RNN(config, output_dim=output_dim)
     elif model_type == 'LSTM':
         model = LSTM(config, output_dim=output_dim)
     elif model_type == 'GRU':
