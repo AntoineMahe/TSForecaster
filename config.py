@@ -77,6 +77,7 @@ class ModelConfig:
     conv_filters: Optional[List[int]] = None  # CNN filter counts
     kernel_size: int = 3
     pool_size: int = 2
+    kernel_sizes: Optional[List[int]] = None  # MHCNN: multiple kernel sizes [3,4,5,6]
 
     # Attention specific
     attention_dim: int = 64

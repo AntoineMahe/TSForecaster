@@ -20,6 +20,7 @@ from data_pipeline import TimeSeriesDataPipeline
 from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
 from trainer import Trainer
 from database.dbmanager import DBManager, get_available_products
+from tests.test_utils import timed_test, print_test_summary, start_test_suite
 
 
 class TestPipelineIntegration(unittest.TestCase):
@@ -96,6 +97,7 @@ class TestPipelineIntegration(unittest.TestCase):
         """Clean up temporary directory."""
         shutil.rmtree(self.temp_dir)
 
+    @timed_test
     def test_data_pipeline_loading(self):
         """Test that data pipeline can load data from database."""
         pipeline = TimeSeriesDataPipeline(self.config)
@@ -112,6 +114,7 @@ class TestPipelineIntegration(unittest.TestCase):
         for col in self.config.data.features:
             self.assertIn(col, train_df.columns, f"Missing column: {col}")
 
+    @timed_test
     def test_data_pipeline_normalization(self):
         """Test data normalization."""
         pipeline = TimeSeriesDataPipeline(self.config)
@@ -134,6 +137,7 @@ class TestPipelineIntegration(unittest.TestCase):
         self.assertIsNotNone(pipeline.feature_mean)
         self.assertIsNotNone(pipeline.feature_std)
 
+    @timed_test
     def test_data_pipeline_windowing(self):
         """Test window creation."""
         pipeline = TimeSeriesDataPipeline(self.config)
@@ -156,6 +160,7 @@ class TestPipelineIntegration(unittest.TestCase):
         self.assertEqual(y.shape[1], self.config.data.forecast_horizon)
         self.assertEqual(y.shape[2], 1)
 
+    @timed_test
     def test_full_pipeline_build(self):
         """Test building complete datasets from database."""
         pipeline = TimeSeriesDataPipeline(self.config)
@@ -180,6 +185,7 @@ class TestPipelineIntegration(unittest.TestCase):
             self.assertEqual(y_batch.shape[1], self.config.data.forecast_horizon)
             self.assertEqual(y_batch.shape[2], self.config.data.get_num_outputs())
 
+    @timed_test
     def test_end_to_end_training(self):
         """Test complete training pipeline end-to-end."""
         # Build pipeline
@@ -207,6 +213,7 @@ class TestPipelineIntegration(unittest.TestCase):
         self.assertGreater(test_mae, 0)
 
 
+    @timed_test
     def test_cnn_end_to_end(self):
         """Test CNN model end-to-end training."""
         config = Config(
@@ -242,6 +249,7 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
 
+    @timed_test
     def test_lstm_end_to_end(self):
         """Test LSTM model end-to-end training."""
         config = Config(
@@ -277,6 +285,7 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
 
+    @timed_test
     def test_gru_end_to_end(self):
         """Test GRU model end-to-end training."""
         config = Config(
@@ -312,6 +321,7 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
 
+    @timed_test
     def test_attention_end_to_end(self):
         """Test Attention model end-to-end training."""
         config = Config(
@@ -346,6 +356,7 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
 
+    @timed_test
     def test_all_models_same_data(self):
         """Test all models on the same dataset for comparison."""
         models_to_test = [
@@ -421,4 +432,6 @@ if __name__ == '__main__':
     print("\n" + "=" * 70 + "\n")
 
     logging.basicConfig(level=logging.INFO)
-    unittest.main(verbosity=2)
+    start_test_suite()
+    unittest.main(verbosity=2, exit=False)
+    print_test_summary()
