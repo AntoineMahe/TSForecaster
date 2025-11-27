@@ -313,9 +313,9 @@ docker network ls | grep timeseriesdb
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
 - ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
-- ✅ Testing framework with 100+ tests passing (100% pass rate)
+- ✅ Testing framework with 180+ tests passing (100% pass rate)
 - ✅ Database connectivity to external timeseriesdb PostgreSQL
-- ✅ 7 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
+- ✅ 8 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
 - ✅ 3 training schemes: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
 - ✅ Multivariate prediction (predict 1, some, or ALL features)
 - ✅ CLI training with model/training scheme selection
@@ -347,6 +347,13 @@ docker compose exec forcasttraining python3 train.py \
   --model MLP \
   --epochs 50
 
+# Multi-Head Attention
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model MHA \
+  --epochs 100 \
+  --hidden-units 64 32
+
 # With hyperparameters
 docker compose exec forcasttraining python3 train.py \
   --product btc_eur_5m \
@@ -356,6 +363,16 @@ docker compose exec forcasttraining python3 train.py \
   --batch-size 32 \
   --learning-rate 0.001
 ```
+
+**Available Models:**
+- `MLP`: Multi-Layer Perceptron
+- `CNN`: Convolutional Neural Network
+- `MHCNN`: Multi-Head CNN (parallel conv layers)
+- `RNN`: Recurrent Neural Network
+- `LSTM`: Long Short-Term Memory
+- `GRU`: Gated Recurrent Unit
+- `Attention` (or `ATTN`, `ATTNSP`): Single-head attention
+- `MultiHeadAttention` (or `MHA`, `MHATTN`): Multi-head attention (default: 4 heads)
 
 **PER (Prioritized Experience Replay) Training:**
 ```bash

@@ -13,14 +13,14 @@
 - Data abstraction (PostgreSQL, CSV, HDF5, Synthetic)
 - Domain-agnostic design (finance, dynamics, robotics)
 - **Multivariate prediction** (predict 1, some, or ALL features - default: all)
-- 7 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
+- **8 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention** ✅
 - **3 training schemes: Uniform ✅, PER ✅, GRAD ✅** (Gradient-Based Sampling)
 - Training infrastructure with early stopping, checkpointing, TensorBoard
-- **100+ tests passing (100% pass rate)**
+- **106+ tests passing (100% pass rate)**
 - CLI training with model/scheme selection
 
 **What's Missing** ❌:
-- 7 more architectures (CNN-LSTM, multi-head, physics-informed, evidential)
+- 6 more architectures (CNN-LSTM, physics-informed, evidential)
 - 4 more training schemes (Co-teaching, Seq2Seq variants)
 - Paper reproduction validation
 
@@ -385,10 +385,10 @@
 | LSTM | ✅ | - | Done |
 | GRU | ✅ | - | Done |
 | RNN | ❌ | - | **TODO** |
-| **Attention** | 🔴 | 1/4 | 25% |
-| ATTNSP (single-head) | ✅ | - | Done |
+| **Attention** | 🟡 | 2/4 | 50% |
+| ATTNSP (single-head) | ✅ | - | Done (2025-11-23) |
+| MultiHeadAttention | ✅ | - | **Done (2025-11-27)** |
 | ATTNMP | ❌ | - | **TODO** |
-| ATTNMPMH | ❌ | - | **TODO** |
 | ATTNMPMH_PHY | ❌ | - | **TODO** |
 | **Hybrid** | 🔴 | 0/1 | 0% |
 | CNN-LSTM | ❌ | - | **TODO** |
@@ -397,7 +397,7 @@
 | ATTNMPMH_PHY | ❌ | - | **TODO** |
 | **Uncertainty** | 🔴 | 0/1 | 0% |
 | EVDMLP | ❌ | - | TODO (low priority) |
-| **TOTAL** | 🟡 | **5/13** | **38%** |
+| **TOTAL** | 🟡 | **6/13** | **46%** |
 
 ### Training Schemes Completeness
 | Scheme | Status | Priority |
@@ -415,13 +415,13 @@
 | Test Suite | Status | Count |
 |------------|--------|-------|
 | Config Unit | ✅ | 14/14 |
-| Models Unit | ✅ | 37/37 |
+| Models Unit | ✅ | 43/43 |
 | Trainer Unit | ✅ | 16/16 |
 | **PER Unit** | ✅ | **17/17** |
 | **PER Trainer** | ✅ | **8/8** |
 | **GRAD Trainer** | ✅ | **8/8** |
 | Utils | ✅ | 0/0 |
-| **TOTAL UNIT** | ✅ | **100/100 (100%)** |
+| **TOTAL UNIT** | ✅ | **106/106 (100%)** |
 | Data Sources | ✅ | 39/39 |
 | Dynamics Data | ✅ | 3/3 |
 | Multivariate | ✅ | 4/4 |
@@ -429,7 +429,7 @@
 | Database | ✅ | 8/8 |
 | Convergence | ✅ | 5/5 |
 | GPU | ✅ | 5/5 |
-| **GRAND TOTAL** | ✅ | **174+/174+ (100%)** |
+| **GRAND TOTAL** | ✅ | **180+/180+ (100%)** |
 
 ---
 
