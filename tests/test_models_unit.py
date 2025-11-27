@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention
+from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention, MultiHeadAttention
 
 
 class TestBaseForecaster(unittest.TestCase):
@@ -791,6 +791,132 @@ class TestAttention(unittest.TestCase):
         self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
         self.assertEqual(config_dict['attention_dim'], 64)
+
+
+class TestMultiHeadAttention(unittest.TestCase):
+    """Test MultiHeadAttention model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type='MultiHeadAttention',
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='relu',
+                attention_dim=64
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_multihead_attention_initialization(self):
+        """Test MultiHeadAttention model can be initialized."""
+        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
+        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.attention_dim, 64)
+        self.assertEqual(model.num_heads, 4)
+        self.assertEqual(model.head_dim, 16)  # 64 / 4
+        self.assertEqual(model.sequence_length, 24)
+
+    def test_multihead_attention_head_dim_divisibility(self):
+        """Test that attention_dim must be divisible by num_heads."""
+        # attention_dim=64, num_heads=5 should fail
+        with self.assertRaises(ValueError):
+            MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=5)
+
+    def test_multihead_attention_forward_pass_shape(self):
+        """Test MultiHeadAttention forward pass produces correct output shape."""
+        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+
+        batch_size = 4
+        sequence_length = 24
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_multihead_attention_multi_step_forecast(self):
+        """Test MultiHeadAttention with multi-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=24,
+                forecast_horizon=5
+            ),
+            model=ModelConfig(
+                model_type='MultiHeadAttention',
+                hidden_units=[64, 32],
+                attention_dim=64
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = MultiHeadAttention(config, output_dim=config.data.get_num_outputs(), num_heads=4)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 24, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 5, config.data.get_num_outputs())
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_multihead_attention_different_num_heads(self):
+        """Test MultiHeadAttention with different numbers of heads."""
+        for num_heads in [1, 2, 4, 8]:
+            model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=num_heads)
+
+            self.assertEqual(model.num_heads, num_heads)
+            self.assertEqual(model.head_dim, 64 // num_heads)
+
+            # Test forward pass
+            x = tf.random.normal((4, 24, 5))
+            output = model(x, training=False)
+            self.assertEqual(output.shape, (4, 1, self.config.data.get_num_outputs()))
+
+    def test_multihead_attention_trainable_params(self):
+        """Test that MultiHeadAttention has trainable parameters."""
+        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+
+        # Build model by calling it
+        x = tf.random.normal((4, 24, 5))
+        _ = model(x)
+
+        # Check that model has trainable parameters
+        trainable_params = model.trainable_variables
+        self.assertGreater(len(trainable_params), 0)
+
+        # MultiHeadAttention should have more parameters than single-head
+        # due to multiple Q/K/V projections per head
 
 
 if __name__ == '__main__':

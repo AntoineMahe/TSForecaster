@@ -8,6 +8,6 @@ from .cnn import CNN
 from .mhcnn import MHCNN
 from .lstm import LSTM, GRU
 from .rnn import RNN
-from .attention import Attention
+from .attention import Attention, MultiHeadAttention
 
-__all__ = ['BaseForecaster', 'MLP', 'CNN', 'MHCNN', 'RNN', 'LSTM', 'GRU', 'Attention']
+__all__ = ['BaseForecaster', 'MLP', 'CNN', 'MHCNN', 'RNN', 'LSTM', 'GRU', 'Attention', 'MultiHeadAttention']

@@ -15,7 +15,7 @@ import tensorflow as tf
 
 from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
+from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
 from trainer import Trainer
 from per_trainer import PERTrainer
 from grad_trainer import GRADTrainer
@@ -63,6 +63,8 @@ def create_model(config):
         model = GRU(config, output_dim=output_dim)
     elif model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
         model = Attention(config, output_dim=output_dim)
+    elif model_type in ['MULTIHEADATTENTION', 'MHATTN', 'MHA']:
+        model = MultiHeadAttention(config, output_dim=output_dim, num_heads=4)
     else:
         raise ValueError(f"Unknown model type: {model_type}")
 
