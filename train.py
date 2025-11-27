@@ -18,6 +18,7 @@ from data_pipeline import TimeSeriesDataPipeline
 from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
 from trainer import Trainer
 from per_trainer import PERTrainer
+from grad_trainer import GRADTrainer
 from training.per import PrioritizedReplayBuffer
 from visualize import quick_analysis
 
@@ -122,6 +123,11 @@ def main():
             logger.info(f"  PER beta: {config.training.per_beta}")
             logger.info(f"  PER epsilon: {config.training.per_epsilon}")
             trainer = PERTrainer(model, config, use_per=True)
+        elif training_scheme == 'grad':
+            logger.info("Using Gradient-Based Sampling (GRAD) training")
+            logger.info(f"  Superbatch size: {config.training.superbatch_size}")
+            logger.info(f"  Batch size: {config.training.batch_size}")
+            trainer = GRADTrainer(model, config, use_grad=True)
         else:
             logger.info(f"Using {training_scheme} training")
             trainer = Trainer(model, config)
@@ -154,6 +160,9 @@ def main():
 
             # Train with PER
             trainer.train_with_per(train_dataset, val_dataset, per_buffer, batch_size=config.training.batch_size)
+        elif training_scheme == 'grad':
+            # GRAD training (uses superbatch sampling)
+            trainer.train(train_dataset, val_dataset)
         else:
             # Standard training
             trainer.train(train_dataset, val_dataset)

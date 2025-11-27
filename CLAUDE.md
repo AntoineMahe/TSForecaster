@@ -61,7 +61,7 @@ docker compose down  # When done for the day
 ### Training Schemes (7 types)
 - **Uniform** ✅ (implemented)
 - **PER** (Prioritized Experience Replay) ✅ (implemented)
-- GRAD (gradient-based)
+- **GRAD** (Gradient-Based Sampling) ✅ (implemented)
 - CoTeaching
 - Seq2Seq
 - RNN_Seq2Seq
@@ -313,10 +313,10 @@ docker network ls | grep timeseriesdb
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
 - ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
-- ✅ Testing framework with 92+ tests passing (100% pass rate)
+- ✅ Testing framework with 100+ tests passing (100% pass rate)
 - ✅ Database connectivity to external timeseriesdb PostgreSQL
-- ✅ 5 core models: MLP, CNN, RNN, LSTM, GRU, Attention
-- ✅ 2 training schemes: Uniform, PER (Prioritized Experience Replay)
+- ✅ 7 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
+- ✅ 3 training schemes: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
 - ✅ Multivariate prediction (predict 1, some, or ALL features)
 - ✅ CLI training with model/training scheme selection
 
@@ -384,6 +384,32 @@ docker compose exec forcasttraining python3 train.py \
 - `--per-alpha`: Priority exponent (0=uniform, 1=full priority). Default: 0.6
 - `--per-beta`: Importance sampling weight (anneals to 1.0). Default: 0.4
 - `--per-epsilon`: Small constant to avoid zero priority. Default: 1e-6 (optional)
+
+**GRAD (Gradient-Based Sampling) Training:**
+```bash
+# Basic GRAD training
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model MLP \
+  --epochs 50 \
+  --training-scheme grad \
+  --superbatch-size 256 \
+  --batch-size 64
+
+# GRAD with full config
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model CNN \
+  --epochs 100 \
+  --training-scheme grad \
+  --superbatch-size 256 \
+  --batch-size 64 \
+  --learning-rate 0.001
+```
+
+**GRAD Parameters:**
+- `--superbatch-size`: Large batch for gradient computation. Must be > batch-size. Typical: 4x batch size
+- Algorithm: Sample superbatch → compute per-sample gradients → resample batch based on gradient magnitudes → apply importance weights
 
 ## Design Principles
 
