@@ -61,10 +61,12 @@ class SumTree:
             change: Change in priority value
         """
         parent = (idx - 1) // 2
-        self.tree[parent] += change
+        # Extract scalar from numpy array if needed (handles 0-d arrays)
+        change_scalar = np.asarray(change).item() if isinstance(change, (np.ndarray, np.generic)) else float(change)
+        self.tree[parent] += change_scalar
 
         if parent != 0:
-            self._propagate(parent, change)
+            self._propagate(parent, change_scalar)
 
     def _retrieve(self, idx: int, value: float) -> int:
         """
@@ -120,8 +122,10 @@ class SumTree:
             tree_idx: Tree index (leaf)
             priority: New priority value
         """
-        change = priority - self.tree[tree_idx]
-        self.tree[tree_idx] = priority
+        # Extract scalar from numpy array if needed (handles 0-d arrays)
+        priority_scalar = np.asarray(priority).item() if isinstance(priority, (np.ndarray, np.generic)) else float(priority)
+        change = priority_scalar - self.tree[tree_idx]
+        self.tree[tree_idx] = priority_scalar
         self._propagate(tree_idx, change)
 
     def get(self, value: float) -> Tuple[int, float, int]:

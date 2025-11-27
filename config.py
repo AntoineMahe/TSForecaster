@@ -162,12 +162,18 @@ class Config:
         scheme = self.training.training_scheme.lower()
 
         if scheme == 'per':
-            required = ['per_alpha', 'per_beta', 'per_refresh_rate']
+            # Requires per_alpha, per_beta
+            required = ['per_alpha', 'per_beta']
             missing = [p for p in required if getattr(self.training, p) is None]
             if missing:
                 raise ValueError(
                     f"PER training scheme requires: {', '.join(missing)}"
                 )
+            # Set defaults for optional PER parameters
+            if self.training.per_epsilon is None:
+                self.training.per_epsilon = 1e-6
+            if self.training.per_refresh_rate is None:
+                self.training.per_refresh_rate = 1000  # Default: refresh every 1000 steps
 
         elif scheme == 'grad':
             if self.training.superbatch_size is None:

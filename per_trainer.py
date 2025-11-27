@@ -255,10 +255,19 @@ class PERTrainer(Trainer):
                 if max_samples is not None and count >= max_samples:
                     break
 
+                # Extract scalar from error array (errors[i] might be TensorFlow tensor or numpy array)
+                error_val = errors[i]
+                if hasattr(error_val, 'numpy'):  # TensorFlow tensor
+                    error_scalar = error_val.numpy().item()
+                elif isinstance(error_val, (np.ndarray, np.generic)):  # NumPy array
+                    error_scalar = np.asarray(error_val).item()
+                else:  # Already a scalar
+                    error_scalar = float(error_val)
+
                 per_buffer.add(
                     X_batch[i].numpy(),
                     y_batch[i].numpy(),
-                    error=float(errors[i])
+                    error=error_scalar
                 )
                 count += 1
 

@@ -17,6 +17,8 @@ from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
 from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
 from trainer import Trainer
+from per_trainer import PERTrainer
+from training.per import PrioritizedReplayBuffer
 from visualize import quick_analysis
 
 
@@ -111,14 +113,50 @@ def main():
         logger.info("Step 3: Initializing trainer")
         logger.info("=" * 70)
 
-        trainer = Trainer(model, config)
+        # Select trainer based on training scheme
+        training_scheme = config.training.training_scheme.lower()
+
+        if training_scheme == 'per':
+            logger.info("Using Prioritized Experience Replay (PER) training")
+            logger.info(f"  PER alpha: {config.training.per_alpha}")
+            logger.info(f"  PER beta: {config.training.per_beta}")
+            logger.info(f"  PER epsilon: {config.training.per_epsilon}")
+            trainer = PERTrainer(model, config, use_per=True)
+        else:
+            logger.info(f"Using {training_scheme} training")
+            trainer = Trainer(model, config)
 
         # Train
         logger.info("\n" + "=" * 70)
         logger.info("Step 4: Training")
         logger.info("=" * 70)
 
-        trainer.train(train_dataset, val_dataset)
+        if training_scheme == 'per':
+            # PER requires buffer setup
+            logger.info("Setting up PER buffer...")
+            buffer_capacity = 10000  # Can be made configurable
+            per_buffer = PrioritizedReplayBuffer(
+                capacity=buffer_capacity,
+                alpha=config.training.per_alpha,
+                beta=config.training.per_beta,
+                epsilon=config.training.per_epsilon,
+                beta_increment=0.001  # Anneal beta towards 1.0
+            )
+
+            # Populate buffer from training dataset
+            logger.info(f"Populating PER buffer (capacity: {buffer_capacity})...")
+            num_samples = trainer.populate_per_buffer_from_dataset(
+                train_dataset,
+                per_buffer,
+                max_samples=5000  # Initial buffer size
+            )
+            logger.info(f"Added {num_samples} samples to PER buffer")
+
+            # Train with PER
+            trainer.train_with_per(train_dataset, val_dataset, per_buffer, batch_size=config.training.batch_size)
+        else:
+            # Standard training
+            trainer.train(train_dataset, val_dataset)
 
         # Restore best checkpoint for evaluation
         trainer.restore_best_checkpoint()

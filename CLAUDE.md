@@ -59,7 +59,13 @@ docker compose down  # When done for the day
 **Attention**: ATTNSP, ATTNMP, ATTNMPMH, ATTNMPMH_PHY
 
 ### Training Schemes (7 types)
-Uniform, PER (prioritized replay), GRAD (gradient-based), CoTeaching, Seq2Seq, RNN_Seq2Seq, Continuous_Seq2Seq
+- **Uniform** ✅ (implemented)
+- **PER** (Prioritized Experience Replay) ✅ (implemented)
+- GRAD (gradient-based)
+- CoTeaching
+- Seq2Seq
+- RNN_Seq2Seq
+- Continuous_Seq2Seq
 
 ### Key Features
 - String-based model generator: `LSTM_TANH_hs64_l2_d32` → 2-layer LSTM, 64 hidden units
@@ -299,7 +305,7 @@ docker network ls | grep timeseriesdb
 **Phase 1 - Infrastructure**: ✅ timeseriesdb integration, logging, testing framework, `.env` config, Docker Compose
 **Phase 2 - Core**: `tf.keras.Model` classes, data pipeline (PostgreSQL→pandas→WindowGenerator→tf.data), `tf.GradientTape`, checkpointing, TensorBoard v2
 **Phase 3 - Models**: MLP → CNN → RNN/LSTM/GRU → Attention → Physics-informed → Evidential
-**Phase 4 - Training**: Uniform → PER → GRAD → Continuous RNN → Co-teaching
+**Phase 4 - Training**: Uniform ✅ → PER ✅ → GRAD → Continuous RNN → Co-teaching
 **Phase 5 - Validation**: TF1 vs TF2 equivalence, multi-step prediction, grid search, benchmarks
 
 ## Current Status
@@ -307,14 +313,18 @@ docker network ls | grep timeseriesdb
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
 - ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
-- ✅ Testing framework with database integration tests (8/8 passing)
+- ✅ Testing framework with 92+ tests passing (100% pass rate)
 - ✅ Database connectivity to external timeseriesdb PostgreSQL
-- Tutorial code in `model/` (WindowGenerator, Baseline/ResidualWrapper/FeedBack, train_and_test.py)
+- ✅ 5 core models: MLP, CNN, RNN, LSTM, GRU, Attention
+- ✅ 2 training schemes: Uniform, PER (Prioritized Experience Replay)
+- ✅ Multivariate prediction (predict 1, some, or ALL features)
+- ✅ CLI training with model/training scheme selection
 
 **Data**: Available in PostgreSQL via timeseriesdb (14 products including BTC/ETH/LTC with 5m/1h/1d granularities)
 
 ## Quick Start Commands
 
+### Setup
 ```bash
 # 1. Start PostgreSQL
 cd ../timeseriesdb && docker compose up -d postgres
@@ -323,13 +333,57 @@ cd ../timeseriesdb && docker compose up -d postgres
 cd /home/nol/Workspace/Forcast
 docker compose build forcasttraining
 
-# 3. Run tests
-docker compose run --rm forcasttraining python3 tests/test_models_unit.py
-docker compose run --rm forcasttraining python3 tests/test_database_integration.py
-
-# 4. Train models
-docker compose run --rm forcasttraining python3 train.py --model CNN --product btc_eur_5m
+# 3. Run all unit tests
+docker compose exec forcasttraining python3 run_unit_tests.py
 ```
+
+### Training
+
+**Standard (Uniform) Training:**
+```bash
+# Basic training
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model MLP \
+  --epochs 50
+
+# With hyperparameters
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --hidden-units 128 64 32 \
+  --epochs 100 \
+  --batch-size 32 \
+  --learning-rate 0.001
+```
+
+**PER (Prioritized Experience Replay) Training:**
+```bash
+# Basic PER training
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model MLP \
+  --epochs 50 \
+  --training-scheme per \
+  --per-alpha 0.6 \
+  --per-beta 0.4
+
+# PER with full config
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --epochs 100 \
+  --training-scheme per \
+  --per-alpha 0.6 \
+  --per-beta 0.4 \
+  --per-epsilon 1e-6 \
+  --batch-size 32
+```
+
+**PER Parameters:**
+- `--per-alpha`: Priority exponent (0=uniform, 1=full priority). Default: 0.6
+- `--per-beta`: Importance sampling weight (anneals to 1.0). Default: 0.4
+- `--per-epsilon`: Small constant to avoid zero priority. Default: 1e-6 (optional)
 
 ## Design Principles
 

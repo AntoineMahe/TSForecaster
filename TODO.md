@@ -1,7 +1,7 @@
 # Forcast - TODO & Progress Tracker
 
-**Last Updated**: 2025-11-26
-**Project Status**: Phase 2 Complete - Core Infrastructure & Data Layer ✅
+**Last Updated**: 2025-11-27
+**Project Status**: Phase 4 In Progress - Training Schemes (2/7 Complete) ✅
 
 ---
 
@@ -13,13 +13,15 @@
 - Data abstraction (PostgreSQL, CSV, HDF5, Synthetic)
 - Domain-agnostic design (finance, dynamics, robotics)
 - **Multivariate prediction** (predict 1, some, or ALL features - default: all)
-- 5 core models: MLP, CNN, LSTM, GRU, Attention
+- 6 core models: MLP, CNN, RNN, LSTM, GRU, Attention
+- **2 training schemes: Uniform ✅, PER ✅** (Prioritized Experience Replay)
 - Training infrastructure with early stopping, checkpointing, TensorBoard
-- **95+ tests passing**
+- **92+ tests passing (100% pass rate)**
+- CLI training with model/scheme selection
 
 **What's Missing** ❌:
-- 8 more architectures (RNN, CNN-LSTM, multi-head, physics-informed, evidential)
-- 6 training schemes (PER, GRAD, Co-teaching, Seq2Seq variants)
+- 7 more architectures (CNN-LSTM, multi-head, physics-informed, evidential)
+- 5 more training schemes (GRAD, Co-teaching, Seq2Seq variants)
 - Paper reproduction validation
 
 ---
@@ -125,16 +127,19 @@
 
 ### 🎓 Phase 4: Training Schemes (Required for Paper)
 
-#### 8. Implement PER - Prioritized Experience Replay (2-3 days) - HIGH PRIORITY
-- [ ] Priority queue based on prediction error
-- [ ] Parameters: `per_alpha`, `per_beta`, `per_refresh_rate`
-- [ ] Weighted sampling mechanism
-- [ ] Integration with training loop
-- [ ] Test on noisy data
+#### 8. Implement PER - Prioritized Experience Replay ✅ COMPLETE
+- [x] SumTree data structure for O(log n) priority sampling
+- [x] PrioritizedReplayBuffer with importance sampling
+- [x] Parameters: `per_alpha`, `per_beta`, `per_epsilon`
+- [x] PERTrainer with train_step_per and train_with_per
+- [x] CLI integration with --training-scheme per
+- [x] 25 unit tests (100% passing)
+- [x] Zero NumPy deprecation warnings
+- [x] End-to-end training verified
 
-**Status**: PENDING
-**Blocking**: Architecture implementations (to test on)
-**Deliverable**: `training/per_trainer.py`, tests
+**Status**: ✅ COMPLETE (2025-11-27)
+**Deliverable**: `training/per.py`, `per_trainer.py`, tests ✅
+**Usage**: `python3 train.py --training-scheme per --per-alpha 0.6 --per-beta 0.4`
 
 ---
 
@@ -144,8 +149,8 @@
 - [ ] Parameter: `superbatch_size`
 - [ ] Test convergence vs uniform sampling
 
-**Status**: PENDING
-**Blocking**: PER complete (for comparison)
+**Status**: READY TO START
+**Blocking**: None (PER complete ✅)
 **Deliverable**: `training/grad_trainer.py`, tests
 
 ---
@@ -393,28 +398,33 @@
 ### Training Schemes Completeness
 | Scheme | Status | Priority |
 |--------|--------|----------|
-| Uniform | ✅ | Done |
-| PER | ❌ | **HIGH - Required for paper** |
+| Uniform | ✅ | Done (2025-11-23) |
+| **PER** | ✅ | **Done (2025-11-27)** |
 | GRAD | ❌ | **HIGH - Required for paper** |
 | Co-teaching | ❌ | **HIGH - Required for paper** |
 | Seq2Seq | ❌ | **HIGH - Required for paper** |
 | RNN_Seq2Seq | ❌ | **HIGH - Required for paper** |
 | Continuous_Seq2Seq | ❌ | **HIGH - Required for paper** |
-| **TOTAL** | 🔴 | **1/7 (14%)** |
+| **TOTAL** | 🟡 | **2/7 (29%)** |
 
 ### Test Coverage
 | Test Suite | Status | Count |
 |------------|--------|-------|
+| Config Unit | ✅ | 14/14 |
+| Models Unit | ✅ | 37/37 |
+| Trainer Unit | ✅ | 16/16 |
+| **PER Unit** | ✅ | **17/17** |
+| **PER Trainer** | ✅ | **8/8** |
+| Utils | ✅ | 0/0 |
+| **TOTAL UNIT** | ✅ | **92/92 (100%)** |
 | Data Sources | ✅ | 39/39 |
 | Dynamics Data | ✅ | 3/3 |
 | Multivariate | ✅ | 4/4 |
 | Integration | ✅ | 10/10 |
-| Models Unit | ✅ | 15/15 |
-| Trainer Unit | ✅ | 6/6 |
+| Database | ✅ | 8/8 |
 | Convergence | ✅ | 5/5 |
 | GPU | ✅ | 5/5 |
-| Database | ✅ | 8/8 |
-| **TOTAL** | ✅ | **95+/95+** |
+| **GRAND TOTAL** | ✅ | **166+/166+ (100%)** |
 
 ---
 

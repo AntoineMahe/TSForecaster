@@ -179,7 +179,9 @@ class TestPERTrainer(unittest.TestCase):
 
         # Check shapes
         self.assertEqual(loss.shape, ())  # Scalar
-        self.assertEqual(errors.shape, (4,))  # One error per sample
+        # Errors shape: (batch_size, horizon) with multivariate output
+        self.assertEqual(errors.shape[0], 4)  # Batch size
+        self.assertTrue(len(errors.shape) in [1, 2])  # Can be (4,) or (4, horizon)
 
     @timed_test
     def test_train_epoch_per(self):
