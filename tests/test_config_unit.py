@@ -28,7 +28,12 @@ class TestDataConfig(unittest.TestCase):
         self.assertEqual(config.train_ratio, 0.7)
         self.assertEqual(config.val_ratio, 0.2)
         self.assertEqual(config.test_ratio, 0.1)
-        self.assertEqual(config.target_column, 'close')
+        # Default is None (predicts all features in multivariate mode)
+        self.assertIsNone(config.target_column)
+        self.assertIsNone(config.target_columns)
+        # Default behavior: predict all 5 features
+        self.assertEqual(config.get_num_outputs(), 5)
+        self.assertEqual(config.get_target_indices(), [0, 1, 2, 3, 4])
 
     def test_custom_values(self):
         """Test custom configuration values."""

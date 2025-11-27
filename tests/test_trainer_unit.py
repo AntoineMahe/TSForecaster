@@ -49,7 +49,7 @@ class TestTrainerInitialization(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        self.model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
     def tearDown(self):
         """Clean up."""
@@ -133,7 +133,7 @@ class TestTrainerSteps(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        self.model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         self.trainer = Trainer(self.model, self.config)
 
     def tearDown(self):
@@ -143,7 +143,7 @@ class TestTrainerSteps(unittest.TestCase):
     def test_train_step_shape(self):
         """Test that train_step accepts correct input shapes."""
         x = tf.random.normal((8, 12, 5))  # batch=8, seq=12, features=5
-        y = tf.random.normal((8, 1, 1))   # batch=8, horizon=1, output=1
+        y = tf.random.normal((8, 1, self.config.data.get_num_outputs()))   # batch=8, horizon=1, output=num_outputs
 
         loss = self.trainer.train_step(x, y)
 
@@ -153,7 +153,7 @@ class TestTrainerSteps(unittest.TestCase):
     def test_val_step_shape(self):
         """Test that val_step accepts correct input shapes."""
         x = tf.random.normal((8, 12, 5))
-        y = tf.random.normal((8, 1, 1))
+        y = tf.random.normal((8, 1, self.config.data.get_num_outputs()))
 
         loss = self.trainer.val_step(x, y)
 
@@ -163,7 +163,7 @@ class TestTrainerSteps(unittest.TestCase):
     def test_train_step_updates_metrics(self):
         """Test that train_step updates metrics."""
         x = tf.random.normal((8, 12, 5))
-        y = tf.random.normal((8, 1, 1))
+        y = tf.random.normal((8, 1, self.config.data.get_num_outputs()))
 
         # Reset metrics
         self.trainer.train_loss_metric.reset_states()
@@ -183,7 +183,7 @@ class TestTrainerSteps(unittest.TestCase):
         """Test that train_step actually updates model weights by checking loss decreases."""
         # Use constant data for deterministic behavior
         x = tf.ones((8, 12, 5))
-        y = tf.ones((8, 1, 1)) * 5.0
+        y = tf.ones((8, 1, self.config.data.get_num_outputs())) * 5.0
 
         # Get initial loss
         initial_pred = self.model(x, training=False)
@@ -227,7 +227,7 @@ class TestTrainerLoop(unittest.TestCase):
             )
         )
 
-        self.model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        self.model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         self.trainer = Trainer(self.model, self.config)
 
         # Create dummy datasets
@@ -241,7 +241,7 @@ class TestTrainerLoop(unittest.TestCase):
     def _create_dummy_dataset(self, num_samples, batch_size):
         """Create a dummy tf.data.Dataset."""
         x = tf.random.normal((num_samples, 12, 5))
-        y = tf.random.normal((num_samples, 1, 1))
+        y = tf.random.normal((num_samples, 1, self.config.data.get_num_outputs()))
 
         dataset = tf.data.Dataset.from_tensor_slices((x, y))
         dataset = dataset.batch(batch_size)
@@ -300,7 +300,7 @@ class TestTrainerLoop(unittest.TestCase):
 
         # Create dataset that won't improve (constant predictions)
         x_const = tf.ones((40, 12, 5))
-        y_const = tf.ones((40, 1, 1)) * 10  # Large difference to force high loss
+        y_const = tf.ones((40, 1, config.data.get_num_outputs())) * 10  # Large difference to force high loss
         train_ds = tf.data.Dataset.from_tensor_slices((x_const, y_const)).batch(8)
         val_ds = tf.data.Dataset.from_tensor_slices((x_const, y_const)).batch(8)
 
@@ -338,12 +338,12 @@ class TestTrainerCheckpointing(unittest.TestCase):
     def test_checkpoint_save_and_restore(self):
         """Test saving and restoring checkpoints."""
         # Train first model
-        model1 = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model1 = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         trainer1 = Trainer(model1, self.config)
 
         # Create dummy dataset
         x = tf.random.normal((16, 12, 5))
-        y = tf.random.normal((16, 1, 1))
+        y = tf.random.normal((16, 1, self.config.data.get_num_outputs()))
         dataset = tf.data.Dataset.from_tensor_slices((x, y)).batch(8)
 
         # Train briefly
@@ -353,7 +353,7 @@ class TestTrainerCheckpointing(unittest.TestCase):
         trained_weights = [w.numpy().copy() for w in model1.trainable_variables]
 
         # Create new model with same config
-        model2 = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model2 = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         trainer2 = Trainer(model2, self.config)
 
         # Restore checkpoint

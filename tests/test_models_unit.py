@@ -102,15 +102,15 @@ class TestMLP(unittest.TestCase):
 
     def test_mlp_initialization(self):
         """Test MLP model can be initialized."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model)
-        self.assertEqual(model.output_dim, 1)
-        self.assertEqual(model.forecast_horizon, 1)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
+        self.assertEqual(model.forecast_horizon, self.config.data.forecast_horizon)
 
     def test_mlp_forward_pass_shape(self):
         """Test MLP forward pass produces correct output shape."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         # Input: (batch=4, sequence=12, features=5)
         batch_size = 4
@@ -121,8 +121,8 @@ class TestMLP(unittest.TestCase):
         # Forward pass
         output = model(x, training=False)
 
-        # Output should be (batch=4, horizon=1, output_dim=config.data.get_num_outputs())
-        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        # Output should be (batch=4, horizon=1, output_dim=self.config.data.get_num_outputs())
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_mlp_multi_step_forecast(self):
@@ -151,7 +151,7 @@ class TestMLP(unittest.TestCase):
         output = model(x, training=False)
 
         # Output: (batch=4, horizon=3, output_dim=config.data.get_num_outputs())
-        expected_shape = (batch_size, 3, 1)
+        expected_shape = (batch_size, 3, config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_mlp_multivariate_output(self):
@@ -168,17 +168,17 @@ class TestMLP(unittest.TestCase):
 
     def test_mlp_training_mode(self):
         """Test MLP behavior in training vs inference mode."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 12, 5))
 
         # Training mode - dropout should be active
         output_train = model(x, training=True)
-        self.assertEqual(output_train.shape, (4, 1, 1))
+        self.assertEqual(output_train.shape, (4, 1, self.config.data.get_num_outputs()))
 
         # Inference mode - dropout should be inactive
         output_infer = model(x, training=False)
-        self.assertEqual(output_infer.shape, (4, 1, 1))
+        self.assertEqual(output_infer.shape, (4, 1, self.config.data.get_num_outputs()))
 
     def test_mlp_different_hidden_units(self):
         """Test MLP with different hidden layer configurations."""
@@ -194,10 +194,10 @@ class TestMLP(unittest.TestCase):
                 tensorboard_dir=self.temp_path / 'tensorboard'
             )
         )
-        model1 = MLP(config1, output_dim=config.data.get_num_outputs())
+        model1 = MLP(config1, output_dim=config1.data.get_num_outputs())
         x = tf.random.normal((2, 12, 5))
         output1 = model1(x)
-        self.assertEqual(output1.shape, (2, 1, 1))
+        self.assertEqual(output1.shape, (2, 1, config1.data.get_num_outputs()))
 
         # Three layers
         config2 = Config(
@@ -211,26 +211,26 @@ class TestMLP(unittest.TestCase):
                 tensorboard_dir=self.temp_path / 'tensorboard'
             )
         )
-        model2 = MLP(config2, output_dim=config.data.get_num_outputs())
+        model2 = MLP(config2, output_dim=config2.data.get_num_outputs())
         output2 = model2(x)
-        self.assertEqual(output2.shape, (2, 1, 1))
+        self.assertEqual(output2.shape, (2, 1, config2.data.get_num_outputs()))
 
     def test_mlp_get_config(self):
         """Test MLP get_config method."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
         self.assertEqual(config_dict['model_type'], 'MLP')
-        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
         self.assertEqual(config_dict['hidden_units'], [64, 32])
 
     def test_mlp_gradient_flow(self):
         """Test that gradients flow through MLP correctly."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 12, 5))
-        y_true = tf.random.normal((4, 1, 1))
+        y_true = tf.random.normal((4, 1, self.config.data.get_num_outputs()))
 
         with tf.GradientTape() as tape:
             y_pred = model(x, training=True)
@@ -248,7 +248,7 @@ class TestMLP(unittest.TestCase):
 
     def test_mlp_deterministic_with_same_input(self):
         """Test that MLP produces same output for same input in inference mode."""
-        model = MLP(self.config, output_dim=config.data.get_num_outputs())
+        model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.constant([[1.0, 2.0, 3.0, 4.0, 5.0]] * 12)
         x = tf.reshape(x, (1, 12, 5))
@@ -296,10 +296,10 @@ class TestCNN(unittest.TestCase):
 
     def test_cnn_initialization(self):
         """Test CNN model can be initialized."""
-        model = CNN(self.config, output_dim=config.data.get_num_outputs())
+        model = CNN(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model)
-        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
         self.assertEqual(model.forecast_horizon, 1)
         self.assertEqual(model.conv_filters, [32, 64, 128])
         self.assertEqual(model.kernel_size, 3)
@@ -307,7 +307,7 @@ class TestCNN(unittest.TestCase):
 
     def test_cnn_forward_pass_shape(self):
         """Test CNN forward pass produces correct output shape."""
-        model = CNN(self.config, output_dim=config.data.get_num_outputs())
+        model = CNN(self.config, output_dim=self.config.data.get_num_outputs())
 
         batch_size = 4
         sequence_length = 24
@@ -316,7 +316,7 @@ class TestCNN(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_cnn_multi_step_forecast(self):
@@ -343,7 +343,7 @@ class TestCNN(unittest.TestCase):
         x = tf.random.normal((batch_size, 24, 5))
         output = model(x, training=False)
 
-        expected_shape = (batch_size, 5, 1)
+        expected_shape = (batch_size, 5, config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_cnn_multivariate_output(self):
@@ -359,10 +359,10 @@ class TestCNN(unittest.TestCase):
 
     def test_cnn_gradient_flow(self):
         """Test that gradients flow through CNN correctly."""
-        model = CNN(self.config, output_dim=config.data.get_num_outputs())
+        model = CNN(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 24, 5))
-        y_true = tf.random.normal((4, 1, 1))
+        y_true = tf.random.normal((4, 1, self.config.data.get_num_outputs()))
 
         with tf.GradientTape() as tape:
             y_pred = model(x, training=True)
@@ -378,11 +378,11 @@ class TestCNN(unittest.TestCase):
 
     def test_cnn_get_config(self):
         """Test CNN get_config method."""
-        model = CNN(self.config, output_dim=config.data.get_num_outputs())
+        model = CNN(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
         self.assertEqual(config_dict['model_type'], 'CNN')
-        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
 
 
@@ -422,16 +422,16 @@ class TestLSTM(unittest.TestCase):
 
     def test_lstm_initialization(self):
         """Test LSTM model can be initialized."""
-        model = LSTM(self.config, output_dim=config.data.get_num_outputs())
+        model = LSTM(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model)
-        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
         self.assertEqual(model.forecast_horizon, 1)
         self.assertEqual(model.lstm_units, [64, 32])
 
     def test_lstm_forward_pass_shape(self):
         """Test LSTM forward pass produces correct output shape."""
-        model = LSTM(self.config, output_dim=config.data.get_num_outputs())
+        model = LSTM(self.config, output_dim=self.config.data.get_num_outputs())
 
         batch_size = 4
         sequence_length = 24
@@ -440,7 +440,7 @@ class TestLSTM(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_lstm_multi_step_forecast(self):
@@ -467,7 +467,7 @@ class TestLSTM(unittest.TestCase):
         x = tf.random.normal((batch_size, 24, 5))
         output = model(x, training=False)
 
-        expected_shape = (batch_size, 5, 1)
+        expected_shape = (batch_size, 5, config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_lstm_multivariate_output(self):
@@ -483,10 +483,10 @@ class TestLSTM(unittest.TestCase):
 
     def test_lstm_gradient_flow(self):
         """Test that gradients flow through LSTM correctly."""
-        model = LSTM(self.config, output_dim=config.data.get_num_outputs())
+        model = LSTM(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 24, 5))
-        y_true = tf.random.normal((4, 1, 1))
+        y_true = tf.random.normal((4, 1, self.config.data.get_num_outputs()))
 
         with tf.GradientTape() as tape:
             y_pred = model(x, training=True)
@@ -519,15 +519,15 @@ class TestLSTM(unittest.TestCase):
 
         x = tf.random.normal((2, 24, 5))
         output = model(x)
-        self.assertEqual(output.shape, (2, 1, 1))
+        self.assertEqual(output.shape, (2, 1, config.data.get_num_outputs()))
 
     def test_lstm_get_config(self):
         """Test LSTM get_config method."""
-        model = LSTM(self.config, output_dim=config.data.get_num_outputs())
+        model = LSTM(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
         self.assertEqual(config_dict['model_type'], 'LSTM')
-        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
         self.assertEqual(config_dict['lstm_units'], [64, 32])
 
@@ -568,16 +568,16 @@ class TestGRU(unittest.TestCase):
 
     def test_gru_initialization(self):
         """Test GRU model can be initialized."""
-        model = GRU(self.config, output_dim=config.data.get_num_outputs())
+        model = GRU(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model)
-        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
         self.assertEqual(model.forecast_horizon, 1)
         self.assertEqual(model.gru_units, [64, 32])
 
     def test_gru_forward_pass_shape(self):
         """Test GRU forward pass produces correct output shape."""
-        model = GRU(self.config, output_dim=config.data.get_num_outputs())
+        model = GRU(self.config, output_dim=self.config.data.get_num_outputs())
 
         batch_size = 4
         sequence_length = 24
@@ -586,7 +586,7 @@ class TestGRU(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_gru_multi_step_forecast(self):
@@ -613,15 +613,15 @@ class TestGRU(unittest.TestCase):
         x = tf.random.normal((batch_size, 24, 5))
         output = model(x, training=False)
 
-        expected_shape = (batch_size, 5, 1)
+        expected_shape = (batch_size, 5, config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_gru_gradient_flow(self):
         """Test that gradients flow through GRU correctly."""
-        model = GRU(self.config, output_dim=config.data.get_num_outputs())
+        model = GRU(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 24, 5))
-        y_true = tf.random.normal((4, 1, 1))
+        y_true = tf.random.normal((4, 1, self.config.data.get_num_outputs()))
 
         with tf.GradientTape() as tape:
             y_pred = model(x, training=True)
@@ -637,11 +637,11 @@ class TestGRU(unittest.TestCase):
 
     def test_gru_get_config(self):
         """Test GRU get_config method."""
-        model = GRU(self.config, output_dim=config.data.get_num_outputs())
+        model = GRU(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
         self.assertEqual(config_dict['model_type'], 'GRU')
-        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
         self.assertEqual(config_dict['gru_units'], [64, 32])
 
@@ -681,17 +681,17 @@ class TestAttention(unittest.TestCase):
 
     def test_attention_initialization(self):
         """Test Attention model can be initialized."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model)
-        self.assertEqual(model.output_dim, 1)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
         self.assertEqual(model.forecast_horizon, 1)
         self.assertEqual(model.attention_dim, 64)
         self.assertEqual(model.sequence_length, 24)
 
     def test_attention_forward_pass_shape(self):
         """Test Attention forward pass produces correct output shape."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
 
         batch_size = 4
         sequence_length = 24
@@ -700,7 +700,7 @@ class TestAttention(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, 1)
+        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_attention_multi_step_forecast(self):
@@ -727,7 +727,7 @@ class TestAttention(unittest.TestCase):
         x = tf.random.normal((batch_size, 24, 5))
         output = model(x, training=False)
 
-        expected_shape = (batch_size, 5, 1)
+        expected_shape = (batch_size, 5, config.data.get_num_outputs())
         self.assertEqual(output.shape, expected_shape)
 
     def test_attention_multivariate_output(self):
@@ -743,10 +743,10 @@ class TestAttention(unittest.TestCase):
 
     def test_attention_gradient_flow(self):
         """Test that gradients flow through Attention correctly."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
 
         x = tf.random.normal((4, 24, 5))
-        y_true = tf.random.normal((4, 1, 1))
+        y_true = tf.random.normal((4, 1, self.config.data.get_num_outputs()))
 
         with tf.GradientTape() as tape:
             y_pred = model(x, training=True)
@@ -762,7 +762,7 @@ class TestAttention(unittest.TestCase):
 
     def test_attention_causal_mask(self):
         """Test that causal mask is properly created."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
 
         self.assertIsNotNone(model.causal_mask)
         self.assertEqual(model.causal_mask.shape, (24, 24))
@@ -772,7 +772,7 @@ class TestAttention(unittest.TestCase):
 
     def test_attention_positional_encoding(self):
         """Test positional encoding."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
 
         batch_size = 2
         sequence_length = 24
@@ -784,11 +784,11 @@ class TestAttention(unittest.TestCase):
 
     def test_attention_get_config(self):
         """Test Attention get_config method."""
-        model = Attention(self.config, output_dim=config.data.get_num_outputs())
+        model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
         self.assertEqual(config_dict['model_type'], 'Attention')
-        self.assertEqual(config_dict['output_dim'], 1)
+        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
         self.assertEqual(config_dict['forecast_horizon'], 1)
         self.assertEqual(config_dict['attention_dim'], 64)
 
