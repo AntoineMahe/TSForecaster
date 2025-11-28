@@ -83,12 +83,10 @@ def run_benchmark(model_name, dataset_name, epochs=50):
     logger.info(f"Benchmarking: {model_name} on {dataset_name}")
     logger.info("=" * 80)
 
-    # Create temporary directories for this run
+    # Create run ID for this benchmark
     run_id = f"{model_name}_{dataset_name}_{datetime.now():%Y%m%d_%H%M%S}"
-    temp_dir = Path(f'./benchmark_results/{run_id}')
-    temp_dir.mkdir(parents=True, exist_ok=True)
 
-    # Create config
+    # Create config with centralized directory structure
     model_config_dict = MODELS[model_name]
 
     config = Config(
@@ -113,10 +111,10 @@ def run_benchmark(model_name, dataset_name, epochs=50):
             patience=100  # Disable early stopping for fair comparison
         ),
         logging=LoggingConfig(
-            log_dir=temp_dir / 'logs',
-            checkpoint_dir=temp_dir / 'checkpoints',
-            result_dir=temp_dir / 'results',
-            tensorboard_dir=temp_dir / 'tensorboard',
+            log_dir=Path(f'./logs/{run_id}'),
+            checkpoint_dir=Path(f'./checkpoints/{run_id}'),
+            result_dir=Path(f'./results/{run_id}'),
+            tensorboard_dir=Path(f'./logs/{run_id}/tensorboard'),
             log_frequency=1000  # Reduce logging verbosity
         ),
         experiment_name=run_id

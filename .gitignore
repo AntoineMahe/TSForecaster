@@ -60,14 +60,22 @@ postgres-data/
 *.sqlite
 *.sqlite3
 
-# Training outputs
-logs/
-checkpoints/
-results/
+# Training outputs - ignore contents but keep directory structure
+logs/*
+!logs/.gitkeep
+checkpoints/*
+!checkpoints/.gitkeep
+results/*
+!results/.gitkeep
 *.log
 
+# Benchmark results - keep JSON reports and markdown, ignore run artifacts
+benchmark_results/*
+!benchmark_results/*.json
+!benchmark_results/*.md
+!benchmark_results/.gitkeep
+
 # TensorBoard
-tensorboard/
 events.out.tfevents.*
 
 # Model files

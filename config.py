@@ -74,10 +74,10 @@ class ModelConfig:
     recurrent_dropout: float = 0.0
 
     # CNN specific
-    conv_filters: Optional[List[int]] = None  # CNN filter counts
+    conv_filters: Optional[List[int]] = None  # CNN filter counts [32, 64, 128] default
     kernel_size: int = 3
     pool_size: int = 2
-    kernel_sizes: Optional[List[int]] = None  # MHCNN: multiple kernel sizes [3,4,5,6]
+    kernel_sizes: Optional[List[int]] = None  # MHCNN: multiple kernel sizes [3,4,5,6] default
 
     # Attention specific
     attention_dim: int = 64

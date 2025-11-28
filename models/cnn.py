@@ -46,9 +46,10 @@ class CNN(BaseForecaster):
         self.forecast_horizon = config.data.forecast_horizon
 
         # Conv layers configuration
-        self.conv_filters = getattr(config.model, 'conv_filters', [32, 64, 128])
-        self.kernel_size = getattr(config.model, 'kernel_size', 3)
-        self.pool_size = getattr(config.model, 'pool_size', 2)
+        # Use config values if provided, otherwise use model-specific defaults
+        self.conv_filters = config.model.conv_filters if config.model.conv_filters is not None else [32, 64, 128]
+        self.kernel_size = config.model.kernel_size
+        self.pool_size = config.model.pool_size
 
         # Build conv layers
         self.conv_layers = []

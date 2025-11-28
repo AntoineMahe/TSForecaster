@@ -58,9 +58,10 @@ class MHCNN(BaseForecaster):
         self.forecast_horizon = config.data.forecast_horizon
 
         # Multi-head configuration
-        self.kernel_sizes = getattr(config.model, 'kernel_sizes', [3, 4, 5, 6])
-        self.conv_filters = getattr(config.model, 'conv_filters', [32])
-        self.pool_size = getattr(config.model, 'pool_size', 0)
+        # Use config values if provided, otherwise use model-specific defaults
+        self.kernel_sizes = config.model.kernel_sizes if config.model.kernel_sizes is not None else [3, 4, 5, 6]
+        self.conv_filters = config.model.conv_filters if config.model.conv_filters is not None else [32]
+        self.pool_size = config.model.pool_size
 
         # Build multiple heads (one per kernel size)
         self.heads = []
