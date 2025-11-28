@@ -24,11 +24,32 @@ curl http://localhost:8000/health
 
 ### 2. Load a Trained Model
 
+**✨ NEW: Automatic Config Loading**
+
+Models trained with the latest version automatically save `config.json` with checkpoints.
+No need to manually pass configuration!
+
 ```bash
 # Find available models
 ls checkpoints/
 
-# Load model via API (example with MLP)
+# Load model via API (auto-loads config.json)
+curl -X POST "http://localhost:8000/load_model?experiment_name=MLP_easy_20251128_181602"
+
+# Optional: provide normalization params for denormalization
+curl -X POST "http://localhost:8000/load_model?experiment_name=MLP_easy_20251128_181602" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "normalization_params": {
+      "mean": [0.0, 0.0, 0.0, 0.0, 0.0],
+      "std": [1.0, 1.0, 1.0, 1.0, 1.0]
+    }
+  }'
+```
+
+**Legacy Support (for old checkpoints without config.json):**
+
+```bash
 curl -X POST http://localhost:8000/load_model \
   -H "Content-Type: application/json" \
   -d '{
@@ -91,6 +112,8 @@ curl -X POST http://localhost:8000/predict_sequence \
 
 ## Python Client Example
 
+**✨ NEW: Simplified with auto-loading**
+
 ```python
 import requests
 import numpy as np
@@ -98,15 +121,14 @@ import numpy as np
 # Initialize client
 base_url = "http://localhost:8000"
 
-# Load model
+# Load model (auto-loads config.json - no manual config needed!)
 load_response = requests.post(
     f"{base_url}/load_model",
-    json={
-        "experiment_name": "MLP_easy_20251128_181602",
-        "config_dict": {...},  # Full config
-        "normalization_params": {...}
-    }
+    params={"experiment_name": "MLP_easy_20251128_181602"}
 )
+
+print(load_response.json())
+# {'status': 'success', 'message': '...', 'model_type': 'MLP', 'load_method': 'auto-loaded from config.json'}
 
 # Make prediction
 input_data = np.random.randn(12, 5)  # (sequence_length, features)
@@ -121,6 +143,20 @@ response = requests.post(
 
 predictions = np.array(response.json()['predictions'])
 print(f"Predictions: {predictions}")
+```
+
+**Legacy (for old checkpoints):**
+
+```python
+# Load model with manual config
+load_response = requests.post(
+    f"{base_url}/load_model",
+    json={
+        "experiment_name": "MLP_easy_20251128_181602",
+        "config_dict": {...},  # Full config
+        "normalization_params": {...}
+    }
+)
 ```
 
 ## Robot Control Demo
@@ -290,10 +326,14 @@ docker compose logs inference
 - Monitor latency in logs
 - Consider batch processing for high throughput
 
+## Completed Features
+
+1. ✅ **Save Config**: Models now automatically save `config.json` with checkpoints
+2. ✅ **Auto-loading**: Automatic config loading from checkpoints (no manual config needed!)
+3. ✅ **Profiling**: Built-in timing metrics for all operations
+
 ## Next Steps
 
-1. **Save Config**: Modify training to save `config.json` with checkpoints
-2. **Auto-loading**: Implement automatic config loading from checkpoints
-3. **Batch Inference**: Add batch prediction endpoint for efficiency
-4. **Model Registry**: Implement model versioning and A/B testing
-5. **Metrics**: Add Prometheus metrics for monitoring
+1. **Batch Inference**: Add batch prediction endpoint for efficiency
+2. **Model Registry**: Implement model versioning and A/B testing
+3. **Metrics**: Add Prometheus metrics for monitoring

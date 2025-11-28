@@ -133,50 +133,76 @@ async def load_model_endpoint(
     """
     Load a model from checkpoint.
 
+    Automatically loads config from config.json if available, otherwise requires config_dict.
+
     Args:
         experiment_name: Name of the experiment (e.g., 'MLP_easy_20251128_180313')
         checkpoint_dir: Base checkpoint directory
-        config_dict: Configuration dict (required for now)
-        normalization_params: Dict with 'mean' and 'std' arrays
+        config_dict: Configuration dict (optional if config.json exists in checkpoint dir)
+        normalization_params: Dict with 'mean' and 'std' arrays (optional)
     """
     global inference_engine
 
     try:
         load_start_time = time.time()
 
-        checkpoint_path = Path(checkpoint_dir) / experiment_name / experiment_name
+        # Try auto-loading from config.json first
+        config_path = Path(checkpoint_dir) / experiment_name / 'config.json'
 
-        if config_dict is None:
-            raise HTTPException(
-                status_code=400,
-                detail="config_dict is required (auto-loading not yet implemented)"
+        if config_path.exists():
+            # Auto-load from config.json
+            logger.info(f"Auto-loading config from: {config_path}")
+            inference_engine = InferenceEngine.from_experiment(
+                experiment_name=experiment_name,
+                checkpoint_dir=checkpoint_dir,
+                normalization_params=normalization_params
+            )
+            load_method = "auto-loaded from config.json"
+
+        elif config_dict is not None:
+            # Manual loading from provided config_dict
+            logger.info("Loading model with provided config_dict")
+            checkpoint_path = Path(checkpoint_dir) / experiment_name / experiment_name
+
+            # Reconstruct Config from dict
+            config = Config(
+                data=DataConfig(**config_dict['data']),
+                model=ModelConfig(**config_dict['model']),
+                training=TrainingConfig(**config_dict.get('training', {})),
+                logging=LoggingConfig(**config_dict.get('logging', {}))
             )
 
-        # Reconstruct Config from dict
-        config = Config(
-            data=DataConfig(**config_dict['data']),
-            model=ModelConfig(**config_dict['model']),
-            training=TrainingConfig(**config_dict.get('training', {})),
-            logging=LoggingConfig(**config_dict.get('logging', {}))
-        )
+            inference_engine = InferenceEngine(
+                checkpoint_path=checkpoint_path,
+                config=config,
+                normalization_params=normalization_params
+            )
+            load_method = "loaded from provided config_dict"
 
-        inference_engine = InferenceEngine(
-            checkpoint_path=checkpoint_path,
-            config=config,
-            normalization_params=normalization_params
-        )
+        else:
+            # Neither config.json nor config_dict available
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"No config.json found at {config_path} and no config_dict provided. "
+                    f"Either provide config_dict or use a checkpoint with saved config.json."
+                )
+            )
 
         load_time = time.time() - load_start_time
 
-        logger.info(f"Model loaded via API in {load_time:.2f}s")
+        logger.info(f"Model {load_method} via API in {load_time:.2f}s")
 
         return {
             "status": "success",
             "message": f"Model loaded from {experiment_name}",
-            "model_type": config.model.model_type,
+            "model_type": inference_engine.config.model.model_type,
+            "load_method": load_method,
             "load_time_s": load_time
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error loading model: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))

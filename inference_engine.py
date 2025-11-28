@@ -255,23 +255,49 @@ class InferenceEngine:
         """
         Load model from experiment name.
 
+        Automatically loads config.json from the checkpoint directory.
+
         Args:
             experiment_name: Name of the experiment (e.g., 'MLP_easy_20251128_180313')
             checkpoint_dir: Base checkpoint directory
-            normalization_params: Normalization parameters
+            normalization_params: Normalization parameters (optional, can be None)
 
         Returns:
             InferenceEngine instance
-        """
-        checkpoint_path = Path(checkpoint_dir) / experiment_name / experiment_name
 
-        # Try to load config from checkpoint directory
-        # TODO: Save config.json during training for easier loading
+        Raises:
+            FileNotFoundError: If config.json is not found in checkpoint directory
+        """
+        from config import Config
+
+        # Checkpoint path: try subdirectory first (old structure), then direct (new structure)
+        experiment_dir = Path(checkpoint_dir) / experiment_name
+        config_path = experiment_dir / 'config.json'
+
+        # Check if checkpoints are in subdirectory (old structure) or direct (new structure)
+        checkpoint_path_nested = experiment_dir / experiment_name
+        checkpoint_path_direct = experiment_dir
+
+        if checkpoint_path_nested.exists():
+            checkpoint_path = checkpoint_path_nested
+        else:
+            checkpoint_path = checkpoint_path_direct
 
         logger.info(f"Loading from experiment: {experiment_name}")
 
-        # For now, require config to be passed
-        raise NotImplementedError(
-            "Loading from experiment name requires saved config. "
-            "Please pass config explicitly or save config during training."
+        # Load config from JSON
+        if not config_path.exists():
+            raise FileNotFoundError(
+                f"config.json not found at {config_path}. "
+                f"This checkpoint may have been created before auto-config saving was implemented. "
+                f"Please pass config explicitly to InferenceEngine() instead."
+            )
+
+        config = Config.from_json(config_path)
+        logger.info(f"Loaded config from: {config_path}")
+
+        return cls(
+            checkpoint_path=checkpoint_path,
+            config=config,
+            normalization_params=normalization_params
         )

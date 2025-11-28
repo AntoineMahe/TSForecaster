@@ -102,6 +102,11 @@ class Trainer:
             max_to_keep=3
         )
 
+        # Save config.json once when setting up checkpointing
+        config_path = checkpoint_dir / 'config.json'
+        self.config.to_json(config_path)
+        self.logger.info(f"Configuration saved to: {config_path}")
+
         self.logger.info(f"Checkpoints will be saved to: {checkpoint_dir}")
         return checkpoint, manager
 

@@ -6,10 +6,11 @@ Combines environment variables (.env) with command-line arguments.
 
 import os
 import argparse
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)
@@ -199,6 +200,103 @@ class Config:
             raise ValueError(
                 f"Data split ratios must sum to 1.0, got {total_ratio}"
             )
+
+    def to_dict(self) -> Dict[str, Any]:
+        """
+        Convert configuration to dictionary.
+
+        Converts Path objects to strings for JSON serialization.
+
+        Returns:
+            Dictionary representation of config
+        """
+        def convert_paths(obj):
+            """Recursively convert Path objects to strings."""
+            if isinstance(obj, Path):
+                return str(obj)
+            elif isinstance(obj, dict):
+                return {k: convert_paths(v) for k, v in obj.items()}
+            elif isinstance(obj, list):
+                return [convert_paths(item) for item in obj]
+            else:
+                return obj
+
+        config_dict = asdict(self)
+        return convert_paths(config_dict)
+
+    def to_json(self, filepath: Path):
+        """
+        Save configuration to JSON file.
+
+        Args:
+            filepath: Path to save JSON file
+        """
+        filepath = Path(filepath)
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+
+        with open(filepath, 'w') as f:
+            json.dump(self.to_dict(), f, indent=2)
+
+        logger.info(f"Configuration saved to: {filepath}")
+
+    @classmethod
+    def from_dict(cls, config_dict: Dict[str, Any]) -> 'Config':
+        """
+        Create Config from dictionary.
+
+        Converts string paths back to Path objects.
+
+        Args:
+            config_dict: Dictionary representation of config
+
+        Returns:
+            Config instance
+        """
+        def convert_to_paths(obj, key):
+            """Convert specific string fields back to Path objects."""
+            path_keys = {'log_dir', 'checkpoint_dir', 'result_dir', 'tensorboard_dir', 'data_dir'}
+            if key in path_keys and isinstance(obj, str):
+                return Path(obj)
+            return obj
+
+        # Convert logging paths
+        if 'logging' in config_dict:
+            for key in ['log_dir', 'checkpoint_dir', 'result_dir', 'tensorboard_dir']:
+                if key in config_dict['logging']:
+                    config_dict['logging'][key] = Path(config_dict['logging'][key])
+
+        # Convert data_dir if present
+        if 'data' in config_dict and 'data_dir' in config_dict['data']:
+            if config_dict['data']['data_dir'] is not None:
+                config_dict['data']['data_dir'] = Path(config_dict['data']['data_dir'])
+
+        return cls(
+            data=DataConfig(**config_dict['data']),
+            model=ModelConfig(**config_dict['model']),
+            training=TrainingConfig(**config_dict['training']),
+            logging=LoggingConfig(**config_dict['logging']),
+            experiment_name=config_dict.get('experiment_name'),
+            seed=config_dict.get('seed', 42)
+        )
+
+    @classmethod
+    def from_json(cls, filepath: Path) -> 'Config':
+        """
+        Load configuration from JSON file.
+
+        Args:
+            filepath: Path to JSON file
+
+        Returns:
+            Config instance
+        """
+        filepath = Path(filepath)
+
+        with open(filepath, 'r') as f:
+            config_dict = json.load(f)
+
+        logger.info(f"Configuration loaded from: {filepath}")
+        return cls.from_dict(config_dict)
 
 
 def parse_args() -> Config:
