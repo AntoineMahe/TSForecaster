@@ -183,14 +183,14 @@ class InferenceEngine:
         current_input = initial_input.copy()
 
         for _ in range(num_steps):
-            # Predict next step
+            # Predict next step (returns shape (1, output_dim))
             pred = self.predict(current_input, denormalize=False)
-            predictions.append(pred)
+            predictions.append(pred.squeeze(0))  # Remove forecast_horizon dimension
 
             # Update input: shift left and append prediction
             # Assumes output_dim == num_features (autoregressive)
             current_input = np.roll(current_input, -1, axis=0)
-            current_input[-1] = pred
+            current_input[-1] = pred.squeeze(0)
 
         predictions = np.array(predictions)
 
