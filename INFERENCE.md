@@ -179,7 +179,8 @@ Make single-step prediction.
   "predictions": [[...]],  // Shape: (forecast_horizon, output_dim)
   "model_type": "MLP",
   "sequence_length": 12,
-  "forecast_horizon": 1
+  "forecast_horizon": 1,
+  "inference_time_ms": 3.45  // Time taken for inference in milliseconds
 }
 ```
 
@@ -208,6 +209,40 @@ python inference_server.py
 # API docs at http://localhost:8000/docs
 ```
 
+## Performance Profiling
+
+The inference engine and server include built-in timing profiling:
+
+### InferenceEngine Profiling
+
+- **Model Loading**: Logs total time to load checkpoint and initialize model
+- **Prediction**: Tracks inference time (model forward pass) and total time
+- **Sequence Prediction**: Tracks per-step time and total sequence time
+
+Example logs:
+```
+2025-11-28 19:18:43,203 - inference_engine - INFO - Model loaded: MLP (took 0.43s)
+2025-11-28 19:18:43,206 - inference_engine - DEBUG - Prediction completed: batch_size=1, inference=2.98ms, total=3.36ms
+2025-11-28 19:18:43,229 - inference_engine - DEBUG - Sequence prediction completed: num_steps=10, avg_step=2.20ms, total=21.98ms
+```
+
+### API Server Profiling
+
+All prediction endpoints return `inference_time_ms` in the response and log timing information:
+
+```
+2025-11-28 19:18:03,715 - inference_server - INFO - Prediction request: prediction=3.09ms, total=3.11ms
+2025-11-28 19:18:03,735 - inference_server - INFO - Sequence prediction request: num_steps=5, prediction=12.31ms, total=12.33ms
+```
+
+### Testing Profiling
+
+Run the profiling test to see detailed timing information:
+
+```bash
+docker compose exec forcasttraining python3 test_profiling.py
+```
+
 ## Production Deployment
 
 ### Performance Considerations
@@ -216,12 +251,14 @@ python inference_server.py
 2. **Batch Size**: For high-throughput, batch multiple requests
 3. **Model Loading**: Load model once on startup, not per request
 4. **Caching**: Consider caching recent predictions for duplicate requests
+5. **Profiling**: Monitor `inference_time_ms` in responses to track performance
 
 ### Monitoring
 
 - **Health Checks**: Use `/health` endpoint for readiness probes
 - **Metrics**: Add Prometheus metrics for production monitoring
 - **Logging**: All requests logged with timestamps and latencies
+- **Profiling**: Built-in timing metrics for model loading and predictions
 
 ### Security
 

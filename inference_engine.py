@@ -7,6 +7,7 @@ like robot control, financial trading, etc.
 """
 
 import logging
+import time
 import numpy as np
 import tensorflow as tf
 from pathlib import Path
@@ -68,6 +69,8 @@ class InferenceEngine:
 
     def _load_model(self):
         """Load model from checkpoint."""
+        load_start_time = time.time()
+
         if not self.checkpoint_path.exists():
             raise ValueError(f"Checkpoint path does not exist: {self.checkpoint_path}")
 
@@ -111,7 +114,9 @@ class InferenceEngine:
         status = self.checkpoint.restore(ckpt_prefix)
         status.expect_partial()  # Ignore optimizer state
 
-        logger.info(f"Model loaded: {self.config.model.model_type}")
+        load_time = time.time() - load_start_time
+
+        logger.info(f"Model loaded: {self.config.model.model_type} (took {load_time:.2f}s)")
         logger.info(f"  Input shape: (batch, {self.config.data.sequence_length}, {len(self.config.data.features)})")
         logger.info(f"  Output shape: (batch, {self.config.data.forecast_horizon}, {output_dim})")
 
@@ -132,6 +137,8 @@ class InferenceEngine:
             Predictions of shape (forecast_horizon, output_dim)
             or (batch_size, forecast_horizon, output_dim)
         """
+        predict_start_time = time.time()
+
         # Handle single sequence
         if input_data.ndim == 2:
             input_data = np.expand_dims(input_data, axis=0)
@@ -150,7 +157,9 @@ class InferenceEngine:
         input_tensor = tf.convert_to_tensor(input_data, dtype=tf.float32)
 
         # Run prediction
+        inference_start = time.time()
         predictions = self.model(input_tensor, training=False).numpy()
+        inference_time = time.time() - inference_start
 
         # Denormalize if requested
         if denormalize and self.normalization_params is not None:
@@ -159,6 +168,13 @@ class InferenceEngine:
         # Squeeze if single sequence
         if squeeze_output:
             predictions = predictions[0]
+
+        total_time = time.time() - predict_start_time
+
+        logger.debug(
+            f"Prediction completed: batch_size={input_data.shape[0]}, "
+            f"inference={inference_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
+        )
 
         return predictions
 
@@ -179,10 +195,15 @@ class InferenceEngine:
         Returns:
             Predictions of shape (num_steps, output_dim)
         """
+        sequence_start_time = time.time()
+
         predictions = []
         current_input = initial_input.copy()
+        step_times = []
 
-        for _ in range(num_steps):
+        for step in range(num_steps):
+            step_start = time.time()
+
             # Predict next step (returns shape (1, output_dim))
             pred = self.predict(current_input, denormalize=False)
             predictions.append(pred.squeeze(0))  # Remove forecast_horizon dimension
@@ -192,10 +213,20 @@ class InferenceEngine:
             current_input = np.roll(current_input, -1, axis=0)
             current_input[-1] = pred.squeeze(0)
 
+            step_times.append(time.time() - step_start)
+
         predictions = np.array(predictions)
 
         if denormalize and self.normalization_params is not None:
             predictions = self._denormalize(predictions)
+
+        total_time = time.time() - sequence_start_time
+        avg_step_time = np.mean(step_times)
+
+        logger.debug(
+            f"Sequence prediction completed: num_steps={num_steps}, "
+            f"avg_step={avg_step_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
+        )
 
         return predictions
 

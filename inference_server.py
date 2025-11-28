@@ -7,6 +7,7 @@ Designed for robot control, trading systems, and other real-time applications.
 """
 
 import logging
+import time
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -74,6 +75,10 @@ class PredictionResponse(BaseModel):
     model_type: str
     sequence_length: int
     forecast_horizon: int
+    inference_time_ms: Optional[float] = Field(
+        default=None,
+        description="Time taken for inference in milliseconds"
+    )
 
 
 class HealthResponse(BaseModel):
@@ -137,6 +142,8 @@ async def load_model_endpoint(
     global inference_engine
 
     try:
+        load_start_time = time.time()
+
         checkpoint_path = Path(checkpoint_dir) / experiment_name / experiment_name
 
         if config_dict is None:
@@ -159,10 +166,15 @@ async def load_model_endpoint(
             normalization_params=normalization_params
         )
 
+        load_time = time.time() - load_start_time
+
+        logger.info(f"Model loaded via API in {load_time:.2f}s")
+
         return {
             "status": "success",
             "message": f"Model loaded from {experiment_name}",
-            "model_type": config.model.model_type
+            "model_type": config.model.model_type,
+            "load_time_s": load_time
         }
 
     except Exception as e:
@@ -185,20 +197,32 @@ async def predict(request: PredictionRequest):
         )
 
     try:
+        request_start_time = time.time()
+
         # Convert to numpy array
         input_array = np.array(request.input_sequence, dtype=np.float32)
 
         # Make prediction
+        prediction_start = time.time()
         predictions = inference_engine.predict(
             input_array,
             denormalize=request.denormalize
+        )
+        prediction_time = time.time() - prediction_start
+
+        total_time = time.time() - request_start_time
+
+        logger.info(
+            f"Prediction request: prediction={prediction_time*1000:.2f}ms, "
+            f"total={total_time*1000:.2f}ms"
         )
 
         return {
             "predictions": predictions.tolist(),
             "model_type": inference_engine.config.model.model_type,
             "sequence_length": inference_engine.config.data.sequence_length,
-            "forecast_horizon": inference_engine.config.data.forecast_horizon
+            "forecast_horizon": inference_engine.config.data.forecast_horizon,
+            "inference_time_ms": prediction_time * 1000
         }
 
     except ValueError as e:
@@ -223,21 +247,33 @@ async def predict_sequence(request: SequencePredictionRequest):
         )
 
     try:
+        request_start_time = time.time()
+
         # Convert to numpy array
         input_array = np.array(request.initial_sequence, dtype=np.float32)
 
         # Make sequence prediction
+        prediction_start = time.time()
         predictions = inference_engine.predict_sequence(
             initial_input=input_array,
             num_steps=request.num_steps,
             denormalize=request.denormalize
+        )
+        prediction_time = time.time() - prediction_start
+
+        total_time = time.time() - request_start_time
+
+        logger.info(
+            f"Sequence prediction request: num_steps={request.num_steps}, "
+            f"prediction={prediction_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
         )
 
         return {
             "predictions": predictions.tolist(),
             "model_type": inference_engine.config.model.model_type,
             "sequence_length": inference_engine.config.data.sequence_length,
-            "forecast_horizon": request.num_steps
+            "forecast_horizon": request.num_steps,
+            "inference_time_ms": prediction_time * 1000
         }
 
     except ValueError as e:
