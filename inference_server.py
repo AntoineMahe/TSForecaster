@@ -66,6 +66,29 @@ class SequencePredictionRequest(BaseModel):
     denormalize: bool = Field(default=True)
 
 
+class BatchPredictionRequest(BaseModel):
+    """Request model for batch prediction."""
+    input_sequences: List[List[List[float]]] = Field(
+        ...,
+        description="Batch of input sequences of shape (batch_size, sequence_length, num_features)"
+    )
+    denormalize: bool = Field(
+        default=True,
+        description="Whether to denormalize the output"
+    )
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "input_sequences": [
+                    [[1.0, 2.0, 3.0], [1.1, 2.1, 3.1]],  # sequence 1
+                    [[2.0, 3.0, 4.0], [2.1, 3.1, 4.1]],  # sequence 2
+                ],
+                "denormalize": True
+            }
+        }
+
+
 class PredictionResponse(BaseModel):
     """Response model for predictions."""
     predictions: List[List[float]] = Field(
@@ -78,6 +101,24 @@ class PredictionResponse(BaseModel):
     inference_time_ms: Optional[float] = Field(
         default=None,
         description="Time taken for inference in milliseconds"
+    )
+
+
+class BatchPredictionResponse(BaseModel):
+    """Response model for batch predictions."""
+    predictions: List[List[List[float]]] = Field(
+        ...,
+        description="Batch predictions of shape (batch_size, forecast_horizon, output_dim)"
+    )
+    model_type: str
+    sequence_length: int
+    forecast_horizon: int
+    batch_size: int
+    inference_time_ms: float = Field(
+        description="Total time taken for batch inference in milliseconds"
+    )
+    avg_inference_time_ms: float = Field(
+        description="Average time per sample in milliseconds"
     )
 
 
@@ -306,6 +347,65 @@ async def predict_sequence(request: SequencePredictionRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Sequence prediction error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/predict_batch", response_model=BatchPredictionResponse)
+async def predict_batch(request: BatchPredictionRequest):
+    """
+    Make batch predictions for multiple sequences.
+
+    Optimized for high-throughput inference by processing all sequences in a single batch.
+    More efficient than calling /predict multiple times.
+
+    The input sequences should be normalized if the model was trained on normalized data.
+    Set denormalize=True to get predictions in original scale.
+    """
+    if inference_engine is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model not loaded. Call /load_model first."
+        )
+
+    try:
+        request_start_time = time.time()
+
+        # Convert to numpy array (batch_size, sequence_length, num_features)
+        input_array = np.array(request.input_sequences, dtype=np.float32)
+        batch_size = input_array.shape[0]
+
+        # Make batch prediction
+        prediction_start = time.time()
+        predictions = inference_engine.predict(
+            input_array,
+            denormalize=request.denormalize
+        )
+        prediction_time = time.time() - prediction_start
+
+        total_time = time.time() - request_start_time
+        avg_time = prediction_time / batch_size if batch_size > 0 else 0
+
+        logger.info(
+            f"Batch prediction request: batch_size={batch_size}, "
+            f"total_inference={prediction_time*1000:.2f}ms, "
+            f"avg_per_sample={avg_time*1000:.2f}ms, "
+            f"total={total_time*1000:.2f}ms"
+        )
+
+        return {
+            "predictions": predictions.tolist(),
+            "model_type": inference_engine.config.model.model_type,
+            "sequence_length": inference_engine.config.data.sequence_length,
+            "forecast_horizon": inference_engine.config.data.forecast_horizon,
+            "batch_size": batch_size,
+            "inference_time_ms": prediction_time * 1000,
+            "avg_inference_time_ms": avg_time * 1000
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Batch prediction error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
