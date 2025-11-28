@@ -8,14 +8,16 @@ Designed for robot control, trading systems, and other real-time applications.
 
 import logging
 import time
+import random
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict
 from pathlib import Path
 
 from inference_engine import InferenceEngine
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+from model_registry import ModelRegistry, DeploymentStage
 
 
 # Setup logging
@@ -130,8 +132,10 @@ class HealthResponse(BaseModel):
     checkpoint_path: Optional[str] = None
 
 
-# Global inference engine
-inference_engine: Optional[InferenceEngine] = None
+# Global inference engines for A/B testing
+inference_engines: Dict[str, InferenceEngine] = {}  # {model_version_id: engine}
+model_registry: Optional[ModelRegistry] = None
+default_model_name: Optional[str] = None
 
 
 # Create FastAPI app
