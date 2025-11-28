@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""
+REST API Server for Forcast model inference.
+
+Provides HTTP endpoints for real-time predictions using trained models.
+Designed for robot control, trading systems, and other real-time applications.
+"""
+
+import logging
+import numpy as np
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict
+from pathlib import Path
+
+from inference_engine import InferenceEngine
+from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+# Pydantic models for API
+class PredictionRequest(BaseModel):
+    """Request model for single prediction."""
+    input_sequence: List[List[float]] = Field(
+        ...,
+        description="Input sequence of shape (sequence_length, num_features)"
+    )
+    denormalize: bool = Field(
+        default=True,
+        description="Whether to denormalize the output"
+    )
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "input_sequence": [
+                    [1.0, 2.0, 3.0, 4.0, 5.0],  # timestep 1
+                    [1.1, 2.1, 3.1, 4.1, 5.1],  # timestep 2
+                    # ... more timesteps
+                ],
+                "denormalize": True
+            }
+        }
+
+
+class SequencePredictionRequest(BaseModel):
+    """Request model for multi-step prediction."""
+    initial_sequence: List[List[float]] = Field(
+        ...,
+        description="Initial input sequence of shape (sequence_length, num_features)"
+    )
+    num_steps: int = Field(
+        ...,
+        ge=1,
+        le=1000,
+        description="Number of steps to predict ahead"
+    )
+    denormalize: bool = Field(default=True)
+
+
+class PredictionResponse(BaseModel):
+    """Response model for predictions."""
+    predictions: List[List[float]] = Field(
+        ...,
+        description="Predictions of shape (forecast_horizon, output_dim) or (num_steps, output_dim)"
+    )
+    model_type: str
+    sequence_length: int
+    forecast_horizon: int
+
+
+class HealthResponse(BaseModel):
+    """Health check response."""
+    status: str
+    model_loaded: bool
+    model_type: Optional[str] = None
+    checkpoint_path: Optional[str] = None
+
+
+# Global inference engine
+inference_engine: Optional[InferenceEngine] = None
+
+
+# Create FastAPI app
+app = FastAPI(
+    title="Forcast Inference Server",
+    description="REST API for time-series forecasting using trained Forcast models",
+    version="1.0.0"
+)
+
+
+@app.on_event("startup")
+async def load_model():
+    """Load model on startup."""
+    global inference_engine
+
+    # TODO: Load from environment variables or config file
+    # For now, we'll load on-demand when first request comes in
+    logger.info("Inference server starting...")
+    logger.info("Model will be loaded on first request")
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health_check():
+    """Health check endpoint."""
+    return {
+        "status": "healthy",
+        "model_loaded": inference_engine is not None,
+        "model_type": inference_engine.config.model.model_type if inference_engine else None,
+        "checkpoint_path": str(inference_engine.checkpoint_path) if inference_engine else None
+    }
+
+
+@app.post("/load_model")
+async def load_model_endpoint(
+    experiment_name: str,
+    checkpoint_dir: str = "./checkpoints",
+    config_dict: Optional[Dict] = None,
+    normalization_params: Optional[Dict] = None
+):
+    """
+    Load a model from checkpoint.
+
+    Args:
+        experiment_name: Name of the experiment (e.g., 'MLP_easy_20251128_180313')
+        checkpoint_dir: Base checkpoint directory
+        config_dict: Configuration dict (required for now)
+        normalization_params: Dict with 'mean' and 'std' arrays
+    """
+    global inference_engine
+
+    try:
+        checkpoint_path = Path(checkpoint_dir) / experiment_name / experiment_name
+
+        if config_dict is None:
+            raise HTTPException(
+                status_code=400,
+                detail="config_dict is required (auto-loading not yet implemented)"
+            )
+
+        # Reconstruct Config from dict
+        config = Config(
+            data=DataConfig(**config_dict['data']),
+            model=ModelConfig(**config_dict['model']),
+            training=TrainingConfig(**config_dict.get('training', {})),
+            logging=LoggingConfig(**config_dict.get('logging', {}))
+        )
+
+        inference_engine = InferenceEngine(
+            checkpoint_path=checkpoint_path,
+            config=config,
+            normalization_params=normalization_params
+        )
+
+        return {
+            "status": "success",
+            "message": f"Model loaded from {experiment_name}",
+            "model_type": config.model.model_type
+        }
+
+    except Exception as e:
+        logger.error(f"Error loading model: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/predict", response_model=PredictionResponse)
+async def predict(request: PredictionRequest):
+    """
+    Make a single-step prediction.
+
+    The input sequence should be normalized if the model was trained on normalized data.
+    Set denormalize=True to get predictions in original scale.
+    """
+    if inference_engine is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model not loaded. Call /load_model first."
+        )
+
+    try:
+        # Convert to numpy array
+        input_array = np.array(request.input_sequence, dtype=np.float32)
+
+        # Make prediction
+        predictions = inference_engine.predict(
+            input_array,
+            denormalize=request.denormalize
+        )
+
+        return {
+            "predictions": predictions.tolist(),
+            "model_type": inference_engine.config.model.model_type,
+            "sequence_length": inference_engine.config.data.sequence_length,
+            "forecast_horizon": inference_engine.config.data.forecast_horizon
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Prediction error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/predict_sequence", response_model=PredictionResponse)
+async def predict_sequence(request: SequencePredictionRequest):
+    """
+    Make multi-step prediction using autoregressive approach.
+
+    Each prediction is fed back as input for the next step.
+    Useful for long-horizon forecasting.
+    """
+    if inference_engine is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model not loaded. Call /load_model first."
+        )
+
+    try:
+        # Convert to numpy array
+        input_array = np.array(request.initial_sequence, dtype=np.float32)
+
+        # Make sequence prediction
+        predictions = inference_engine.predict_sequence(
+            initial_input=input_array,
+            num_steps=request.num_steps,
+            denormalize=request.denormalize
+        )
+
+        return {
+            "predictions": predictions.tolist(),
+            "model_type": inference_engine.config.model.model_type,
+            "sequence_length": inference_engine.config.data.sequence_length,
+            "forecast_horizon": request.num_steps
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Sequence prediction error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=8000,
+        log_level="info"
+    )

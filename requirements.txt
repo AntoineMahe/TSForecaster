@@ -25,3 +25,8 @@ pytest-cov>=4.1.0
 # Utilities
 pyyaml>=6.0.0
 tqdm>=4.66.0
+
+# Inference Server
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0

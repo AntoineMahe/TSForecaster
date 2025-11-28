@@ -60,6 +60,30 @@ services:
         networks:
             - timeseriesdb_network
 
+    inference:
+        container_name: forcast_inference
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        restart: unless-stopped
+        command: python inference_server.py
+        ports:
+            - "${INFERENCE_PORT:-8000}:8000"
+        volumes:
+            - ./:/app
+            - ../timeseriesdb:/opt/timeseriesdb
+            - ./checkpoints:/app/checkpoints:ro  # Read-only access to checkpoints
+            - ./logs:/app/logs:ro
+        networks:
+            - timeseriesdb_network
+        deploy:
+            resources:
+                reservations:
+                    devices:
+                    - driver: "nvidia"
+                      device_ids: ["0"]
+                      capabilities: [gpu]
+
 # Use the timeseriesdb network to access postgres container
 networks:
     timeseriesdb_network:
