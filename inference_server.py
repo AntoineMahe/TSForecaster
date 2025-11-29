@@ -10,10 +10,11 @@ import logging
 import time
 import random
 import numpy as np
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Response
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict
 from pathlib import Path
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
 from inference_engine import InferenceEngine
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
@@ -26,6 +27,52 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+
+# ============================================================================
+# Prometheus Metrics
+# ============================================================================
+
+# Request counters
+prediction_requests_total = Counter(
+    'forcast_prediction_requests_total',
+    'Total number of prediction requests',
+    ['model_version', 'endpoint']
+)
+
+prediction_errors_total = Counter(
+    'forcast_prediction_errors_total',
+    'Total number of prediction errors',
+    ['model_version', 'endpoint', 'error_type']
+)
+
+# Latency histograms
+prediction_duration_seconds = Histogram(
+    'forcast_prediction_duration_seconds',
+    'Time spent processing prediction requests',
+    ['model_version', 'endpoint'],
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0)
+)
+
+# Model version selection (for A/B testing analytics)
+model_version_selections = Counter(
+    'forcast_model_version_selections_total',
+    'Number of times each model version was selected for inference',
+    ['model_name', 'version']
+)
+
+# Loaded models gauge
+loaded_models_count = Gauge(
+    'forcast_loaded_models_count',
+    'Number of currently loaded model versions'
+)
+
+# Traffic weight gauge
+model_traffic_weight = Gauge(
+    'forcast_model_traffic_weight',
+    'Configured traffic weight for each model version',
+    ['model_name', 'version']
+)
 
 
 # Pydantic models for API
@@ -103,6 +150,10 @@ class PredictionResponse(BaseModel):
     inference_time_ms: Optional[float] = Field(
         default=None,
         description="Time taken for inference in milliseconds"
+    )
+    model_version: Optional[str] = Field(
+        default=None,
+        description="Model version ID that served this request (for A/B testing)"
     )
 
 
@@ -510,8 +561,20 @@ async def load_production_models(
                 f"val_loss={metadata.metrics.val_loss:.4f}"
             )
 
+            # Update traffic weight gauge
+            parts = version_id.rsplit('_v', 1)
+            if len(parts) == 2:
+                mdl_name, ver = parts
+                model_traffic_weight.labels(
+                    model_name=mdl_name,
+                    version=ver
+                ).set(metadata.traffic_weight)
+
         default_model_name = model_name
         load_time = time.time() - load_start_time
+
+        # Update loaded models gauge
+        loaded_models_count.set(len(inference_engines))
 
         # Validate traffic weights
         total_weight = sum(v["traffic_weight"] for v in loaded_versions)
@@ -610,6 +673,7 @@ async def predict_ab(
             detail="No models loaded. Call /registry/load_production first."
         )
 
+    version_id = None
     try:
         request_start_time = time.time()
 
@@ -623,10 +687,16 @@ async def predict_ab(
 
         engine = inference_engines[version_id]
 
+        # Record version selection
+        parts = version_id.rsplit('_v', 1)
+        if len(parts) == 2:
+            model_name, version = parts
+            model_version_selections.labels(model_name=model_name, version=version).inc()
+
         # Convert to numpy array
         input_array = np.array(request.input_sequence, dtype=np.float32)
 
-        # Make prediction
+        # Make prediction with timing
         prediction_start = time.time()
         predictions = engine.predict(
             input_array,
@@ -635,6 +705,17 @@ async def predict_ab(
         prediction_time = time.time() - prediction_start
 
         total_time = time.time() - request_start_time
+
+        # Record metrics
+        prediction_requests_total.labels(
+            model_version=version_id,
+            endpoint='predict_ab'
+        ).inc()
+
+        prediction_duration_seconds.labels(
+            model_version=version_id,
+            endpoint='predict_ab'
+        ).observe(prediction_time)
 
         logger.info(
             f"A/B prediction: version={version_id}, "
@@ -647,14 +728,45 @@ async def predict_ab(
             "model_type": engine.config.model.model_type,
             "sequence_length": engine.config.data.sequence_length,
             "forecast_horizon": engine.config.data.forecast_horizon,
-            "inference_time_ms": prediction_time * 1000
+            "inference_time_ms": prediction_time * 1000,
+            "model_version": version_id
         }
 
     except ValueError as e:
+        # Record error metrics
+        if version_id:
+            prediction_errors_total.labels(
+                model_version=version_id,
+                endpoint='predict_ab',
+                error_type='validation'
+            ).inc()
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        # Record error metrics
+        if version_id:
+            prediction_errors_total.labels(
+                model_version=version_id,
+                endpoint='predict_ab',
+                error_type='internal'
+            ).inc()
         logger.error(f"A/B prediction error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/metrics")
+async def metrics():
+    """
+    Prometheus metrics endpoint.
+
+    Exposes metrics for monitoring:
+    - forcast_prediction_requests_total: Request counter by version and endpoint
+    - forcast_prediction_errors_total: Error counter by version, endpoint, and error type
+    - forcast_prediction_duration_seconds: Latency histogram by version and endpoint
+    - forcast_model_version_selections_total: Version selection counter for A/B testing
+    - forcast_loaded_models_count: Number of loaded model versions
+    - forcast_model_traffic_weight: Configured traffic weights
+    """
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/registry/status")

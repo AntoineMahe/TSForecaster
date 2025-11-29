@@ -409,6 +409,91 @@ class ModelMetadata:
    └─ v2 becomes baseline
 ```
 
+## Prometheus Metrics
+
+The inference server exposes Prometheus metrics at `/metrics` for monitoring A/B testing and model performance.
+
+### Available Metrics
+
+**Request Counters:**
+```
+# Total prediction requests by model version and endpoint
+forcast_prediction_requests_total{model_version="btc_forecaster_v2", endpoint="predict_ab"}
+
+# Total errors by model version, endpoint, and error type
+forcast_prediction_errors_total{model_version="btc_forecaster_v2", endpoint="predict_ab", error_type="internal"}
+```
+
+**Latency Histograms:**
+```
+# Prediction duration in seconds (with percentiles)
+forcast_prediction_duration_seconds{model_version="btc_forecaster_v2", endpoint="predict_ab"}
+```
+
+**A/B Testing Metrics:**
+```
+# Number of times each version was selected for inference
+forcast_model_version_selections_total{model_name="btc_forecaster", version="2"}
+
+# Currently loaded model versions
+forcast_loaded_models_count
+
+# Configured traffic weights
+forcast_model_traffic_weight{model_name="btc_forecaster", version="2"}
+```
+
+### Prometheus Configuration
+
+Add to your `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: 'forcast_inference'
+    static_configs:
+      - targets: ['localhost:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+```
+
+### Example Queries
+
+**Request rate by version:**
+```promql
+rate(forcast_prediction_requests_total[5m])
+```
+
+**Error rate:**
+```promql
+rate(forcast_prediction_errors_total[5m])
+```
+
+**95th percentile latency by version:**
+```promql
+histogram_quantile(0.95,
+  rate(forcast_prediction_duration_seconds_bucket[5m])
+)
+```
+
+**Traffic distribution:**
+```promql
+forcast_model_traffic_weight
+```
+
+**Actual request distribution (A/B testing):**
+```promql
+rate(forcast_model_version_selections_total[5m])
+```
+
+### Grafana Dashboard
+
+Example dashboard panels:
+
+1. **Request Rate**: Line graph of requests/sec by version
+2. **Error Rate**: Line graph of errors/sec by version and type
+3. **Latency**: Heatmap of p50, p95, p99 latency by version
+4. **Traffic Split**: Pie chart showing configured vs actual traffic distribution
+5. **Version Performance**: Table comparing metrics across versions
+
 ## Best Practices
 
 ### Versioning Strategy
