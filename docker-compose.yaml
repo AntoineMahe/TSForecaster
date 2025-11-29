@@ -9,6 +9,8 @@ services:
             dockerfile: docker/Dockerfile
         restart: unless-stopped
         # No depends_on - uses external timeseriesdb postgres container
+        ports:
+            - "${TRAINING_METRICS_PORT:-8001}:8001"  # Prometheus metrics
         environment:
             POSTGRES_HOST: timeseriesdb_postgres  # External container
             POSTGRES_PORT: 5432
@@ -113,8 +115,8 @@ services:
         ports:
             - "${GRAFANA_PORT:-3000}:3000"
         volumes:
-            - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
-            - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+            - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+            - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
             - grafana_data:/var/lib/grafana
         networks:
             - timeseriesdb_network

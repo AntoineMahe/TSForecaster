@@ -110,6 +110,10 @@ class TrainingConfig:
     tau: Optional[float] = None
     k_iter: Optional[int] = None
 
+    # Prometheus monitoring
+    enable_prometheus: bool = False  # Enable Prometheus metrics export
+    prometheus_port: int = 8001  # Port for Prometheus metrics endpoint
+
 
 @dataclass
 class LoggingConfig:
@@ -362,6 +366,13 @@ def parse_args() -> Config:
     coteach_group.add_argument('--tau', type=float)
     coteach_group.add_argument('--k-iter', type=int)
 
+    # Monitoring arguments
+    monitor_group = parser.add_argument_group('monitoring', 'Prometheus monitoring')
+    monitor_group.add_argument('--enable-prometheus', action='store_true',
+                                help='Enable Prometheus metrics export for monitoring')
+    monitor_group.add_argument('--prometheus-port', type=int, default=8001,
+                                help='Port for Prometheus metrics endpoint (default: 8001)')
+
     # Logging arguments
     log_group = parser.add_argument_group('logging', 'Logging configuration')
     log_group.add_argument('--log-dir', type=Path, default=Path('./logs'))
@@ -409,6 +420,8 @@ def parse_args() -> Config:
             superbatch_size=args.superbatch_size,
             tau=args.tau,
             k_iter=args.k_iter,
+            enable_prometheus=args.enable_prometheus,
+            prometheus_port=args.prometheus_port,
         ),
         logging=LoggingConfig(
             log_dir=args.log_dir,

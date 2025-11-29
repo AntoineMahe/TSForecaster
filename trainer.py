@@ -9,6 +9,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Tuple
 import time
+from monitoring.training_metrics import TrainingMetrics
 
 
 class Trainer:
@@ -53,6 +54,45 @@ class Trainer:
         self.global_step = 0
         self.best_val_loss = float('inf')
         self.epochs_without_improvement = 0
+
+        # Prometheus metrics (optional)
+        self.metrics = None
+        if getattr(config.training, 'enable_prometheus', False):
+            try:
+                self.metrics = TrainingMetrics(
+                    experiment_name=config.experiment_name,
+                    model_type=config.model.model_type,
+                    product=config.data.product,
+                    training_scheme=getattr(config.training, 'training_scheme', 'uniform'),
+                    port=getattr(config.training, 'prometheus_port', 8001)
+                )
+                self.metrics.start_server()
+
+                # Set configuration info
+                self.metrics.set_model_config({
+                    'model_type': config.model.model_type,
+                    'hidden_units': str(config.model.hidden_units),
+                    'dropout': config.model.dropout,
+                    'activation': config.model.activation
+                })
+                self.metrics.set_data_config({
+                    'sequence_length': config.data.sequence_length,
+                    'forecast_horizon': config.data.forecast_horizon,
+                    'features': str(config.data.features)
+                })
+                self.metrics.set_training_config({
+                    'optimizer': config.training.optimizer,
+                    'learning_rate': config.training.learning_rate,
+                    'batch_size': config.training.batch_size,
+                    'epochs': config.training.epochs,
+                    'patience': config.training.patience,
+                    'loss': config.training.loss
+                })
+
+                self.logger.info("Prometheus metrics enabled")
+            except Exception as e:
+                self.logger.warning(f"Failed to initialize Prometheus metrics: {e}")
+                self.metrics = None
 
         self.logger.info(f"Trainer initialized for {config.experiment_name}")
         self.logger.info(f"Optimizer: {config.training.optimizer}, LR: {config.training.learning_rate}")
@@ -168,12 +208,13 @@ class Trainer:
 
         return loss
 
-    def train_epoch(self, train_dataset):
+    def train_epoch(self, train_dataset, epoch: int = 0):
         """
         Train for one epoch.
 
         Args:
             train_dataset: tf.data.Dataset of (x, y) tuples
+            epoch: Current epoch number (for metrics)
 
         Returns:
             Average loss for the epoch
@@ -182,10 +223,27 @@ class Trainer:
         self.train_mae_metric.reset_states()
 
         num_batches = 0
+        step_start_time = time.time()
+
         for x_batch, y_batch in train_dataset:
+            step_time_start = time.time()
             loss = self.train_step(x_batch, y_batch)
+            step_time = time.time() - step_time_start
+
             self.global_step += 1
             num_batches += 1
+
+            # Update Prometheus metrics per step
+            if self.metrics:
+                batch_size = x_batch.shape[0] if hasattr(x_batch, 'shape') else None
+                self.metrics.update_training_step(
+                    epoch=epoch,
+                    step=num_batches,
+                    loss=float(loss.numpy() if hasattr(loss, 'numpy') else loss),
+                    mae=float(self.train_mae_metric.result().numpy()),
+                    batch_size=batch_size,
+                    step_time=step_time
+                )
 
             # Log periodically
             if num_batches % self.config.logging.log_frequency == 0:
@@ -194,6 +252,10 @@ class Trainer:
                     f"loss={loss:.4f}, "
                     f"mae={self.train_mae_metric.result():.4f}"
                 )
+
+                # Update system metrics periodically
+                if self.metrics:
+                    self.metrics.update_system_metrics()
 
         avg_loss = self.train_loss_metric.result()
         avg_mae = self.train_mae_metric.result()
@@ -233,11 +295,15 @@ class Trainer:
         self.logger.info("Starting training")
         self.logger.info("=" * 70)
 
+        # Set training active
+        if self.metrics:
+            self.metrics.set_training_active(True)
+
         for epoch in range(self.config.training.epochs):
             epoch_start_time = time.time()
 
             # Train
-            train_loss, train_mae = self.train_epoch(train_dataset)
+            train_loss, train_mae = self.train_epoch(train_dataset, epoch=epoch+1)
 
             # Validate
             val_loss, val_mae = self.validate(val_dataset)
@@ -262,15 +328,30 @@ class Trainer:
                 tf.summary.scalar('mae', val_mae, step=epoch)
 
             # Check for improvement
-            if val_loss < self.best_val_loss:
+            is_best = val_loss < self.best_val_loss
+            if is_best:
                 self.best_val_loss = val_loss
                 self.epochs_without_improvement = 0
 
                 # Save checkpoint
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  New best model! Saved checkpoint: {save_path}")
+
+                # Update metrics
+                if self.metrics:
+                    self.metrics.save_checkpoint()
             else:
                 self.epochs_without_improvement += 1
+
+            # Update Prometheus metrics
+            if self.metrics:
+                self.metrics.update_validation(
+                    epoch=epoch+1,
+                    val_loss=float(val_loss.numpy()),
+                    val_mae=float(val_mae.numpy()),
+                    is_best=is_best
+                )
+                self.metrics.complete_epoch(epoch=epoch+1, duration=epoch_time)
 
             # Early stopping
             if self.epochs_without_improvement >= self.config.training.patience:
@@ -278,7 +359,16 @@ class Trainer:
                     f"Early stopping after {epoch+1} epochs "
                     f"(no improvement for {self.config.training.patience} epochs)"
                 )
+
+                # Update metrics
+                if self.metrics:
+                    self.metrics.trigger_early_stopping()
+
                 break
+
+        # Training complete
+        if self.metrics:
+            self.metrics.set_training_active(False)
 
         self.logger.info("=" * 70)
         self.logger.info(f"Training complete! Best val_loss: {self.best_val_loss:.4f}")

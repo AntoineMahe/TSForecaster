@@ -42,7 +42,7 @@ class LSTM(BaseForecaster):
         - Dense decoder layers
     """
 
-    def __init__(self, config, output_dim=1, name='LSTM', **kwargs):
+    def __init__(self, config, output_dim=1, name='LSTM', stateful=False, batch_size=None, **kwargs):
         """
         Initialize LSTM model.
 
@@ -54,15 +54,23 @@ class LSTM(BaseForecaster):
                 - model.recurrent_dropout: Dropout for recurrent connections
             output_dim: Dimension of output features (default: 1)
             name: Model name
+            stateful: If True, maintain hidden state across batches (for continuous RNN)
+            batch_size: Required if stateful=True, fixed batch size for stateful RNN
         """
         super().__init__(config, name=name, **kwargs)
 
         self.output_dim = output_dim
         self.forecast_horizon = config.data.forecast_horizon
+        self.stateful = stateful
+        self.batch_size = batch_size
 
         # LSTM configuration
         self.lstm_units = getattr(config.model, 'lstm_units', [64, 32])
         self.recurrent_dropout = getattr(config.model, 'recurrent_dropout', 0.0)
+
+        # Validate stateful configuration
+        if self.stateful and self.batch_size is None:
+            raise ValueError("batch_size must be specified when stateful=True")
 
         # Build LSTM layers
         self.lstm_layers = []
@@ -70,21 +78,38 @@ class LSTM(BaseForecaster):
             # Return sequences for all but last LSTM layer
             return_sequences = (i < len(self.lstm_units) - 1)
 
-            # Note: cuDNN 9.0+ has strict requirements
-            # Using unroll=False with use_cudnn_on_gpu=False for compatibility
-            # This works on both CPU and GPU but doesn't use cuDNN acceleration
-            # For maximum GPU performance with cuDNN, would need explicit masking
-            self.lstm_layers.append(
-                tf.keras.layers.LSTM(
-                    units=units,
-                    return_sequences=return_sequences,
-                    dropout=0.0,
-                    recurrent_dropout=0.0,
-                    time_major=False,
-                    unroll=False,  # Don't unroll the RNN
-                    name=f'lstm_{i}'
+            # For stateful mode, need to specify batch_input_shape
+            if self.stateful:
+                # batch_input_shape = (batch_size, timesteps, features)
+                # We'll set this dynamically in build() method
+                self.lstm_layers.append(
+                    tf.keras.layers.LSTM(
+                        units=units,
+                        stateful=True,
+                        return_sequences=return_sequences,
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
+                        time_major=False,
+                        unroll=False,
+                        name=f'lstm_{i}'
+                    )
                 )
-            )
+            else:
+                # Note: cuDNN 9.0+ has strict requirements
+                # Using unroll=False with use_cudnn_on_gpu=False for compatibility
+                # This works on both CPU and GPU but doesn't use cuDNN acceleration
+                # For maximum GPU performance with cuDNN, would need explicit masking
+                self.lstm_layers.append(
+                    tf.keras.layers.LSTM(
+                        units=units,
+                        return_sequences=return_sequences,
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
+                        time_major=False,
+                        unroll=False,
+                        name=f'lstm_{i}'
+                    )
+                )
 
             # Apply dropout after LSTM layer if needed (preserves cuDNN)
             if config.model.dropout > 0 and i < len(self.lstm_units) - 1:
@@ -123,8 +148,22 @@ class LSTM(BaseForecaster):
             f"LSTM initialized with {len(self.lstm_units)} LSTM layers: "
             f"units={self.lstm_units}, dense={config.model.hidden_units}, "
             f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
-            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}"
+            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
+            f"stateful={self.stateful}" + (f", batch_size={self.batch_size}" if self.stateful else "")
         )
+
+    def reset_states(self):
+        """
+        Reset hidden states for stateful LSTMs.
+
+        This should be called:
+        - At the beginning of each epoch for continuous RNN training
+        - When starting a new sequence during inference
+        """
+        if self.stateful:
+            for layer in self.lstm_layers:
+                if isinstance(layer, tf.keras.layers.LSTM):
+                    layer.reset_states()
 
     def call(self, inputs, training=False):
         """
@@ -172,6 +211,8 @@ class LSTM(BaseForecaster):
             'forecast_horizon': self.forecast_horizon,
             'lstm_units': self.lstm_units,
             'recurrent_dropout': self.recurrent_dropout,
+            'stateful': self.stateful,
+            'batch_size': self.batch_size,
         })
         return config
 
@@ -184,7 +225,7 @@ class GRU(BaseForecaster):
     GRU is often faster and uses less memory than LSTM.
     """
 
-    def __init__(self, config, output_dim=1, name='GRU', **kwargs):
+    def __init__(self, config, output_dim=1, name='GRU', stateful=False, batch_size=None, **kwargs):
         """
         Initialize GRU model.
 
@@ -192,15 +233,23 @@ class GRU(BaseForecaster):
             config: Configuration object (same as LSTM)
             output_dim: Dimension of output features (default: 1)
             name: Model name
+            stateful: If True, maintain hidden state across batches (for continuous RNN)
+            batch_size: Required if stateful=True, fixed batch size for stateful RNN
         """
         super().__init__(config, name=name, **kwargs)
 
         self.output_dim = output_dim
         self.forecast_horizon = config.data.forecast_horizon
+        self.stateful = stateful
+        self.batch_size = batch_size
 
         # GRU configuration (uses same config as LSTM)
         self.gru_units = getattr(config.model, 'lstm_units', [64, 32])  # Reuse lstm_units config
         self.recurrent_dropout = getattr(config.model, 'recurrent_dropout', 0.0)
+
+        # Validate stateful configuration
+        if self.stateful and self.batch_size is None:
+            raise ValueError("batch_size must be specified when stateful=True")
 
         # Build GRU layers
         self.gru_layers = []
@@ -208,18 +257,32 @@ class GRU(BaseForecaster):
             # Return sequences for all but last GRU layer
             return_sequences = (i < len(self.gru_units) - 1)
 
-            # Note: dropout and recurrent_dropout disable cuDNN acceleration
-            # For GPU training, use dropout=0 or apply dropout layers separately
-            self.gru_layers.append(
-                tf.keras.layers.GRU(
-                    units=units,
-                    return_sequences=return_sequences,
-                    dropout=0.0,  # Don't use GRU's internal dropout (disables cuDNN)
-                    recurrent_dropout=0.0,  # Don't use recurrent dropout (disables cuDNN)
-                    time_major=False,  # Explicit time_major setting
-                    name=f'gru_{i}'
+            # For stateful mode, need to specify batch_input_shape
+            if self.stateful:
+                self.gru_layers.append(
+                    tf.keras.layers.GRU(
+                        units=units,
+                        stateful=True,
+                        return_sequences=return_sequences,
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
+                        time_major=False,
+                        name=f'gru_{i}'
+                    )
                 )
-            )
+            else:
+                # Note: dropout and recurrent_dropout disable cuDNN acceleration
+                # For GPU training, use dropout=0 or apply dropout layers separately
+                self.gru_layers.append(
+                    tf.keras.layers.GRU(
+                        units=units,
+                        return_sequences=return_sequences,
+                        dropout=0.0,  # Don't use GRU's internal dropout (disables cuDNN)
+                        recurrent_dropout=0.0,  # Don't use recurrent dropout (disables cuDNN)
+                        time_major=False,  # Explicit time_major setting
+                        name=f'gru_{i}'
+                    )
+                )
 
             # Apply dropout after GRU layer if needed (preserves cuDNN)
             if config.model.dropout > 0 and i < len(self.gru_units) - 1:
@@ -258,8 +321,22 @@ class GRU(BaseForecaster):
             f"GRU initialized with {len(self.gru_units)} GRU layers: "
             f"units={self.gru_units}, dense={config.model.hidden_units}, "
             f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
-            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}"
+            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
+            f"stateful={self.stateful}" + (f", batch_size={self.batch_size}" if self.stateful else "")
         )
+
+    def reset_states(self):
+        """
+        Reset hidden states for stateful GRUs.
+
+        This should be called:
+        - At the beginning of each epoch for continuous RNN training
+        - When starting a new sequence during inference
+        """
+        if self.stateful:
+            for layer in self.gru_layers:
+                if isinstance(layer, tf.keras.layers.GRU):
+                    layer.reset_states()
 
     def call(self, inputs, training=False):
         """
@@ -307,5 +384,7 @@ class GRU(BaseForecaster):
             'forecast_horizon': self.forecast_horizon,
             'gru_units': self.gru_units,
             'recurrent_dropout': self.recurrent_dropout,
+            'stateful': self.stateful,
+            'batch_size': self.batch_size,
         })
         return config

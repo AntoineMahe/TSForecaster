@@ -9,6 +9,16 @@ global:
 
 # Scrape configurations
 scrape_configs:
+  # Forcast training metrics
+  - job_name: 'forcast_training'
+    static_configs:
+      - targets: ['forcasttraining:8001']  # Docker service name
+        labels:
+          service: 'training'
+          component: 'model_training'
+    metrics_path: '/metrics'
+    scrape_interval: 15s  # Scrape every 15 seconds for training metrics
+
   # Forcast inference server metrics
   - job_name: 'forcast_inference'
     static_configs:

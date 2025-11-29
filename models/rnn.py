@@ -49,7 +49,7 @@ class RNN(BaseForecaster):
     suggesting that the gating mechanisms are beneficial.
     """
 
-    def __init__(self, config, output_dim=1, name='RNN', **kwargs):
+    def __init__(self, config, output_dim=1, name='RNN', stateful=False, batch_size=None, **kwargs):
         """
         Initialize Simple RNN model.
 
@@ -62,15 +62,23 @@ class RNN(BaseForecaster):
                 - model.recurrent_dropout: Dropout for recurrent connections
             output_dim: Dimension of output features (default: 1)
             name: Model name
+            stateful: If True, maintain hidden state across batches (for continuous RNN)
+            batch_size: Required if stateful=True, fixed batch size for stateful RNN
         """
         super().__init__(config, name=name, **kwargs)
 
         self.output_dim = output_dim
         self.forecast_horizon = config.data.forecast_horizon
+        self.stateful = stateful
+        self.batch_size = batch_size
 
         # RNN configuration (reuses lstm_units config for consistency)
         self.rnn_units = getattr(config.model, 'lstm_units', [64, 32])
         self.recurrent_dropout = getattr(config.model, 'recurrent_dropout', 0.0)
+
+        # Validate stateful configuration
+        if self.stateful and self.batch_size is None:
+            raise ValueError("batch_size must be specified when stateful=True")
 
         # Build RNN layers
         self.rnn_layers = []
@@ -78,19 +86,34 @@ class RNN(BaseForecaster):
             # Return sequences for all but last RNN layer
             return_sequences = (i < len(self.rnn_units) - 1)
 
-            # SimpleRNN is the vanilla RNN cell (just tanh, no gates)
-            # Note: dropout and recurrent_dropout disable cuDNN acceleration
-            self.rnn_layers.append(
-                tf.keras.layers.SimpleRNN(
-                    units=units,
-                    return_sequences=return_sequences,
-                    dropout=0.0,  # Don't use RNN's internal dropout
-                    recurrent_dropout=0.0,  # Don't use recurrent dropout
-                    time_major=False,
-                    unroll=False,  # Don't unroll the RNN
-                    name=f'rnn_{i}'
+            # For stateful mode, need to specify batch_input_shape
+            if self.stateful:
+                self.rnn_layers.append(
+                    tf.keras.layers.SimpleRNN(
+                        units=units,
+                        stateful=True,
+                        return_sequences=return_sequences,
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
+                        time_major=False,
+                        unroll=False,
+                        name=f'rnn_{i}'
+                    )
                 )
-            )
+            else:
+                # SimpleRNN is the vanilla RNN cell (just tanh, no gates)
+                # Note: dropout and recurrent_dropout disable cuDNN acceleration
+                self.rnn_layers.append(
+                    tf.keras.layers.SimpleRNN(
+                        units=units,
+                        return_sequences=return_sequences,
+                        dropout=0.0,  # Don't use RNN's internal dropout
+                        recurrent_dropout=0.0,  # Don't use recurrent dropout
+                        time_major=False,
+                        unroll=False,  # Don't unroll the RNN
+                        name=f'rnn_{i}'
+                    )
+                )
 
             # Apply dropout after RNN layer if needed
             if config.model.dropout > 0 and i < len(self.rnn_units) - 1:
@@ -129,8 +152,22 @@ class RNN(BaseForecaster):
             f"SimpleRNN initialized with {len(self.rnn_units)} RNN layers: "
             f"units={self.rnn_units}, dense={config.model.hidden_units}, "
             f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
-            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}"
+            f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
+            f"stateful={self.stateful}" + (f", batch_size={self.batch_size}" if self.stateful else "")
         )
+
+    def reset_states(self):
+        """
+        Reset hidden states for stateful RNNs.
+
+        This should be called:
+        - At the beginning of each epoch for continuous RNN training
+        - When starting a new sequence during inference
+        """
+        if self.stateful:
+            for layer in self.rnn_layers:
+                if isinstance(layer, tf.keras.layers.SimpleRNN):
+                    layer.reset_states()
 
     def call(self, inputs, training=False):
         """
@@ -178,5 +215,7 @@ class RNN(BaseForecaster):
             'forecast_horizon': self.forecast_horizon,
             'rnn_units': self.rnn_units,
             'recurrent_dropout': self.recurrent_dropout,
+            'stateful': self.stateful,
+            'batch_size': self.batch_size,
         })
         return config
