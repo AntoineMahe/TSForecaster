@@ -22,6 +22,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Tuple, Optional, Dict, List, Union
 from dataclasses import dataclass
+from utils.profiling import profile_function
 
 
 @dataclass
@@ -142,6 +143,7 @@ class BaseDataLoader(ABC):
         """
         pass
 
+    @profile_function
     def load_and_prepare(
         self,
         data_path: Union[str, Path]

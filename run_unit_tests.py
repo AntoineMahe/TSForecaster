@@ -31,6 +31,10 @@ UNIT_TEST_FILES = [
     'tests/test_per_trainer.py',
     'tests/test_grad_trainer.py',
     'tests/test_model_registry.py',
+    'tests/test_stateful_rnn.py',
+    'tests/test_continuous_rnn_trainer.py',
+    'tests/test_multistep_evaluation.py',
+    'tests/test_data_loaders.py',
 ]
 
 def print_header(text: str):
