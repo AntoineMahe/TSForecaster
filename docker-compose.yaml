@@ -84,8 +84,50 @@ services:
                       device_ids: ["0"]
                       capabilities: [gpu]
 
+    prometheus:
+        container_name: forcast_prometheus
+        image: prom/prometheus:latest
+        restart: unless-stopped
+        command:
+            - '--config.file=/etc/prometheus/prometheus.yml'
+            - '--storage.tsdb.path=/prometheus'
+            - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+            - '--web.console.templates=/usr/share/prometheus/consoles'
+            - '--web.enable-lifecycle'
+        ports:
+            - "${PROMETHEUS_PORT:-9090}:9090"
+        volumes:
+            - ./monitoring/prometheus:/etc/prometheus
+            - prometheus_data:/prometheus
+        networks:
+            - timeseriesdb_network
+
+    grafana:
+        container_name: forcast_grafana
+        image: grafana/grafana:latest
+        restart: unless-stopped
+        environment:
+            - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+            - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+            - GF_INSTALL_PLUGINS=
+        ports:
+            - "${GRAFANA_PORT:-3000}:3000"
+        volumes:
+            - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+            - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+            - grafana_data:/var/lib/grafana
+        networks:
+            - timeseriesdb_network
+        depends_on:
+            - prometheus
+
 # Use the timeseriesdb network to access postgres container
 networks:
     timeseriesdb_network:
         external: true
         name: timeseriesdb_timeseriesdb_network
+
+# Persistent volumes for monitoring data
+volumes:
+    prometheus_data:
+    grafana_data:
