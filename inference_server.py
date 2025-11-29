@@ -137,6 +137,9 @@ inference_engines: Dict[str, InferenceEngine] = {}  # {model_version_id: engine}
 model_registry: Optional[ModelRegistry] = None
 default_model_name: Optional[str] = None
 
+# Legacy single-model support
+inference_engine: Optional[InferenceEngine] = None
+
 
 # Create FastAPI app
 app = FastAPI(
@@ -147,14 +150,10 @@ app = FastAPI(
 
 
 @app.on_event("startup")
-async def load_model():
-    """Load model on startup."""
-    global inference_engine
-
-    # TODO: Load from environment variables or config file
-    # For now, we'll load on-demand when first request comes in
+async def startup_event():
+    """Initialize server on startup."""
     logger.info("Inference server starting...")
-    logger.info("Model will be loaded on first request")
+    logger.info("Model will be loaded on first request or via /load_model endpoint")
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -411,6 +410,293 @@ async def predict_batch(request: BatchPredictionRequest):
     except Exception as e:
         logger.error(f"Batch prediction error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# A/B Testing Endpoints
+# ============================================================================
+
+@app.post("/registry/init")
+async def init_registry(registry_dir: str = "./model_registry"):
+    """
+    Initialize model registry connection.
+
+    Args:
+        registry_dir: Path to registry directory
+    """
+    global model_registry
+
+    try:
+        model_registry = ModelRegistry(Path(registry_dir))
+        models = model_registry.list_models()
+
+        return {
+            "status": "success",
+            "message": f"Registry initialized at {registry_dir}",
+            "num_models": len(models),
+            "models": models
+        }
+    except Exception as e:
+        logger.error(f"Error initializing registry: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/registry/load_production")
+async def load_production_models(
+    model_name: str,
+    checkpoint_dir: str = "./checkpoints",
+    normalization_params: Optional[Dict] = None
+):
+    """
+    Load all production versions of a model for A/B testing.
+
+    Loads all versions marked as PRODUCTION and sets up traffic routing
+    based on their configured weights.
+
+    Args:
+        model_name: Name of the model (e.g., "btc_forecaster")
+        checkpoint_dir: Base checkpoint directory
+        normalization_params: Optional normalization parameters
+    """
+    global inference_engines, default_model_name
+
+    if model_registry is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Registry not initialized. Call /registry/init first."
+        )
+
+    try:
+        load_start_time = time.time()
+
+        # Get all production versions
+        prod_versions = model_registry.get_production_versions(model_name)
+
+        if not prod_versions:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No production versions found for {model_name}"
+            )
+
+        # Load each version
+        loaded_versions = []
+        for metadata in prod_versions:
+            version_id = f"{model_name}_v{metadata.version}"
+
+            # Load inference engine
+            experiment_path = Path(checkpoint_dir) / metadata.experiment_name
+            config_path = experiment_path / 'config.json'
+
+            if not config_path.exists():
+                logger.warning(f"Config not found for {version_id}, skipping")
+                continue
+
+            engine = InferenceEngine.from_experiment(
+                experiment_name=metadata.experiment_name,
+                checkpoint_dir=checkpoint_dir,
+                normalization_params=normalization_params
+            )
+
+            inference_engines[version_id] = engine
+            loaded_versions.append({
+                "version": metadata.version,
+                "traffic_weight": metadata.traffic_weight,
+                "val_loss": metadata.metrics.val_loss,
+                "stage": metadata.stage.value
+            })
+
+            logger.info(
+                f"Loaded {version_id}: traffic={metadata.traffic_weight}%, "
+                f"val_loss={metadata.metrics.val_loss:.4f}"
+            )
+
+        default_model_name = model_name
+        load_time = time.time() - load_start_time
+
+        # Validate traffic weights
+        total_weight = sum(v["traffic_weight"] for v in loaded_versions)
+        if abs(total_weight - 100.0) > 0.1 and total_weight > 0:
+            logger.warning(
+                f"Traffic weights sum to {total_weight}%, not 100%. "
+                f"Weights will be normalized during routing."
+            )
+
+        return {
+            "status": "success",
+            "model_name": model_name,
+            "versions_loaded": len(loaded_versions),
+            "versions": loaded_versions,
+            "total_traffic_weight": total_weight,
+            "load_time_s": load_time
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error loading production models: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+def _select_model_version() -> str:
+    """
+    Select a model version based on traffic weights.
+
+    Returns:
+        Version ID to use for inference
+    """
+    if not inference_engines:
+        raise ValueError("No models loaded")
+
+    # If only one model, use it
+    if len(inference_engines) == 1:
+        return list(inference_engines.keys())[0]
+
+    # Get weights from registry
+    version_weights = {}
+    total_weight = 0.0
+
+    for version_id in inference_engines.keys():
+        # Parse version_id: "model_name_v{version}"
+        parts = version_id.rsplit('_v', 1)
+        if len(parts) != 2:
+            continue
+
+        model_name, version_str = parts
+        version = int(version_str)
+
+        try:
+            metadata = model_registry.get_version(model_name, version)
+            weight = metadata.traffic_weight
+            version_weights[version_id] = weight
+            total_weight += weight
+        except Exception as e:
+            logger.warning(f"Could not get weight for {version_id}: {e}")
+            version_weights[version_id] = 0.0
+
+    # If no weights configured, use uniform distribution
+    if total_weight == 0:
+        return random.choice(list(inference_engines.keys()))
+
+    # Weighted random selection
+    rand = random.uniform(0, total_weight)
+    cumulative = 0.0
+
+    for version_id, weight in version_weights.items():
+        cumulative += weight
+        if rand <= cumulative:
+            return version_id
+
+    # Fallback (shouldn't reach here)
+    return list(inference_engines.keys())[0]
+
+
+@app.post("/predict_ab", response_model=PredictionResponse)
+async def predict_ab(
+    request: PredictionRequest,
+    x_model_version: Optional[str] = Header(None)
+):
+    """
+    Make prediction with A/B testing support.
+
+    Automatically routes to a model version based on traffic weights,
+    or uses the specified version if provided via X-Model-Version header.
+
+    Headers:
+        X-Model-Version: Optional version ID (e.g., "btc_forecaster_v2")
+    """
+    if not inference_engines:
+        raise HTTPException(
+            status_code=503,
+            detail="No models loaded. Call /registry/load_production first."
+        )
+
+    try:
+        request_start_time = time.time()
+
+        # Select model version
+        if x_model_version and x_model_version in inference_engines:
+            version_id = x_model_version
+            logger.info(f"Using requested version: {version_id}")
+        else:
+            version_id = _select_model_version()
+            logger.info(f"Selected version by weight: {version_id}")
+
+        engine = inference_engines[version_id]
+
+        # Convert to numpy array
+        input_array = np.array(request.input_sequence, dtype=np.float32)
+
+        # Make prediction
+        prediction_start = time.time()
+        predictions = engine.predict(
+            input_array,
+            denormalize=request.denormalize
+        )
+        prediction_time = time.time() - prediction_start
+
+        total_time = time.time() - request_start_time
+
+        logger.info(
+            f"A/B prediction: version={version_id}, "
+            f"prediction={prediction_time*1000:.2f}ms, "
+            f"total={total_time*1000:.2f}ms"
+        )
+
+        return {
+            "predictions": predictions.tolist(),
+            "model_type": engine.config.model.model_type,
+            "sequence_length": engine.config.data.sequence_length,
+            "forecast_horizon": engine.config.data.forecast_horizon,
+            "inference_time_ms": prediction_time * 1000
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"A/B prediction error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/registry/status")
+async def registry_status():
+    """Get current registry and loaded models status."""
+    if model_registry is None:
+        return {
+            "registry_initialized": False,
+            "loaded_models": 0,
+            "versions": []
+        }
+
+    # Get info about loaded models
+    loaded_versions = []
+    for version_id, engine in inference_engines.items():
+        # Parse version_id
+        parts = version_id.rsplit('_v', 1)
+        if len(parts) == 2:
+            model_name, version_str = parts
+            version = int(version_str)
+
+            try:
+                metadata = model_registry.get_version(model_name, version)
+                loaded_versions.append({
+                    "version_id": version_id,
+                    "model_name": model_name,
+                    "version": version,
+                    "traffic_weight": metadata.traffic_weight,
+                    "stage": metadata.stage.value,
+                    "model_type": engine.config.model.model_type,
+                    "val_loss": metadata.metrics.val_loss
+                })
+            except Exception as e:
+                logger.warning(f"Could not get metadata for {version_id}: {e}")
+
+    return {
+        "registry_initialized": True,
+        "default_model_name": default_model_name,
+        "loaded_models": len(inference_engines),
+        "versions": loaded_versions,
+        "total_traffic_weight": sum(v["traffic_weight"] for v in loaded_versions)
+    }
 
 
 if __name__ == "__main__":
