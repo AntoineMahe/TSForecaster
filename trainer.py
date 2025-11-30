@@ -14,6 +14,7 @@ import json
 import subprocess
 import numpy as np
 from monitoring.training_metrics import TrainingMetrics
+from monitoring.power_metrics import PowerMetrics
 
 
 class Trainer:
@@ -66,6 +67,8 @@ class Trainer:
 
         # Prometheus metrics (optional)
         self.metrics = None
+        self.power_metrics = None
+
         if getattr(config.training, 'enable_prometheus', False):
             try:
                 self.metrics = TrainingMetrics(
@@ -99,9 +102,25 @@ class Trainer:
                 })
 
                 self.logger.info("Prometheus metrics enabled")
+
+                # Initialize power monitoring (if enabled)
+                if getattr(config.training, 'enable_power_monitoring', True):  # Default: enabled
+                    try:
+                        self.power_metrics = PowerMetrics(
+                            experiment_name=config.experiment_name,
+                            model_type=config.model.model_type,
+                            product=config.data.product,
+                            update_interval=getattr(config.training, 'power_update_interval', 1.0)
+                        )
+                        self.logger.info("Power monitoring enabled")
+                    except Exception as e:
+                        self.logger.warning(f"Failed to initialize power monitoring: {e}")
+                        self.power_metrics = None
+
             except Exception as e:
                 self.logger.warning(f"Failed to initialize Prometheus metrics: {e}")
                 self.metrics = None
+                self.power_metrics = None
 
         self.logger.info(f"Trainer initialized for {config.experiment_name}")
         self.logger.info(f"Optimizer: {config.training.optimizer}, LR: {config.training.learning_rate}")
@@ -345,6 +364,11 @@ class Trainer:
                     step_time=step_time
                 )
 
+            # Update power metrics with samples processed
+            if self.power_metrics:
+                batch_size = x_batch.shape[0] if hasattr(x_batch, 'shape') else 0
+                self.power_metrics.update_samples_processed(batch_size)
+
             # Log periodically
             if num_batches % self.config.logging.log_frequency == 0:
                 self.logger.info(
@@ -405,6 +429,10 @@ class Trainer:
         # Set training active
         if self.metrics:
             self.metrics.set_training_active(True)
+
+        # Start power monitoring
+        if self.power_metrics:
+            self.power_metrics.start_monitoring()
 
         # Get checkpoint frequency from config (default: save every 5 epochs)
         checkpoint_frequency = getattr(self.config.training, 'checkpoint_frequency', 5)
@@ -506,6 +534,11 @@ class Trainer:
         # Training complete
         if self.metrics:
             self.metrics.set_training_active(False)
+
+        # Stop power monitoring and print report
+        if self.power_metrics:
+            self.power_metrics.stop_monitoring()
+            self.power_metrics.print_power_report()
 
         self.logger.info("=" * 70)
         self.logger.info(f"Training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}")
