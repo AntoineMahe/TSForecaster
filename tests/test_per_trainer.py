@@ -280,12 +280,16 @@ class TestPERTrainer(unittest.TestCase):
         trainer_per.train_with_per(train_ds, val_ds, per_buffer, batch_size=8)
         per_loss = trainer_per.best_val_loss
 
-        # Both should train successfully (not comparing performance with 2 epochs)
-        self.assertLess(std_loss, float('inf'))
-        self.assertLess(per_loss, float('inf'))
+        # Convert tf.Variables to floats
+        std_loss_value = float(std_loss.numpy()) if hasattr(std_loss, 'numpy') else float(std_loss)
+        per_loss_value = float(per_loss.numpy()) if hasattr(per_loss, 'numpy') else float(per_loss)
 
-        print(f"\n  Standard training best val loss: {std_loss:.4f}")
-        print(f"  PER training best val loss:      {per_loss:.4f}")
+        # Both should train successfully (not comparing performance with 2 epochs)
+        self.assertLess(std_loss_value, float('inf'))
+        self.assertLess(per_loss_value, float('inf'))
+
+        print(f"\n  Standard training best val loss: {std_loss_value:.4f}")
+        print(f"  PER training best val loss:      {per_loss_value:.4f}")
 
     @timed_test
     def test_importance_weights_effect(self):

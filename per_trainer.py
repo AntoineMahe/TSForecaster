@@ -126,7 +126,7 @@ class PERTrainer(Trainer):
             # Update priorities in buffer
             per_buffer.update_priorities(indices, errors.numpy())
 
-            self.global_step += 1
+            self.global_step.assign_add(1)
 
             # Log periodically
             if (batch_idx + 1) % self.config.logging.log_frequency == 0:
@@ -197,18 +197,22 @@ class PERTrainer(Trainer):
                 tf.summary.scalar('mae', val_mae, step=epoch)
 
             # Check for improvement
-            if val_loss < self.best_val_loss:
-                self.best_val_loss = val_loss
-                self.epochs_without_improvement = 0
+            val_loss_value = float(val_loss.numpy()) if hasattr(val_loss, 'numpy') else float(val_loss)
+            best_val_loss_value = float(self.best_val_loss.numpy())
+
+            if val_loss_value < best_val_loss_value:
+                self.best_val_loss.assign(val_loss_value)
+                self.epochs_without_improvement.assign(0)
 
                 # Save checkpoint
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  New best model! Saved checkpoint: {save_path}")
             else:
-                self.epochs_without_improvement += 1
+                self.epochs_without_improvement.assign_add(1)
 
             # Early stopping
-            if self.epochs_without_improvement >= self.config.training.patience:
+            epochs_no_improve = int(self.epochs_without_improvement.numpy())
+            if epochs_no_improve >= self.config.training.patience:
                 self.logger.info(
                     f"Early stopping after {epoch+1} epochs "
                     f"(no improvement for {self.config.training.patience} epochs)"
@@ -216,7 +220,7 @@ class PERTrainer(Trainer):
                 break
 
         self.logger.info("=" * 70)
-        self.logger.info(f"PER training complete! Best val_loss: {self.best_val_loss:.4f}")
+        self.logger.info(f"PER training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}")
         self.logger.info("=" * 70)
 
     def populate_per_buffer_from_dataset(

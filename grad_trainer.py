@@ -280,8 +280,11 @@ class GRADTrainer(Trainer):
             )
 
             # Checkpointing
-            if val_loss < self.best_val_loss:
-                self.best_val_loss = val_loss
+            val_loss_value = float(val_loss.numpy()) if hasattr(val_loss, 'numpy') else float(val_loss)
+            best_val_loss_value = float(self.best_val_loss.numpy())
+
+            if val_loss_value < best_val_loss_value:
+                self.best_val_loss.assign(val_loss_value)
                 checkpoint_path = self.checkpoint_manager.save()
                 self.logger.info(f"  New best model! Saved checkpoint: {checkpoint_path}")
 
@@ -296,5 +299,5 @@ class GRADTrainer(Trainer):
 
         self.logger.info("=" * 70)
         self.logger.info("GRAD Training Complete!")
-        self.logger.info(f"Best validation loss: {self.best_val_loss:.4f}")
+        self.logger.info(f"Best validation loss: {float(self.best_val_loss.numpy()):.4f}")
         self.logger.info("=" * 70)
