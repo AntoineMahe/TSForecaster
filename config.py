@@ -318,7 +318,7 @@ def parse_args() -> Config:
     # Data arguments
     data_group = parser.add_argument_group('data', 'Data configuration')
     data_group.add_argument('--source-type', type=str, default='postgres',
-                           choices=['postgres', 'synthetic', 'csv', 'hdf5', 'h5'],
+                           choices=['postgres', 'synthetic', 'csv', 'hdf5', 'h5', 'rss', 'rss_boat'],
                            help='Data source type')
     data_group.add_argument('--product', type=str, required=True,
                            help='Product to train on (e.g., btc_eur_5m or easy/medium/hard for synthetic)')
@@ -335,6 +335,11 @@ def parse_args() -> Config:
                                 '--target-columns vel_x vel_y vel_z')
     data_group.add_argument('--target-column', type=str, default=None,
                            help='Single column to predict (deprecated, use --target-columns)')
+    data_group.add_argument('--data-dir', type=str, default=None,
+                           help='Directory containing HDF5 data files (required for h5/hdf5 source types)')
+    data_group.add_argument('--features', type=str, nargs='*', default=None,
+                           help='Feature column names (default: [open, high, low, close, volume]). '
+                                'For auto-generated names use: --features auto')
 
     # Model arguments
     model_group = parser.add_argument_group('model', 'Model architecture')
@@ -393,6 +398,15 @@ def parse_args() -> Config:
 
     args = parser.parse_args()
 
+    # Handle features argument
+    if args.features is not None:
+        if args.features == ['auto'] or args.features == 'auto':
+            features = None  # Will be detected from data
+        else:
+            features = args.features
+    else:
+        features = ['open', 'high', 'low', 'close', 'volume']  # Default crypto features
+
     # Build Config from args
     config = Config(
         data=DataConfig(
@@ -405,6 +419,8 @@ def parse_args() -> Config:
             target_columns=args.target_columns,
             target_column=args.target_column,
             source_type=args.source_type,
+            data_dir=args.data_dir,
+            features=features,
         ),
         model=ModelConfig(
             model_type=args.model,

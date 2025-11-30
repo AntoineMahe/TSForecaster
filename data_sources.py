@@ -300,20 +300,25 @@ class HDF5DataSource(DataSource):
             Numpy array of data
         """
         if self.use_pandas:
-            # Use pandas (supports more formats)
-            df = pd.read_hdf(file_path, key="train_X", mode='r')
-            return df.to_numpy()
-        else:
-            # Use h5py directly (faster for simple arrays)
-            with h5py.File(file_path, 'r') as f:
-                # Try common keys
-                for key in ['train_X', 'data', 'dataset']:
-                    if key in f:
-                        return np.array(f[key])
-                # If no known key, use first dataset
-                first_key = list(f.keys())[0]
-                logger.warning(f"Using first key '{first_key}' from HDF5 file")
-                return np.array(f[first_key])
+            # Try pandas first (supports pandas table format)
+            try:
+                df = pd.read_hdf(file_path, key="train_X", mode='r')
+                return df.to_numpy()
+            except (TypeError, KeyError):
+                # Not a pandas table, fall back to h5py
+                logger.debug("Pandas read failed, falling back to h5py")
+                pass
+
+        # Use h5py directly (works for raw datasets)
+        with h5py.File(file_path, 'r') as f:
+            # Try common keys
+            for key in ['train_X', 'data', 'dataset']:
+                if key in f:
+                    return np.array(f[key])
+            # If no known key, use first dataset
+            first_key = list(f.keys())[0]
+            logger.warning(f"Using first key '{first_key}' from HDF5 file")
+            return np.array(f[first_key])
 
     def load_data(
         self,
@@ -331,7 +336,20 @@ class HDF5DataSource(DataSource):
         Returns:
             DataFrame with time-series data
         """
+        # Try multiple filename patterns
+        # 1. Exact product name as filename (e.g., "final_data" -> "final_data.h5")
         h5_file = self.data_dir / f"{product}.h5"
+
+        # 2. If not found, try "final_data.h5" (RSS paper convention)
+        if not h5_file.exists():
+            h5_file = self.data_dir / "final_data.h5"
+
+        # 3. If still not found, look for any .h5 file in directory
+        if not h5_file.exists():
+            h5_files = list(self.data_dir.glob("*.h5"))
+            if h5_files:
+                h5_file = h5_files[0]  # Use first .h5 file found
+                logger.info(f"Using HDF5 file: {h5_file.name}")
 
         if not h5_file.exists():
             raise ValueError(f"HDF5 file not found: {h5_file}")
@@ -373,6 +391,175 @@ class HDF5DataSource(DataSource):
         return df.index.min(), df.index.max()
 
 
+class RSSBoatDataSource(DataSource):
+    """RSS boat data source (specialized for RSS paper format).
+
+    Handles RSS boat telemetry data with specific preprocessing:
+    - Raw data: (samples, 1125) where 1125 = 125 timesteps × 9 features
+    - unitSize = 9: [time, vx, vy, v_lin, v_rot, wide_space, cmd.linear.x, cmd.angular.z, rc]
+    - Extract indices [3,4,6,7]: [v_lin, v_rot, cmd.linear.x, cmd.angular.z]
+    - Create sliding windows from 125 timesteps
+    - Output: velocity predictions [v_lin, v_rot]
+    """
+
+    FEATURE_INDICES = [3, 4, 6, 7]  # v_lin, v_rot, cmd.linear.x, cmd.angular.z
+    OUTPUT_INDICES = [0, 1]  # v_lin, v_rot (indices in extracted features)
+    FEATURE_NAMES = ['v_lin', 'v_rot', 'cmd_linear_x', 'cmd_angular_z']
+    OUTPUT_NAMES = ['v_lin', 'v_rot']
+    UNIT_SIZE = 9  # Features per timestep in raw data
+
+    def __init__(self, data_dir: str, history_length: int = 125):
+        """
+        Initialize RSS boat data source.
+
+        Args:
+            data_dir: Directory containing final_data.h5
+            history_length: Number of timesteps in each sample (default: 125)
+        """
+        self.data_dir = Path(data_dir)
+        if not self.data_dir.exists():
+            raise ValueError(f"Data directory does not exist: {data_dir}")
+
+        self.history_length = history_length
+        self._cache = {}
+        logger.info(f"RSS boat data source initialized: {data_dir} (history={history_length})")
+
+    def _read_and_reshape(self, file_path: Path) -> np.ndarray:
+        """
+        Read HDF5 file and reshape to (samples, timesteps, features).
+
+        Args:
+            file_path: Path to final_data.h5
+
+        Returns:
+            Reshaped array (samples, history_length, UNIT_SIZE)
+        """
+        # Read raw data
+        with h5py.File(file_path, 'r') as f:
+            # Try common keys
+            for key in ['train_X', 'data', 'dataset']:
+                if key in f:
+                    data = np.array(f[key])
+                    break
+            else:
+                # Use first dataset
+                first_key = list(f.keys())[0]
+                logger.warning(f"Using first key '{first_key}' from HDF5 file")
+                data = np.array(f[first_key])
+
+        logger.info(f"Raw data shape: {data.shape}")
+
+        # Reshape from (samples, history_length * UNIT_SIZE) to (samples, history_length, UNIT_SIZE)
+        if len(data.shape) == 2:
+            expected_features = self.history_length * self.UNIT_SIZE
+            if data.shape[1] != expected_features:
+                raise ValueError(
+                    f"Expected {expected_features} features (={self.history_length}×{self.UNIT_SIZE}), "
+                    f"got {data.shape[1]}"
+                )
+            data = data.reshape(-1, self.history_length, self.UNIT_SIZE)
+            logger.info(f"Reshaped to: {data.shape}")
+
+        return data
+
+    def _extract_features(self, data: np.ndarray) -> np.ndarray:
+        """
+        Extract relevant features from raw data.
+
+        Args:
+            data: Raw data (samples, timesteps, UNIT_SIZE)
+
+        Returns:
+            Extracted features (samples, timesteps, len(FEATURE_INDICES))
+        """
+        # Extract indices [3,4,6,7]: [v_lin, v_rot, cmd.linear.x, cmd.angular.z]
+        extracted = data[:, :, self.FEATURE_INDICES]
+        logger.info(f"Extracted features: {extracted.shape} (indices {self.FEATURE_INDICES})")
+        return extracted
+
+    def load_data(
+        self,
+        product: str,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None
+    ) -> pd.DataFrame:
+        """
+        Load RSS boat data and unfold into timeline format.
+
+        The RSS data contains pre-split trajectories (125 timesteps each).
+        We unfold these into a continuous timeline so our standard
+        windowing pipeline can create train/val/test splits properly.
+
+        Args:
+            product: Product identifier (ignored - always loads final_data.h5)
+            start_time, end_time: Optional time filtering (row-based)
+
+        Returns:
+            DataFrame with features as columns, timesteps as rows
+        """
+        # Find HDF5 file
+        h5_file = self.data_dir / "final_data.h5"
+        if not h5_file.exists():
+            # Try alternative locations
+            h5_files = list(self.data_dir.glob("*.h5"))
+            if h5_files:
+                h5_file = h5_files[0]
+                logger.info(f"Using HDF5 file: {h5_file.name}")
+            else:
+                raise ValueError(f"HDF5 file not found in: {self.data_dir}")
+
+        # Check cache
+        cache_key = f"{product}_{self.history_length}"
+        if cache_key not in self._cache:
+            # Read and reshape
+            data = self._read_and_reshape(h5_file)
+
+            # Extract features
+            data = self._extract_features(data)
+            # Shape: (samples=83416, timesteps=125, features=4)
+
+            # Unfold trajectories into continuous timeline
+            # Instead of keeping 125 timesteps per sample, concatenate all samples
+            samples, timesteps, features = data.shape
+
+            # Reshape from (samples, timesteps, features) to (samples*timesteps, features)
+            data_unfolded = data.reshape(-1, features)
+            logger.info(f"Unfolded {samples} trajectories of {timesteps} timesteps into {len(data_unfolded)} total timesteps")
+
+            # Create timestamps
+            timestamps = pd.date_range(
+                start='2020-01-01',
+                periods=len(data_unfolded),
+                freq='40ms'  # RSS paper uses 40ms sampling (25 Hz)
+            )
+
+            # Create DataFrame with simple feature names
+            df = pd.DataFrame(data_unfolded, columns=self.FEATURE_NAMES, index=timestamps)
+            df.index.name = 'time'
+
+            self._cache[cache_key] = df
+            logger.info(f"Loaded RSS boat data: {len(df)} timesteps, {features} features {self.FEATURE_NAMES}")
+
+        df = self._cache[cache_key]
+
+        # Apply time filtering if specified
+        if start_time is not None:
+            df = df[df.index >= start_time]
+        if end_time is not None:
+            df = df[df.index <= end_time]
+
+        return df
+
+    def get_available_products(self) -> List[str]:
+        """List available RSS boat datasets."""
+        return ['boat_170303', 'boat_data', 'rss_boat']
+
+    def get_time_range(self, product: str) -> Tuple[datetime, datetime]:
+        """Get time range for RSS boat data."""
+        df = self.load_data(product)
+        return df.index.min(), df.index.max()
+
+
 class DataSourceFactory:
     """Factory to create data sources from configuration."""
 
@@ -408,8 +595,15 @@ class DataSourceFactory:
             use_pandas = getattr(config.data, 'use_pandas', True)
             return HDF5DataSource(data_dir=data_dir, use_pandas=use_pandas)
 
+        elif source_type == 'rss' or source_type == 'rss_boat':
+            data_dir = getattr(config.data, 'data_dir', None)
+            if data_dir is None:
+                raise ValueError("RSS boat data source requires --data-dir argument")
+            # RSS boat data has 125 timesteps per sample (fixed)
+            return RSSBoatDataSource(data_dir=data_dir, history_length=125)
+
         else:
             raise ValueError(
                 f"Unknown data source type: {source_type}. "
-                f"Available: postgres, synthetic, csv, hdf5"
+                f"Available: postgres, synthetic, csv, hdf5, rss"
             )

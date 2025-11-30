@@ -106,6 +106,13 @@ class TimeSeriesDataPipeline:
         """
         # Extract features
         features = self.config.data.features
+
+        # Auto-detect features if not specified
+        if features is None:
+            features = list(train_df.columns)
+            self.config.data.features = features  # Update config
+            self.logger.info(f"Auto-detected {len(features)} features from data")
+
         train_data = train_df[features].values
         val_data = val_df[features].values
         test_data = test_df[features].values
