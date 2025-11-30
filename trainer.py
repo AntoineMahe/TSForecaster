@@ -9,6 +9,10 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Tuple
 import time
+import signal
+import json
+import subprocess
+import numpy as np
 from monitoring.training_metrics import TrainingMetrics
 
 
@@ -44,16 +48,21 @@ class Trainer:
         self.val_loss_metric = tf.keras.metrics.Mean(name='val_loss')
         self.val_mae_metric = tf.keras.metrics.MeanAbsoluteError(name='val_mae')
 
-        # Setup checkpointing
+        # Training state (must be created BEFORE checkpointing setup)
+        self.current_epoch = tf.Variable(0, dtype=tf.int32, name='current_epoch')
+        self.global_step = tf.Variable(0, dtype=tf.int32, name='global_step')
+        self.best_val_loss = tf.Variable(float('inf'), dtype=tf.float32, name='best_val_loss')
+        self.epochs_without_improvement = tf.Variable(0, dtype=tf.int32, name='epochs_without_improvement')
+
+        # Signal handling for graceful shutdown
+        self.shutdown_requested = False
+        self._setup_signal_handlers()
+
+        # Setup checkpointing (after training state variables are created)
         self.checkpoint, self.checkpoint_manager = self._setup_checkpointing()
 
         # Setup TensorBoard
         self.train_writer, self.val_writer = self._setup_tensorboard()
-
-        # Training state
-        self.global_step = 0
-        self.best_val_loss = float('inf')
-        self.epochs_without_improvement = 0
 
         # Prometheus metrics (optional)
         self.metrics = None
@@ -125,12 +134,41 @@ class Trainer:
         else:
             raise ValueError(f"Unknown loss: {loss_name}")
 
+    def _setup_signal_handlers(self):
+        """Setup signal handlers for graceful shutdown."""
+        def signal_handler(signum, frame):
+            signame = signal.Signals(signum).name
+            self.logger.warning(f"Received {signame}, will shutdown gracefully after current epoch")
+            self.shutdown_requested = True
+
+        signal.signal(signal.SIGINT, signal_handler)
+        signal.signal(signal.SIGTERM, signal_handler)
+
+    def _get_git_commit(self) -> str:
+        """Get current git commit hash."""
+        try:
+            result = subprocess.run(
+                ['git', 'rev-parse', 'HEAD'],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            if result.returncode == 0:
+                return result.stdout.strip()
+        except Exception:
+            pass
+        return "unknown"
+
     def _setup_checkpointing(self) -> Tuple[tf.train.Checkpoint, tf.train.CheckpointManager]:
-        """Setup model checkpointing."""
+        """Setup model checkpointing with full training state."""
+        # Create checkpoint with all training state
         checkpoint = tf.train.Checkpoint(
             optimizer=self.optimizer,
             model=self.model,
-            step=tf.Variable(0)
+            current_epoch=self.current_epoch,
+            global_step=self.global_step,
+            best_val_loss=self.best_val_loss,
+            epochs_without_improvement=self.epochs_without_improvement
         )
 
         checkpoint_dir = self.config.logging.checkpoint_dir / self.config.experiment_name
@@ -142,6 +180,24 @@ class Trainer:
             max_to_keep=3
         )
 
+        # Try to restore from latest checkpoint
+        if manager.latest_checkpoint:
+            checkpoint.restore(manager.latest_checkpoint)
+            self.logger.info(f"Restored from checkpoint: {manager.latest_checkpoint}")
+            self.logger.info(
+                f"  Epoch: {int(self.current_epoch.numpy())}, "
+                f"Step: {int(self.global_step.numpy())}, "
+                f"Best val_loss: {float(self.best_val_loss.numpy()):.4f}, "
+                f"Epochs w/o improvement: {int(self.epochs_without_improvement.numpy())}"
+            )
+
+            # Restore random state if exists
+            random_state_path = checkpoint_dir / 'random_state.json'
+            if random_state_path.exists():
+                self._restore_random_state(random_state_path)
+        else:
+            self.logger.info("No checkpoint found, starting from scratch")
+
         # Save config.json once when setting up checkpointing
         config_path = checkpoint_dir / 'config.json'
         self.config.to_json(config_path)
@@ -149,6 +205,50 @@ class Trainer:
 
         self.logger.info(f"Checkpoints will be saved to: {checkpoint_dir}")
         return checkpoint, manager
+
+    def _save_checkpoint_metadata(self, checkpoint_path: str, epoch: int, is_best: bool = False):
+        """Save checkpoint metadata including timestamp, git commit, etc."""
+        checkpoint_dir = Path(checkpoint_path).parent
+        metadata_path = checkpoint_dir / f'checkpoint_{epoch:04d}_metadata.json'
+
+        metadata = {
+            'epoch': epoch,
+            'global_step': int(self.global_step.numpy()),
+            'best_val_loss': float(self.best_val_loss.numpy()),
+            'epochs_without_improvement': int(self.epochs_without_improvement.numpy()),
+            'timestamp': datetime.now().isoformat(),
+            'git_commit': self._get_git_commit(),
+            'config_hash': hash(str(self.config)),
+            'is_best': is_best,
+            'checkpoint_path': str(checkpoint_path)
+        }
+
+        with open(metadata_path, 'w') as f:
+            json.dump(metadata, f, indent=2)
+
+        # Save random state separately for deterministic resumption
+        random_state_path = checkpoint_dir / 'random_state.json'
+        self._save_random_state(random_state_path)
+
+    def _save_random_state(self, path: Path):
+        """Save NumPy and Python random state for deterministic resumption."""
+        state = {
+            'numpy': np.random.get_state()[1].tolist(),  # Convert array to list
+            # TensorFlow random state is managed by global seed, not saved here
+        }
+        with open(path, 'w') as f:
+            json.dump(state, f)
+
+    def _restore_random_state(self, path: Path):
+        """Restore NumPy and Python random state."""
+        with open(path, 'r') as f:
+            state = json.load(f)
+
+        # Restore NumPy state
+        np_state = ('MT19937', np.array(state['numpy'], dtype=np.uint32), 624, 0, 0.0)
+        np.random.set_state(np_state)
+
+        self.logger.info("Restored random state for deterministic resumption")
 
     def _setup_tensorboard(self) -> Tuple[tf.summary.SummaryWriter, tf.summary.SummaryWriter]:
         """Setup TensorBoard writers."""
@@ -230,7 +330,7 @@ class Trainer:
             loss = self.train_step(x_batch, y_batch)
             step_time = time.time() - step_time_start
 
-            self.global_step += 1
+            self.global_step.assign_add(1)
             num_batches += 1
 
             # Update Prometheus metrics per step
@@ -285,21 +385,31 @@ class Trainer:
 
     def train(self, train_dataset, val_dataset):
         """
-        Main training loop.
+        Main training loop with resumption support.
 
         Args:
             train_dataset: Training tf.data.Dataset
             val_dataset: Validation tf.data.Dataset
         """
+        # Get starting epoch (may be resumed from checkpoint)
+        start_epoch = int(self.current_epoch.numpy())
+        total_epochs = self.config.training.epochs
+
         self.logger.info("=" * 70)
-        self.logger.info("Starting training")
+        if start_epoch > 0:
+            self.logger.info(f"Resuming training from epoch {start_epoch+1}/{total_epochs}")
+        else:
+            self.logger.info("Starting training")
         self.logger.info("=" * 70)
 
         # Set training active
         if self.metrics:
             self.metrics.set_training_active(True)
 
-        for epoch in range(self.config.training.epochs):
+        # Get checkpoint frequency from config (default: save every 5 epochs)
+        checkpoint_frequency = getattr(self.config.training, 'checkpoint_frequency', 5)
+
+        for epoch in range(start_epoch, total_epochs):
             epoch_start_time = time.time()
 
             # Train
@@ -310,9 +420,12 @@ class Trainer:
 
             epoch_time = time.time() - epoch_start_time
 
+            # Update current epoch
+            self.current_epoch.assign(epoch + 1)
+
             # Log to console
             self.logger.info(
-                f"Epoch {epoch+1}/{self.config.training.epochs} "
+                f"Epoch {epoch+1}/{total_epochs} "
                 f"({epoch_time:.1f}s) - "
                 f"train_loss: {train_loss:.4f}, train_mae: {train_mae:.4f}, "
                 f"val_loss: {val_loss:.4f}, val_mae: {val_mae:.4f}"
@@ -328,37 +441,53 @@ class Trainer:
                 tf.summary.scalar('mae', val_mae, step=epoch)
 
             # Check for improvement
-            is_best = val_loss < self.best_val_loss
+            val_loss_value = float(val_loss.numpy())
+            best_val_loss_value = float(self.best_val_loss.numpy())
+            is_best = val_loss_value < best_val_loss_value
+
             if is_best:
-                self.best_val_loss = val_loss
-                self.epochs_without_improvement = 0
+                self.best_val_loss.assign(val_loss_value)
+                self.epochs_without_improvement.assign(0)
 
                 # Save checkpoint
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  New best model! Saved checkpoint: {save_path}")
+                self._save_checkpoint_metadata(save_path, epoch + 1, is_best=True)
 
                 # Update metrics
                 if self.metrics:
                     self.metrics.save_checkpoint()
             else:
-                self.epochs_without_improvement += 1
+                self.epochs_without_improvement.assign_add(1)
+
+            # Periodic checkpoint (every N epochs)
+            if (epoch + 1) % checkpoint_frequency == 0:
+                save_path = self.checkpoint_manager.save()
+                self.logger.info(f"  Periodic checkpoint saved: {save_path}")
+                self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
 
             # Update Prometheus metrics
             if self.metrics:
                 self.metrics.update_validation(
                     epoch=epoch+1,
-                    val_loss=float(val_loss.numpy()),
+                    val_loss=val_loss_value,
                     val_mae=float(val_mae.numpy()),
                     is_best=is_best
                 )
                 self.metrics.complete_epoch(epoch=epoch+1, duration=epoch_time)
 
             # Early stopping
-            if self.epochs_without_improvement >= self.config.training.patience:
+            epochs_no_improve = int(self.epochs_without_improvement.numpy())
+            if epochs_no_improve >= self.config.training.patience:
                 self.logger.info(
                     f"Early stopping after {epoch+1} epochs "
                     f"(no improvement for {self.config.training.patience} epochs)"
                 )
+
+                # Save final checkpoint
+                save_path = self.checkpoint_manager.save()
+                self.logger.info(f"  Final checkpoint saved: {save_path}")
+                self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
 
                 # Update metrics
                 if self.metrics:
@@ -366,12 +495,20 @@ class Trainer:
 
                 break
 
+            # Check for graceful shutdown request
+            if self.shutdown_requested:
+                self.logger.warning("Shutdown requested, saving checkpoint and exiting...")
+                save_path = self.checkpoint_manager.save()
+                self.logger.info(f"  Checkpoint saved: {save_path}")
+                self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
+                break
+
         # Training complete
         if self.metrics:
             self.metrics.set_training_active(False)
 
         self.logger.info("=" * 70)
-        self.logger.info(f"Training complete! Best val_loss: {self.best_val_loss:.4f}")
+        self.logger.info(f"Training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}")
         self.logger.info("=" * 70)
 
     def restore_best_checkpoint(self):
