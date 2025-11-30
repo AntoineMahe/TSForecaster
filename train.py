@@ -222,7 +222,7 @@ def main():
         logger.info("Training Complete!")
         logger.info("=" * 70)
         logger.info(f"Experiment: {config.experiment_name}")
-        logger.info(f"Best validation loss: {trainer.best_val_loss:.6f}")
+        logger.info(f"Best validation loss: {float(trainer.best_val_loss.numpy()):.6f}")
         logger.info(f"Test loss: {test_loss:.6f}")
         logger.info(f"Test MAE: {test_mae:.6f}")
         logger.info(f"Checkpoints: {config.logging.checkpoint_dir / config.experiment_name}")

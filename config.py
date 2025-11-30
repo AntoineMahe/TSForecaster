@@ -110,9 +110,14 @@ class TrainingConfig:
     tau: Optional[float] = None
     k_iter: Optional[int] = None
 
-    # Prometheus monitoring
-    enable_prometheus: bool = False  # Enable Prometheus metrics export
+    # Monitoring and tracking
+    enable_prometheus: bool = True  # Enable Prometheus metrics export
     prometheus_port: int = 8001  # Port for Prometheus metrics endpoint
+    enable_power_monitoring: bool = True  # Enable GPU/CPU power monitoring
+    enable_experiment_tracking: bool = True  # Enable SQLite experiment database
+    enable_checkpointing: bool = True  # Enable checkpoint saving
+    checkpoint_frequency: int = 5  # Save checkpoint every N epochs
+    enable_tensorboard: bool = True  # Enable TensorBoard logging
 
 
 @dataclass
