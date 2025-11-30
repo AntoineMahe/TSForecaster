@@ -1,0 +1,57 @@
+# Quick Validation Test Configuration
+# Phase 4: Critical gate test for full pipeline validation
+#
+# Tests:
+# - Start → interrupt → checkpoint → resume → complete
+# - Prometheus metrics updates
+# - TensorBoard logging continuity
+# - Experiment database tracking
+#
+# Expected duration: < 90 seconds total
+
+experiment_name: "quick_validation_test"
+
+data:
+  product: "btc_eur_5m"
+  start_date: "2024-01-01"
+  end_date: "2024-01-07"  # 1 week only for speed
+  features:
+    - "close"
+    - "volume"
+    - "high"
+    - "low"
+  outputs:
+    - "close"
+  input_width: 24
+  label_width: 1
+  shift: 1
+  train_ratio: 0.7
+  val_ratio: 0.2
+  test_ratio: 0.1
+
+model:
+  model_type: "MLP"
+  hidden_units:
+    - 32
+    - 16
+
+training:
+  training_scheme: "uniform"
+  epochs: 50  # Will interrupt at ~10 epochs
+  batch_size: 32
+  learning_rate: 0.001
+  optimizer: "adam"
+  loss: "mse"
+  early_stopping_patience: 20
+  enable_checkpointing: true
+  checkpoint_frequency: 2  # Save every 2 epochs
+  enable_tensorboard: true
+  enable_power_monitoring: true
+  enable_experiment_tracking: true
+
+logging:
+  log_level: "INFO"
+  log_dir: "logs"
+  checkpoint_dir: "checkpoints"
+  tensorboard_dir: "tensorboard"
+  experiment_db_path: "experiments.db"

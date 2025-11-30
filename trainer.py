@@ -15,6 +15,7 @@ import subprocess
 import numpy as np
 from monitoring.training_metrics import TrainingMetrics
 from monitoring.power_metrics import PowerMetrics
+from experiment_manager import ExperimentManager, ExperimentStatus
 
 
 class Trainer:
@@ -64,6 +65,38 @@ class Trainer:
 
         # Setup TensorBoard
         self.train_writer, self.val_writer = self._setup_tensorboard()
+
+        # Experiment tracking (optional)
+        self.experiment_manager = None
+        self.experiment_id = None
+
+        if getattr(config.training, 'enable_experiment_tracking', True):  # Default: enabled
+            try:
+                db_path = getattr(config.logging, 'experiment_db_path', 'experiments.db')
+                self.experiment_manager = ExperimentManager(db_path=db_path)
+
+                # Check if experiment already exists (resumption)
+                existing_exp = self.experiment_manager.get_experiment(name=config.experiment_name)
+
+                if existing_exp:
+                    self.experiment_id = existing_exp.id
+                    self.logger.info(f"Found existing experiment: {config.experiment_name} (ID: {self.experiment_id})")
+                else:
+                    # Create new experiment
+                    self.experiment_id = self.experiment_manager.create_experiment(
+                        name=config.experiment_name,
+                        model_type=config.model.model_type,
+                        config=config,
+                        training_scheme=getattr(config.training, 'training_scheme', 'uniform'),
+                        total_epochs=config.training.epochs,
+                        git_commit=self._get_git_commit()
+                    )
+                    self.logger.info(f"Created new experiment: {config.experiment_name} (ID: {self.experiment_id})")
+
+            except Exception as e:
+                self.logger.warning(f"Failed to initialize experiment tracking: {e}")
+                self.experiment_manager = None
+                self.experiment_id = None
 
         # Prometheus metrics (optional)
         self.metrics = None
@@ -426,6 +459,14 @@ class Trainer:
             self.logger.info("Starting training")
         self.logger.info("=" * 70)
 
+        # Mark experiment as running
+        if self.experiment_manager and self.experiment_id:
+            self.experiment_manager.update_status(
+                self.experiment_id,
+                ExperimentStatus.RUNNING,
+                current_epoch=start_epoch
+            )
+
         # Set training active
         if self.metrics:
             self.metrics.set_training_active(True)
@@ -494,6 +535,28 @@ class Trainer:
                 self.logger.info(f"  Periodic checkpoint saved: {save_path}")
                 self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
 
+            # Log to experiment database
+            if self.experiment_manager and self.experiment_id:
+                self.experiment_manager.log_epoch_metrics(
+                    exp_id=self.experiment_id,
+                    epoch=epoch+1,
+                    train_loss=float(train_loss.numpy()),
+                    train_mae=float(train_mae.numpy()),
+                    val_loss=val_loss_value,
+                    val_mae=float(val_mae.numpy()),
+                    learning_rate=self.config.training.learning_rate,
+                    duration_seconds=epoch_time
+                )
+
+                # Update experiment status
+                self.experiment_manager.update_status(
+                    exp_id=self.experiment_id,
+                    status=ExperimentStatus.RUNNING,
+                    current_epoch=epoch+1,
+                    best_val_loss=float(self.best_val_loss.numpy()),
+                    best_val_mae=float(val_mae.numpy()) if is_best else None
+                )
+
             # Update Prometheus metrics
             if self.metrics:
                 self.metrics.update_validation(
@@ -521,6 +584,10 @@ class Trainer:
                 if self.metrics:
                     self.metrics.trigger_early_stopping()
 
+                # Mark experiment as completed (early stopping)
+                if self.experiment_manager and self.experiment_id:
+                    self.experiment_manager.mark_completed(self.experiment_id)
+
                 break
 
             # Check for graceful shutdown request
@@ -529,7 +596,18 @@ class Trainer:
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  Checkpoint saved: {save_path}")
                 self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
+
+                # Mark experiment as interrupted
+                if self.experiment_manager and self.experiment_id:
+                    self.experiment_manager.mark_interrupted(self.experiment_id)
+
                 break
+
+        # Training complete - mark as completed if not already marked
+        if self.experiment_manager and self.experiment_id:
+            exp = self.experiment_manager.get_experiment(exp_id=self.experiment_id)
+            if exp and exp.status not in [ExperimentStatus.COMPLETED.value, ExperimentStatus.INTERRUPTED.value]:
+                self.experiment_manager.mark_completed(self.experiment_id)
 
         # Training complete
         if self.metrics:
