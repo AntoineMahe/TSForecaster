@@ -18,7 +18,7 @@ import subprocess
 import threading
 from typing import Dict, Optional, List
 import psutil
-from prometheus_client import Gauge, Counter, CollectorRegistry, REGISTRY
+from prometheus_client import Gauge, Counter, CollectorRegistry, push_to_gateway
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class PowerMetrics:
         model_type: str = "unknown",
         product: str = "unknown",
         update_interval: float = 1.0,
-        registry: Optional[CollectorRegistry] = None
+        pushgateway_url: str = "pushgateway:9091"
     ):
         """
         Initialize power metrics.
@@ -56,13 +56,16 @@ class PowerMetrics:
             model_type: Model architecture name
             product: Data product name
             update_interval: How often to collect metrics (seconds)
-            registry: Prometheus registry (default: global REGISTRY)
+            pushgateway_url: Pushgateway URL for pushing metrics
         """
         self.experiment_name = experiment_name
         self.model_type = model_type
         self.product = product
         self.update_interval = update_interval
-        self.registry = registry or REGISTRY
+        self.pushgateway_url = pushgateway_url
+
+        # Create custom registry for this experiment
+        self.registry = CollectorRegistry()
 
         # Common labels
         self.labels = {
@@ -363,6 +366,24 @@ class PowerMetrics:
             self.monitor_thread.join(timeout=5)
 
         logger.info("Power monitoring stopped")
+
+    def push(self):
+        """
+        Push current metrics to Pushgateway.
+
+        This should be called periodically during training (e.g., after each epoch).
+        Metrics persist in Pushgateway even after training completes.
+        """
+        try:
+            push_to_gateway(
+                self.pushgateway_url,
+                job='forcast_power',
+                registry=self.registry,
+                grouping_key=self.labels
+            )
+            logger.debug(f"Pushed power metrics to {self.pushgateway_url}")
+        except Exception as e:
+            logger.warning(f"Failed to push power metrics to Pushgateway: {e}")
 
     def update_samples_processed(self, num_samples: int):
         """

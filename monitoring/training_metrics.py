@@ -19,7 +19,7 @@ import psutil
 from typing import Optional, Dict, Any
 from prometheus_client import (
     Counter, Gauge, Histogram, Info, Summary,
-    start_http_server, REGISTRY
+    CollectorRegistry, push_to_gateway
 )
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class TrainingMetrics:
         model_type: str,
         product: str,
         training_scheme: str = "uniform",
-        port: int = 8001
+        pushgateway_url: str = "pushgateway:9091"
     ):
         """
         Initialize training metrics.
@@ -58,13 +58,16 @@ class TrainingMetrics:
             model_type: Model architecture (MLP, LSTM, CNN, etc.)
             product: Data product being trained on
             training_scheme: Training scheme (uniform, per, grad, etc.)
-            port: Port to expose metrics on (default: 8001)
+            pushgateway_url: Pushgateway URL for pushing metrics
         """
         self.experiment_name = experiment_name
         self.model_type = model_type
         self.product = product
         self.training_scheme = training_scheme
-        self.port = port
+        self.pushgateway_url = pushgateway_url
+
+        # Create custom registry for this experiment
+        self.registry = CollectorRegistry()
 
         # Common labels for all metrics
         self.labels = {
@@ -78,52 +81,67 @@ class TrainingMetrics:
         self.epoch_counter = Counter(
             'forcast_training_epochs_total',
             'Total number of training epochs completed',
-            labelnames=list(self.labels.keys())
+            labelnames=list(self.labels.keys()),
+            registry=self.registry
         )
 
         self.step_counter = Counter(
             'forcast_training_steps_total',
             'Total number of training steps (batches) completed',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Loss metrics
         self.train_loss = Gauge(
             'forcast_training_loss',
             'Current training loss',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.val_loss = Gauge(
             'forcast_validation_loss',
             'Current validation loss',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.train_mae = Gauge(
             'forcast_training_mae',
             'Current training Mean Absolute Error',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.val_mae = Gauge(
             'forcast_validation_mae',
             'Current validation Mean Absolute Error',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Best performance tracking
         self.best_val_loss = Gauge(
             'forcast_best_validation_loss',
             'Best validation loss achieved so far',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.epochs_since_improvement = Gauge(
             'forcast_epochs_since_improvement',
             'Number of epochs since validation loss improved',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Training speed metrics
         self.epoch_duration = Histogram(
@@ -131,146 +149,184 @@ class TrainingMetrics:
             'Time taken to complete an epoch',
             labelnames=list(self.labels.keys()),
             buckets=(10, 30, 60, 120, 300, 600, 1800, 3600)  # 10s to 1h
-        )
+        ,
+        registry=self.registry
+    )
 
         self.step_duration = Summary(
             'forcast_step_duration_seconds',
             'Time taken per training step (batch)',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.samples_per_second = Gauge(
             'forcast_training_samples_per_second',
             'Training throughput in samples/second',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Model configuration (Info metric)
         self.model_config = Info(
             'forcast_model_config',
             'Model configuration details',
             labelnames=['experiment', 'model', 'product']
-        )
+        ,
+        registry=self.registry
+    )
 
         # Data configuration
         self.data_config = Info(
             'forcast_data_config',
             'Data configuration details',
             labelnames=['experiment', 'product']
-        )
+        ,
+        registry=self.registry
+    )
 
         # Training configuration
         self.training_config = Info(
             'forcast_training_config',
             'Training configuration details',
             labelnames=['experiment', 'scheme']
-        )
+        ,
+        registry=self.registry
+    )
 
         # Early stopping state
         self.early_stopping_triggered = Gauge(
             'forcast_early_stopping_triggered',
             'Whether early stopping has been triggered (0=no, 1=yes)',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # System resource metrics
         self.cpu_usage = Gauge(
             'forcast_cpu_usage_percent',
             'CPU usage percentage',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.memory_usage = Gauge(
             'forcast_memory_usage_bytes',
             'Memory usage in bytes',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.gpu_memory_used = Gauge(
             'forcast_gpu_memory_used_bytes',
             'GPU memory used in bytes',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.gpu_memory_total = Gauge(
             'forcast_gpu_memory_total_bytes',
             'Total GPU memory in bytes',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Stateful RNN specific metrics
         self.state_resets = Counter(
             'forcast_rnn_state_resets_total',
             'Number of times RNN hidden states were reset',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Training scheme specific metrics (PER, GRAD)
         self.priority_updates = Counter(
             'forcast_per_priority_updates_total',
             'Number of priority buffer updates (PER only)',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.superbatch_samples = Counter(
             'forcast_grad_superbatch_samples_total',
             'Number of superbatch samples processed (GRAD only)',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Checkpoint metrics
         self.checkpoints_saved = Counter(
             'forcast_checkpoints_saved_total',
             'Total number of checkpoints saved',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Training status
         self.training_active = Gauge(
             'forcast_training_active',
             'Whether training is currently active (1) or not (0)',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Timestamps
         self.training_start_time = Gauge(
             'forcast_training_start_timestamp',
             'Unix timestamp when training started',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         self.last_update_time = Gauge(
             'forcast_last_update_timestamp',
             'Unix timestamp of last metrics update',
             labelnames=list(self.labels.keys())
-        )
+        ,
+        registry=self.registry
+    )
 
         # Multi-step prediction metrics (for RSS paper)
         self.multistep_loss = Gauge(
             'forcast_multistep_loss',
             'Multi-step prediction loss',
             labelnames=list(self.labels.keys()) + ['horizon']
-        )
+        ,
+        registry=self.registry
+    )
 
         logger.info(f"Initialized training metrics for experiment: {experiment_name}")
 
-    def start_server(self, port: Optional[int] = None):
+    def push(self):
         """
-        Start HTTP server to expose metrics to Prometheus.
+        Push current metrics to Pushgateway.
 
-        Args:
-            port: Port to expose metrics on (default: use self.port)
+        This should be called periodically during training (e.g., after each epoch).
+        Metrics persist in Pushgateway even after training completes.
         """
-        port = port or self.port
         try:
-            start_http_server(port)
-            logger.info(f"Metrics server started on port {port}")
-            logger.info(f"Metrics available at http://localhost:{port}/metrics")
-        except OSError as e:
-            if "Address already in use" in str(e):
-                logger.warning(f"Metrics server already running on port {port}")
-            else:
-                raise
+            push_to_gateway(
+                self.pushgateway_url,
+                job='forcast_training',
+                registry=self.registry,
+                grouping_key=self.labels
+            )
+            logger.debug(f"Pushed metrics to {self.pushgateway_url}")
+        except Exception as e:
+            logger.warning(f"Failed to push metrics to Pushgateway: {e}")
 
     def update_training_step(
         self,

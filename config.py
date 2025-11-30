@@ -373,8 +373,10 @@ def parse_args() -> Config:
 
     # Monitoring arguments
     monitor_group = parser.add_argument_group('monitoring', 'Prometheus monitoring')
-    monitor_group.add_argument('--enable-prometheus', action='store_true',
-                                help='Enable Prometheus metrics export for monitoring')
+    monitor_group.add_argument('--enable-prometheus', action='store_true', default=True,
+                                help='Enable Prometheus metrics export for monitoring (default: enabled)')
+    monitor_group.add_argument('--disable-prometheus', dest='enable_prometheus', action='store_false',
+                                help='Disable Prometheus metrics export')
     monitor_group.add_argument('--prometheus-port', type=int, default=8001,
                                 help='Port for Prometheus metrics endpoint (default: 8001)')
 

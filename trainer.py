@@ -104,14 +104,14 @@ class Trainer:
 
         if getattr(config.training, 'enable_prometheus', False):
             try:
+                pushgateway_url = getattr(config.training, 'pushgateway_url', 'pushgateway:9091')
                 self.metrics = TrainingMetrics(
                     experiment_name=config.experiment_name,
                     model_type=config.model.model_type,
                     product=config.data.product,
                     training_scheme=getattr(config.training, 'training_scheme', 'uniform'),
-                    port=getattr(config.training, 'prometheus_port', 8001)
+                    pushgateway_url=pushgateway_url
                 )
-                self.metrics.start_server()
 
                 # Set configuration info
                 self.metrics.set_model_config({
@@ -139,11 +139,13 @@ class Trainer:
                 # Initialize power monitoring (if enabled)
                 if getattr(config.training, 'enable_power_monitoring', True):  # Default: enabled
                     try:
+                        pushgateway_url = getattr(config.training, 'pushgateway_url', 'pushgateway:9091')
                         self.power_metrics = PowerMetrics(
                             experiment_name=config.experiment_name,
                             model_type=config.model.model_type,
                             product=config.data.product,
-                            update_interval=getattr(config.training, 'power_update_interval', 1.0)
+                            update_interval=getattr(config.training, 'power_update_interval', 1.0),
+                            pushgateway_url=pushgateway_url
                         )
                         self.logger.info("Power monitoring enabled")
                     except Exception as e:
@@ -566,6 +568,12 @@ class Trainer:
                     is_best=is_best
                 )
                 self.metrics.complete_epoch(epoch=epoch+1, duration=epoch_time)
+                # Push metrics to Pushgateway after each epoch
+                self.metrics.push()
+
+            # Push power metrics to Pushgateway
+            if self.power_metrics:
+                self.power_metrics.push()
 
             # Early stopping
             epochs_no_improve = int(self.epochs_without_improvement.numpy())

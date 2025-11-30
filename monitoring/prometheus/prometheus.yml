@@ -9,15 +9,15 @@ global:
 
 # Scrape configurations
 scrape_configs:
-  # Forcast training metrics
-  - job_name: 'forcast_training'
+  # Pushgateway for batch jobs (training)
+  - job_name: 'pushgateway'
+    honor_labels: true  # Preserve job labels from pushed metrics
     static_configs:
-      - targets: ['forcasttraining:8001']  # Docker service name
+      - targets: ['pushgateway:9091']
         labels:
-          service: 'training'
-          component: 'model_training'
+          service: 'pushgateway'
     metrics_path: '/metrics'
-    scrape_interval: 15s  # Scrape every 15 seconds for training metrics
+    scrape_interval: 15s
 
   # Forcast inference server metrics
   - job_name: 'forcast_inference'
