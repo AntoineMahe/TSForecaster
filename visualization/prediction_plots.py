@@ -37,8 +37,8 @@ def plot_single_step_predictions(
     Plot single-step predictions with ground truth comparison.
 
     Args:
-        actual: Ground truth values (n_samples, n_features) or (n_samples,)
-        predicted: Predicted values (n_samples, n_features) or (n_samples,)
+        actual: Ground truth values (n_samples, n_features) or (n_samples,) or (n_samples, 1, n_features)
+        predicted: Predicted values (n_samples, n_features) or (n_samples,) or (n_samples, 1, n_features)
         title: Plot title
         feature_names: Names of features for multivariate case
         save_path: Path to save figure
@@ -48,6 +48,21 @@ def plot_single_step_predictions(
     Returns:
         matplotlib Figure object
     """
+    # Handle 3D case (samples, 1, features) - squeeze out the middle dimension
+    if len(actual.shape) == 3:
+        if actual.shape[1] == 1:
+            actual = actual.squeeze(1)  # (samples, 1, features) -> (samples, features)
+        else:
+            logger.warning(f"Single-step plot called with horizon={actual.shape[1]} > 1. Use plot_multi_step_trajectories instead.")
+            return None
+
+    if len(predicted.shape) == 3:
+        if predicted.shape[1] == 1:
+            predicted = predicted.squeeze(1)
+        else:
+            logger.warning(f"Single-step plot called with horizon={predicted.shape[1]} > 1. Use plot_multi_step_trajectories instead.")
+            return None
+
     # Ensure 2D shape
     if len(actual.shape) == 1:
         actual = actual.reshape(-1, 1)

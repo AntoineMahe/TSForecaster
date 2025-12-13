@@ -125,7 +125,12 @@ def analyze_predictions(
         predicted = denormalize_fn(predicted)
 
     # Determine if single-step or multi-step
+    # Shape can be: (samples, features), (samples, 1, features), or (samples, horizon, features)
     is_multi_step = len(actual.shape) == 3 and actual.shape[1] > 1
+
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"Visualization: actual shape={actual.shape}, predicted shape={predicted.shape}, is_multi_step={is_multi_step}")
 
     # Generate plots
     if is_multi_step:
