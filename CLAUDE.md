@@ -11,24 +11,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Start PostgreSQL (from timeseriesdb)
 cd ../timeseriesdb && docker compose up -d postgres
 
-# Start Forcast services
-cd /home/nol/Workspace/Forcast
+# Start TSForecaster services
+cd /home/nol/Workspace/TSForecaster
 docker compose up -d  # Services stay running
 ```
 
 ### Step 2: Run Commands (via exec)
 ```bash
 # Run tests (services already up)
-docker compose exec forcasttraining python3 tests/test_models_unit.py         # CPU tests (37 tests)
-docker compose exec forcasttraining python3 tests/test_models_gpu.py          # GPU tests (9 tests)
-docker compose exec forcasttraining python3 tests/test_database_integration.py # DB tests
-docker compose exec forcasttraining python3 tests/test_pipeline_integration.py # Full pipeline
+docker compose exec tsforecastertraining python3 tests/test_models_unit.py         # CPU tests (37 tests)
+docker compose exec tsforecastertraining python3 tests/test_models_gpu.py          # GPU tests (9 tests)
+docker compose exec tsforecastertraining python3 tests/test_database_integration.py # DB tests
+docker compose exec tsforecastertraining python3 tests/test_pipeline_integration.py # Full pipeline
 
 # Train models
-docker compose exec forcasttraining python3 train.py --model CNN --product btc_eur_5m
+docker compose exec tsforecastertraining python3 train.py --model CNN --product btc_eur_5m
 
 # Interactive shell
-docker compose exec forcasttraining bash
+docker compose exec tsforecastertraining bash
 ```
 
 ### Why This Way?
@@ -111,7 +111,7 @@ with DBManager() as db:
     df = db.select('btc_eur_5m', start, end)  # Returns pandas DataFrame
     gaps = db.get_data_gaps('btc_eur_5m', start, end, 300)
 
-# Forcast-specific helpers
+# TSForecaster-specific helpers
 with DBManager() as db:
     # Get train/val/test split (chronological)
     train_df, val_df, test_df = get_training_data(
@@ -141,7 +141,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler(f'logs/forcast_{datetime.now():%Y%m%d_%H%M%S}.log'),
+        logging.FileHandler(f'logs/tsforecaster_{datetime.now():%Y%m%d_%H%M%S}.log'),
         logging.StreamHandler(sys.stdout)
     ]
 )
@@ -175,23 +175,23 @@ Run: `python3 tests/test_*.py` or `pytest tests/ -v`
 
 ```yaml
 services:
-    forcasttraining:
+    tsforecastertraining:
         build:
-            context: ..  # Parent directory (contains both Forcast/ and timeseriesdb/)
-            dockerfile: Forcast/docker/Dockerfile
-        container_name: forcast_training
+            context: ..  # Parent directory (contains both TSForecaster/ and timeseriesdb/)
+            dockerfile: TSForecaster/docker/Dockerfile
+        container_name: tsforecaster_training
         restart: "no"
         environment:
             POSTGRES_HOST: postgres  # References timeseriesdb_postgres container
             POSTGRES_PORT: 5432
-            POSTGRES_DB: ${POSTGRES_DB:-forcast}
-            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_DB: ${POSTGRES_DB:-tsforecaster}
+            POSTGRES_USER: ${POSTGRES_USER:-tsforecaster_user}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
         volumes:
-            - ./:/app/Forcast  # Live code mounting for development
-            - ./logs:/app/Forcast/logs
-            - ./checkpoints:/app/Forcast/checkpoints
-            - ./results:/app/Forcast/results
+            - ./:/app/TSForecaster  # Live code mounting for development
+            - ./logs:/app/TSForecaster/logs
+            - ./checkpoints:/app/TSForecaster/checkpoints
+            - ./results:/app/TSForecaster/results
         networks:
             - timeseriesdb_network  # External network from timeseriesdb project
         deploy:
@@ -228,8 +228,8 @@ COPY timeseriesdb /app/timeseriesdb
 RUN pip install -e /app/timeseriesdb
 
 # 4. Copy Forcast project and install requirements
-COPY Forcast /app/Forcast
-WORKDIR /app/Forcast
+COPY TSForecaster /app/TSForecaster
+WORKDIR /app/TSForecaster
 RUN pip install -U tensorflow>=2.15.0 keras>=3.0.0 \
     python-dotenv>=1.0.0 \
     numpy>=1.24.0 pandas>=2.0.0 scikit-learn>=1.3.0 \
@@ -242,7 +242,7 @@ RUN pip install -U tensorflow>=2.15.0 keras>=3.0.0 \
 **Critical Installation Order**:
 1. System packages (`libpq-dev`) before Python packages
 2. `psycopg[binary]` before timeseriesdb (provides standalone libpq)
-3. timeseriesdb before Forcast requirements (dependency order)
+3. timeseriesdb before TSForecaster requirements (dependency order)
 
 ### Prerequisites
 
@@ -252,29 +252,29 @@ RUN pip install -U tensorflow>=2.15.0 keras>=3.0.0 \
    docker compose up -d postgres
    ```
 
-2. **Environment variables** (`.env` in Forcast directory):
+2. **Environment variables** (`.env` in TSForecaster directory):
    ```bash
    POSTGRES_HOST=postgres  # Container name in timeseriesdb network
    POSTGRES_PORT=5432
-   POSTGRES_DB=forcast
-   POSTGRES_USER=forcast_user
+   POSTGRES_DB=tsforecaster
+   POSTGRES_USER=tsforecaster_user
    POSTGRES_PASSWORD=<your-password>
    ```
 
 ### Build and Run
 
 ```bash
-# Build image (from Forcast directory)
-docker compose build forcasttraining
+# Build image (from TSForecaster directory)
+docker compose build tsforecastertraining
 
 # Test database connection
-docker compose run --rm forcasttraining python3 test_docker_db.py
+docker compose run --rm tsforecastertraining python3 test_docker_db.py
 
 # Run integration tests
-docker compose run --rm forcasttraining python3 tests/test_database_integration.py
+docker compose run --rm tsforecastertraining python3 tests/test_database_integration.py
 
 # Start training (when implemented)
-docker compose up forcasttraining
+docker compose up tsforecastertraining
 ```
 
 ### Verified Capabilities
@@ -331,12 +331,12 @@ docker network ls | grep timeseriesdb
 # 1. Start PostgreSQL
 cd ../timeseriesdb && docker compose up -d postgres
 
-# 2. Build Forcast image (one time)
-cd /home/nol/Workspace/Forcast
-docker compose build forcasttraining
+# 2. Build TSForecaster image (one time)
+cd /home/nol/Workspace/TSForecaster
+docker compose build tsforecastertraining
 
 # 3. Run all unit tests
-docker compose exec forcasttraining python3 run_unit_tests.py
+docker compose exec tsforecastertraining python3 run_unit_tests.py
 ```
 
 ### Training
@@ -344,20 +344,20 @@ docker compose exec forcasttraining python3 run_unit_tests.py
 **Standard (Uniform) Training:**
 ```bash
 # Basic training
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model MLP \
   --epochs 50
 
 # Multi-Head Attention
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model MHA \
   --epochs 100 \
   --hidden-units 64 32
 
 # With hyperparameters
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --hidden-units 128 64 32 \
@@ -381,7 +381,7 @@ docker compose exec forcasttraining python3 train.py \
 **PER (Prioritized Experience Replay) Training:**
 ```bash
 # Basic PER training
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model MLP \
   --epochs 50 \
@@ -390,7 +390,7 @@ docker compose exec forcasttraining python3 train.py \
   --per-beta 0.4
 
 # PER with full config
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --epochs 100 \
@@ -409,7 +409,7 @@ docker compose exec forcasttraining python3 train.py \
 **GRAD (Gradient-Based Sampling) Training:**
 ```bash
 # Basic GRAD training
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model MLP \
   --epochs 50 \
@@ -418,7 +418,7 @@ docker compose exec forcasttraining python3 train.py \
   --batch-size 64
 
 # GRAD with full config
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model CNN \
   --epochs 100 \
@@ -448,7 +448,7 @@ This maintains chronological ordering within each fold, critical for time-series
 
 ```bash
 # Single fold configuration
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model MLP \
   --use-kfold \
@@ -458,7 +458,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
   --epochs 50
 
 # Exhaustive k-fold CV (all fold combinations)
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model LSTM \
   --use-kfold \
@@ -467,7 +467,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
   --epochs 100
 
 # K-fold with PER training
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model CNN \
   --use-kfold \
@@ -479,7 +479,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
   --epochs 50
 
 # K-fold with GRAD training
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model GRU \
   --use-kfold \
@@ -561,7 +561,7 @@ Comprehensive static plots and HTML reports generated **automatically** after tr
 
 ```bash
 # Train any model - visualizations automatically generated
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --epochs 50
@@ -653,7 +653,7 @@ For multivariate predictions (multiple target features), visualizations automati
 
 **Example** (predicting close + volume):
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --target-columns close volume \
@@ -670,7 +670,7 @@ docker compose exec forcasttraining python3 train.py \
 K-fold training generates aggregated results across folds:
 
 ```bash
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model MLP \
   --use-kfold \

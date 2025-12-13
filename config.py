@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Configuration management for Forcast training.
+Configuration management for TSForecaster training.
 Combines environment variables (.env) with command-line arguments.
 """
 
@@ -140,7 +140,7 @@ class LoggingConfig:
 
 @dataclass
 class Config:
-    """Complete configuration for Forcast training."""
+    """Complete configuration for TSForecaster training."""
     data: DataConfig
     model: ModelConfig
     training: TrainingConfig

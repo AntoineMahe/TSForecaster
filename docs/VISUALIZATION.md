@@ -74,7 +74,7 @@ plot_loss_landscape(
 After training, your files will be organized:
 
 ```
-Forcast/
+TSForecaster/
 ├── logs/
 │   ├── tensorboard/           # TensorBoard event files
 │   │   ├── MLP_btc_eur_5m_20251123_171831/

@@ -2,8 +2,8 @@
 # Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker compose up -d postgres
 
 services:
-    forcasttraining:
-        container_name: forcast_training
+    tsforecastertraining:
+        container_name: tsforecaster_training
         build:
             context: .
             dockerfile: docker/Dockerfile
@@ -14,8 +14,8 @@ services:
         environment:
             POSTGRES_HOST: timeseriesdb_postgres  # External container
             POSTGRES_PORT: 5432
-            POSTGRES_DB: ${POSTGRES_DB:-forcast}
-            POSTGRES_USER: ${POSTGRES_USER:-forcast_user}
+            POSTGRES_DB: ${POSTGRES_DB:-tsforecaster}
+            POSTGRES_USER: ${POSTGRES_USER:-tsforecaster_user}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env file}
             TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
             TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
@@ -44,12 +44,12 @@ services:
             - "/bin/bash"
             - "-c"
             - |
-              echo "Forcast training container ready!"
-              echo "Run training with: docker exec forcast_training python train.py --help"
+              echo "TSForecaster training container ready!"
+              echo "Run training with: docker exec tsforecaster_training python train.py --help"
               tail -f /dev/null
 
     tensorboard:
-        container_name: forcast_tensorboard
+        container_name: tsforecaster_tensorboard
         image: tensorflow/tensorflow:latest
         restart: unless-stopped
         command: tensorboard --logdir=/logs --port=6006 --bind_all --reload_interval=5
@@ -61,7 +61,7 @@ services:
             - timeseriesdb_network
 
     inference:
-        container_name: forcast_inference
+        container_name: tsforecaster_inference
         build:
             context: .
             dockerfile: docker/Dockerfile
@@ -84,7 +84,7 @@ services:
                       capabilities: [gpu]
 
     pushgateway:
-        container_name: forcast_pushgateway
+        container_name: tsforecaster_pushgateway
         image: prom/pushgateway:latest
         restart: unless-stopped
         ports:
@@ -93,7 +93,7 @@ services:
             - timeseriesdb_network
 
     prometheus:
-        container_name: forcast_prometheus
+        container_name: tsforecaster_prometheus
         image: prom/prometheus:latest
         restart: unless-stopped
         command:
@@ -113,7 +113,7 @@ services:
             - pushgateway
 
     grafana:
-        container_name: forcast_grafana
+        container_name: tsforecaster_grafana
         image: grafana/grafana:latest
         restart: unless-stopped
         environment:

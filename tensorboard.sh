@@ -4,7 +4,7 @@
 
 set -e
 
-CONTAINER_NAME="forcast_tensorboard"
+CONTAINER_NAME="tsforecaster_tensorboard"
 PORT=${1:-6006}
 
 # Check if logs directory exists

@@ -448,7 +448,7 @@ Add to your `prometheus.yml`:
 
 ```yaml
 scrape_configs:
-  - job_name: 'forcast_inference'
+  - job_name: 'tsforecaster_inference'
     static_configs:
       - targets: ['localhost:8000']
     metrics_path: '/metrics'

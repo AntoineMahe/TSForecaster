@@ -35,20 +35,20 @@ logger = logging.getLogger(__name__)
 
 # Request counters
 prediction_requests_total = Counter(
-    'forcast_prediction_requests_total',
+    'tsforecaster_prediction_requests_total',
     'Total number of prediction requests',
     ['model_version', 'endpoint']
 )
 
 prediction_errors_total = Counter(
-    'forcast_prediction_errors_total',
+    'tsforecaster_prediction_errors_total',
     'Total number of prediction errors',
     ['model_version', 'endpoint', 'error_type']
 )
 
 # Latency histograms
 prediction_duration_seconds = Histogram(
-    'forcast_prediction_duration_seconds',
+    'tsforecaster_prediction_duration_seconds',
     'Time spent processing prediction requests',
     ['model_version', 'endpoint'],
     buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0)
@@ -56,20 +56,20 @@ prediction_duration_seconds = Histogram(
 
 # Model version selection (for A/B testing analytics)
 model_version_selections = Counter(
-    'forcast_model_version_selections_total',
+    'tsforecaster_model_version_selections_total',
     'Number of times each model version was selected for inference',
     ['model_name', 'version']
 )
 
 # Loaded models gauge
 loaded_models_count = Gauge(
-    'forcast_loaded_models_count',
+    'tsforecaster_loaded_models_count',
     'Number of currently loaded model versions'
 )
 
 # Traffic weight gauge
 model_traffic_weight = Gauge(
-    'forcast_model_traffic_weight',
+    'tsforecaster_model_traffic_weight',
     'Configured traffic weight for each model version',
     ['model_name', 'version']
 )
@@ -759,12 +759,12 @@ async def metrics():
     Prometheus metrics endpoint.
 
     Exposes metrics for monitoring:
-    - forcast_prediction_requests_total: Request counter by version and endpoint
-    - forcast_prediction_errors_total: Error counter by version, endpoint, and error type
-    - forcast_prediction_duration_seconds: Latency histogram by version and endpoint
-    - forcast_model_version_selections_total: Version selection counter for A/B testing
-    - forcast_loaded_models_count: Number of loaded model versions
-    - forcast_model_traffic_weight: Configured traffic weights
+    - tsforecaster_prediction_requests_total: Request counter by version and endpoint
+    - tsforecaster_prediction_errors_total: Error counter by version, endpoint, and error type
+    - tsforecaster_prediction_duration_seconds: Latency histogram by version and endpoint
+    - tsforecaster_model_version_selections_total: Version selection counter for A/B testing
+    - tsforecaster_loaded_models_count: Number of loaded model versions
+    - tsforecaster_model_traffic_weight: Configured traffic weights
     """
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 

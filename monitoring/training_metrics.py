@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Prometheus metrics for Forcast training monitoring.
+Prometheus metrics for TSForecaster training monitoring.
 
 Provides comprehensive metrics for long-running training experiments:
 - Training loss and metrics over time
@@ -79,14 +79,14 @@ class TrainingMetrics:
 
         # Training progress metrics
         self.epoch_counter = Counter(
-            'forcast_training_epochs_total',
+            'tsforecaster_training_epochs_total',
             'Total number of training epochs completed',
             labelnames=list(self.labels.keys()),
             registry=self.registry
         )
 
         self.step_counter = Counter(
-            'forcast_training_steps_total',
+            'tsforecaster_training_steps_total',
             'Total number of training steps (batches) completed',
             labelnames=list(self.labels.keys())
         ,
@@ -95,7 +95,7 @@ class TrainingMetrics:
 
         # Loss metrics
         self.train_loss = Gauge(
-            'forcast_training_loss',
+            'tsforecaster_training_loss',
             'Current training loss',
             labelnames=list(self.labels.keys())
         ,
@@ -103,7 +103,7 @@ class TrainingMetrics:
     )
 
         self.val_loss = Gauge(
-            'forcast_validation_loss',
+            'tsforecaster_validation_loss',
             'Current validation loss',
             labelnames=list(self.labels.keys())
         ,
@@ -111,7 +111,7 @@ class TrainingMetrics:
     )
 
         self.train_mae = Gauge(
-            'forcast_training_mae',
+            'tsforecaster_training_mae',
             'Current training Mean Absolute Error',
             labelnames=list(self.labels.keys())
         ,
@@ -119,7 +119,7 @@ class TrainingMetrics:
     )
 
         self.val_mae = Gauge(
-            'forcast_validation_mae',
+            'tsforecaster_validation_mae',
             'Current validation Mean Absolute Error',
             labelnames=list(self.labels.keys())
         ,
@@ -128,7 +128,7 @@ class TrainingMetrics:
 
         # Best performance tracking
         self.best_val_loss = Gauge(
-            'forcast_best_validation_loss',
+            'tsforecaster_best_validation_loss',
             'Best validation loss achieved so far',
             labelnames=list(self.labels.keys())
         ,
@@ -136,7 +136,7 @@ class TrainingMetrics:
     )
 
         self.epochs_since_improvement = Gauge(
-            'forcast_epochs_since_improvement',
+            'tsforecaster_epochs_since_improvement',
             'Number of epochs since validation loss improved',
             labelnames=list(self.labels.keys())
         ,
@@ -145,7 +145,7 @@ class TrainingMetrics:
 
         # Training speed metrics
         self.epoch_duration = Histogram(
-            'forcast_epoch_duration_seconds',
+            'tsforecaster_epoch_duration_seconds',
             'Time taken to complete an epoch',
             labelnames=list(self.labels.keys()),
             buckets=(10, 30, 60, 120, 300, 600, 1800, 3600)  # 10s to 1h
@@ -154,7 +154,7 @@ class TrainingMetrics:
     )
 
         self.step_duration = Summary(
-            'forcast_step_duration_seconds',
+            'tsforecaster_step_duration_seconds',
             'Time taken per training step (batch)',
             labelnames=list(self.labels.keys())
         ,
@@ -162,7 +162,7 @@ class TrainingMetrics:
     )
 
         self.samples_per_second = Gauge(
-            'forcast_training_samples_per_second',
+            'tsforecaster_training_samples_per_second',
             'Training throughput in samples/second',
             labelnames=list(self.labels.keys())
         ,
@@ -171,7 +171,7 @@ class TrainingMetrics:
 
         # Model configuration (Info metric)
         self.model_config = Info(
-            'forcast_model_config',
+            'tsforecaster_model_config',
             'Model configuration details',
             labelnames=['experiment', 'model', 'product']
         ,
@@ -180,7 +180,7 @@ class TrainingMetrics:
 
         # Data configuration
         self.data_config = Info(
-            'forcast_data_config',
+            'tsforecaster_data_config',
             'Data configuration details',
             labelnames=['experiment', 'product']
         ,
@@ -189,7 +189,7 @@ class TrainingMetrics:
 
         # Training configuration
         self.training_config = Info(
-            'forcast_training_config',
+            'tsforecaster_training_config',
             'Training configuration details',
             labelnames=['experiment', 'scheme']
         ,
@@ -198,7 +198,7 @@ class TrainingMetrics:
 
         # Early stopping state
         self.early_stopping_triggered = Gauge(
-            'forcast_early_stopping_triggered',
+            'tsforecaster_early_stopping_triggered',
             'Whether early stopping has been triggered (0=no, 1=yes)',
             labelnames=list(self.labels.keys())
         ,
@@ -207,7 +207,7 @@ class TrainingMetrics:
 
         # System resource metrics
         self.cpu_usage = Gauge(
-            'forcast_cpu_usage_percent',
+            'tsforecaster_cpu_usage_percent',
             'CPU usage percentage',
             labelnames=list(self.labels.keys())
         ,
@@ -215,7 +215,7 @@ class TrainingMetrics:
     )
 
         self.memory_usage = Gauge(
-            'forcast_memory_usage_bytes',
+            'tsforecaster_memory_usage_bytes',
             'Memory usage in bytes',
             labelnames=list(self.labels.keys())
         ,
@@ -223,7 +223,7 @@ class TrainingMetrics:
     )
 
         self.gpu_memory_used = Gauge(
-            'forcast_gpu_memory_used_bytes',
+            'tsforecaster_gpu_memory_used_bytes',
             'GPU memory used in bytes',
             labelnames=list(self.labels.keys())
         ,
@@ -231,7 +231,7 @@ class TrainingMetrics:
     )
 
         self.gpu_memory_total = Gauge(
-            'forcast_gpu_memory_total_bytes',
+            'tsforecaster_gpu_memory_total_bytes',
             'Total GPU memory in bytes',
             labelnames=list(self.labels.keys())
         ,
@@ -240,7 +240,7 @@ class TrainingMetrics:
 
         # Stateful RNN specific metrics
         self.state_resets = Counter(
-            'forcast_rnn_state_resets_total',
+            'tsforecaster_rnn_state_resets_total',
             'Number of times RNN hidden states were reset',
             labelnames=list(self.labels.keys())
         ,
@@ -249,7 +249,7 @@ class TrainingMetrics:
 
         # Training scheme specific metrics (PER, GRAD)
         self.priority_updates = Counter(
-            'forcast_per_priority_updates_total',
+            'tsforecaster_per_priority_updates_total',
             'Number of priority buffer updates (PER only)',
             labelnames=list(self.labels.keys())
         ,
@@ -257,7 +257,7 @@ class TrainingMetrics:
     )
 
         self.superbatch_samples = Counter(
-            'forcast_grad_superbatch_samples_total',
+            'tsforecaster_grad_superbatch_samples_total',
             'Number of superbatch samples processed (GRAD only)',
             labelnames=list(self.labels.keys())
         ,
@@ -266,7 +266,7 @@ class TrainingMetrics:
 
         # Checkpoint metrics
         self.checkpoints_saved = Counter(
-            'forcast_checkpoints_saved_total',
+            'tsforecaster_checkpoints_saved_total',
             'Total number of checkpoints saved',
             labelnames=list(self.labels.keys())
         ,
@@ -275,7 +275,7 @@ class TrainingMetrics:
 
         # Training status
         self.training_active = Gauge(
-            'forcast_training_active',
+            'tsforecaster_training_active',
             'Whether training is currently active (1) or not (0)',
             labelnames=list(self.labels.keys())
         ,
@@ -284,7 +284,7 @@ class TrainingMetrics:
 
         # Timestamps
         self.training_start_time = Gauge(
-            'forcast_training_start_timestamp',
+            'tsforecaster_training_start_timestamp',
             'Unix timestamp when training started',
             labelnames=list(self.labels.keys())
         ,
@@ -292,7 +292,7 @@ class TrainingMetrics:
     )
 
         self.last_update_time = Gauge(
-            'forcast_last_update_timestamp',
+            'tsforecaster_last_update_timestamp',
             'Unix timestamp of last metrics update',
             labelnames=list(self.labels.keys())
         ,
@@ -301,7 +301,7 @@ class TrainingMetrics:
 
         # Multi-step prediction metrics (for RSS paper)
         self.multistep_loss = Gauge(
-            'forcast_multistep_loss',
+            'tsforecaster_multistep_loss',
             'Multi-step prediction loss',
             labelnames=list(self.labels.keys()) + ['horizon']
         ,
@@ -320,7 +320,7 @@ class TrainingMetrics:
         try:
             push_to_gateway(
                 self.pushgateway_url,
-                job='forcast_training',
+                job='tsforecaster_training',
                 registry=self.registry,
                 grouping_key=self.labels
             )

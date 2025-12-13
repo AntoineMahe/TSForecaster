@@ -4,8 +4,8 @@
 
 Forcast uses a **long-running container** approach for efficient development:
 
-- **forcast_training**: Long-running GPU-enabled container that stays alive
-- **forcast_tensorboard**: Lightweight visualization container (auto-started)
+- **tsforecaster_training**: Long-running GPU-enabled container that stays alive
+- **tsforecaster_tensorboard**: Lightweight visualization container (auto-started)
 - **postgres**: External database from timeseriesdb project (shared)
 
 ## Quick Start
@@ -17,8 +17,8 @@ docker compose up -d
 ```
 
 This starts both containers:
-- **forcast_training**: Installs timeseriesdb, stays running
-- **forcast_tensorboard**: TensorBoard on port 6006
+- **tsforecaster_training**: Installs timeseriesdb, stays running
+- **tsforecaster_tensorboard**: TensorBoard on port 6006
 
 All code is mounted for live development.
 
@@ -31,12 +31,12 @@ All code is mounted for live development.
 
 **Option B: Direct docker exec**
 ```bash
-docker exec forcast_training python train.py --product btc_eur_5m --model LSTM --epochs 50
+docker exec tsforecaster_training python train.py --product btc_eur_5m --model LSTM --epochs 50
 ```
 
 **Option C: Interactive shell**
 ```bash
-docker exec -it forcast_training bash
+docker exec -it tsforecaster_training bash
 # Now you're inside the container
 python train.py --product btc_eur_5m --model CNN --epochs 10
 ```
@@ -51,14 +51,14 @@ python train.py --product btc_eur_5m --model CNN --epochs 10
 
 **Option B: Direct docker exec**
 ```bash
-docker exec forcast_training pytest tests/ -v
+docker exec tsforecaster_training pytest tests/ -v
 ```
 
 ### 4. View Logs
 
 ```bash
-docker logs forcast_training -f  # Follow container logs
-docker logs forcast_training     # View all logs
+docker logs tsforecaster_training -f  # Follow container logs
+docker logs tsforecaster_training     # View all logs
 ```
 
 ### 5. Stop Container
@@ -114,7 +114,7 @@ TensorBoard runs in a **separate lightweight container** that auto-starts with `
 # Manage TensorBoard:
 docker compose stop tensorboard      # Stop only TensorBoard
 docker compose restart tensorboard   # Restart TensorBoard
-docker logs forcast_tensorboard -f   # View logs
+docker logs tsforecaster_tensorboard -f   # View logs
 ```
 
 ---
@@ -189,32 +189,32 @@ docker compose up -d
 
 ```bash
 # Python REPL
-docker exec -it forcast_training python
+docker exec -it tsforecaster_training python
 
 # IPython
-docker exec -it forcast_training ipython
+docker exec -it tsforecaster_training ipython
 
 # Check installed packages
-docker exec forcast_training pip list
+docker exec tsforecaster_training pip list
 
 # Database connection test
-docker exec forcast_training python -c "from database.dbmanager import DBManager; print('DB OK')"
+docker exec tsforecaster_training python -c "from database.dbmanager import DBManager; print('DB OK')"
 ```
 
 ### Access GPU Info
 
 ```bash
-docker exec forcast_training nvidia-smi
+docker exec tsforecaster_training nvidia-smi
 ```
 
 ### File Operations
 
 ```bash
 # Copy results out of container
-docker cp forcast_training:/app/results/experiment_name ./local_results
+docker cp tsforecaster_training:/app/results/experiment_name ./local_results
 
 # Copy file into container
-docker cp local_file.py forcast_training:/app/
+docker cp local_file.py tsforecaster_training:/app/
 ```
 
 ---
@@ -260,7 +260,7 @@ docker run --rm --gpus all nvidia/cuda:12.0-base nvidia-smi
 
 ```bash
 # Remove old container
-docker rm -f forcast_training
+docker rm -f tsforecaster_training
 
 # Start fresh
 docker compose up -d
@@ -295,7 +295,7 @@ docker compose up -d
 # - Fast (container already running)
 # - Persistent (same container, proper lifecycle)
 # - Interactive (can exec in anytime)
-# - Clean logs (docker logs forcast_training)
+# - Clean logs (docker logs tsforecaster_training)
 ```
 
 ---
@@ -307,13 +307,13 @@ docker compose up -d
 │  timeseriesdb_network (external)                │
 │                                                  │
 │  ┌──────────────────┐      ┌─────────────────┐ │
-│  │ forcast_training │─────→│ postgres        │ │
+│  │ tsforecaster_training │─────→│ postgres        │ │
 │  │ (this project)   │      │ (timeseriesdb)  │ │
 │  └──────────────────┘      └─────────────────┘ │
 └─────────────────────────────────────────────────┘
 
 ┌─────────────────────┐
-│ forcast_tensorboard │  (separate network)
+│ tsforecaster_tensorboard │  (separate network)
 │ http://localhost:6006
 └─────────────────────┘
 ```
@@ -337,6 +337,6 @@ docker compose up -d
 1. **Keep container running** during development
 2. **Use helper scripts** for common tasks
 3. **Rebuild only when needed** (dependencies, Dockerfile)
-4. **Check logs** if something fails: `docker logs forcast_training`
+4. **Check logs** if something fails: `docker logs tsforecaster_training`
 5. **Use exec -it** for interactive debugging
 6. **Stop cleanly** with `docker compose down` when done

@@ -9,11 +9,11 @@ Forcast exports comprehensive training metrics to Prometheus, which can be visua
 ### Metrics Exported
 
 **Training Progress:**
-- `forcast_training_epochs_total` - Total epochs completed
-- `forcast_training_steps_total` - Total training steps (batches) completed
-- `forcast_training_loss` - Current training loss
+- `tsforecaster_training_epochs_total` - Total epochs completed
+- `tsforecaster_training_steps_total` - Total training steps (batches) completed
+- `tsforecaster_training_loss` - Current training loss
 - `forcast_validation_loss` - Current validation loss
-- `forcast_training_mae` - Current training MAE
+- `tsforecaster_training_mae` - Current training MAE
 - `forcast_validation_mae` - Current validation MAE
 
 **Performance Tracking:**
@@ -24,7 +24,7 @@ Forcast exports comprehensive training metrics to Prometheus, which can be visua
 **Training Speed:**
 - `forcast_epoch_duration_seconds` - Time per epoch (histogram)
 - `forcast_step_duration_seconds` - Time per training step (summary)
-- `forcast_training_samples_per_second` - Training throughput
+- `tsforecaster_training_samples_per_second` - Training throughput
 
 **System Resources:**
 - `forcast_cpu_usage_percent` - CPU utilization
@@ -35,8 +35,8 @@ Forcast exports comprehensive training metrics to Prometheus, which can be visua
 **Experiment Info:**
 - `forcast_model_config` - Model configuration (Info metric)
 - `forcast_data_config` - Data configuration (Info metric)
-- `forcast_training_config` - Training configuration (Info metric)
-- `forcast_training_active` - Whether training is running (1) or stopped (0)
+- `tsforecaster_training_config` - Training configuration (Info metric)
+- `tsforecaster_training_active` - Whether training is running (1) or stopped (0)
 - `forcast_checkpoints_saved_total` - Number of checkpoints saved
 
 **RNN-Specific:**
@@ -58,7 +58,7 @@ Forcast exports comprehensive training metrics to Prometheus, which can be visua
 cd ../timeseriesdb && docker compose up -d postgres
 
 # Start Forcast with monitoring
-cd /home/nol/Workspace/Forcast
+cd /home/nol/Workspace/TSForecaster
 docker compose up -d forcasttraining prometheus grafana
 ```
 
@@ -156,12 +156,12 @@ The dashboard includes built-in alerts:
 
 ### Scrape Configuration
 
-Prometheus is configured to scrape Forcast training metrics every 15 seconds:
+Prometheus is configured to scrape TSForecaster training metrics every 15 seconds:
 
 ```yaml
 # monitoring/prometheus/prometheus.yml
 scrape_configs:
-  - job_name: 'forcast_training'
+  - job_name: 'tsforecaster_training'
     static_configs:
       - targets: ['forcasttraining:8001']
         labels:
@@ -177,10 +177,10 @@ Example Prometheus queries:
 
 ```promql
 # Current training loss
-forcast_training_loss{experiment="lstm_btc_baseline"}
+tsforecaster_training_loss{experiment="lstm_btc_baseline"}
 
 # Training rate (epochs per 5 minutes)
-rate(forcast_training_epochs_total{experiment="lstm_btc_baseline"}[5m]) * 300
+rate(tsforecaster_training_epochs_total{experiment="lstm_btc_baseline"}[5m]) * 300
 
 # Average epoch duration (last hour)
 histogram_quantile(0.50, rate(forcast_epoch_duration_seconds_bucket[1h]))
@@ -264,7 +264,7 @@ GRAFANA_PASSWORD=admin
 
 3. **Check Prometheus targets:**
    - Go to http://localhost:9090/targets
-   - `forcast_training` target should be "UP"
+   - `tsforecaster_training` target should be "UP"
 
 4. **Check container networking:**
    ```bash
@@ -310,7 +310,7 @@ Update `prometheus.yml` to scrape both ports:
 
 ```yaml
 scrape_configs:
-  - job_name: 'forcast_training'
+  - job_name: 'tsforecaster_training'
     static_configs:
       - targets: ['forcasttraining:8001', 'forcasttraining:8002']
 ```
@@ -389,7 +389,7 @@ Export metrics to long-term storage:
 
 ```bash
 # Export range to JSON
-curl 'http://localhost:9090/api/v1/query_range?query=forcast_training_loss&start=2025-11-01T00:00:00Z&end=2025-11-29T23:59:59Z&step=15s' > metrics.json
+curl 'http://localhost:9090/api/v1/query_range?query=tsforecaster_training_loss&start=2025-11-01T00:00:00Z&end=2025-11-29T23:59:59Z&step=15s' > metrics.json
 ```
 
 ## References

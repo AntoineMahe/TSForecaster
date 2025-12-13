@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Visualization Package for Forcast Time-Series Forecasting.
+Visualization Package for TSForecaster Time-Series Forecasting.
 
 Provides comprehensive visualization tools for:
 - Real-time training monitoring (Grafana/Prometheus)

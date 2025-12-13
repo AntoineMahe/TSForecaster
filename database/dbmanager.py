@@ -5,7 +5,7 @@ This module imports the timeseriesdb package to access the shared
 PostgreSQL database with cryptocurrency and time series data.
 
 Installation:
-    cd /home/nol/Workspace/Forcast
+    cd /home/nol/Workspace/TSForecaster
     pip install -e ../timeseriesdb
 
 Usage:
@@ -38,10 +38,10 @@ try:
 except ImportError as e:
     logger = logging.getLogger(__name__)
     logger.error(f"Failed to import timeseriesdb: {e}")
-    logger.error("Install with: cd /home/nol/Workspace/Forcast && pip install -e ../timeseriesdb")
+    logger.error("Install with: cd /home/nol/Workspace/TSForecaster && pip install -e ../timeseriesdb")
     raise ImportError(
         "timeseriesdb package not found. Install with:\n"
-        "  cd /home/nol/Workspace/Forcast\n"
+        "  cd /home/nol/Workspace/TSForecaster\n"
         "  pip install -e ../timeseriesdb"
     ) from e
 

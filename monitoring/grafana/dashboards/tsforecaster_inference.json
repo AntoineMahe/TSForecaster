@@ -80,7 +80,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "rate(forcast_prediction_requests_total[5m])",
+          "expr": "rate(tsforecaster_prediction_requests_total[5m])",
           "legendFormat": "{{model_version}} - {{endpoint}}",
           "refId": "A"
         }
@@ -138,7 +138,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "sum(forcast_loaded_models_count)",
+          "expr": "sum(tsforecaster_loaded_models_count)",
           "refId": "A"
         }
       ],
@@ -191,7 +191,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "sum(rate(forcast_prediction_errors_total[5m]))",
+          "expr": "sum(rate(tsforecaster_prediction_errors_total[5m]))",
           "refId": "A"
         }
       ],
@@ -268,17 +268,17 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum(rate(forcast_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
+          "expr": "histogram_quantile(0.50, sum(rate(tsforecaster_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
           "legendFormat": "p50 - {{model_version}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(forcast_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
+          "expr": "histogram_quantile(0.95, sum(rate(tsforecaster_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
           "legendFormat": "p95 - {{model_version}}",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum(rate(forcast_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
+          "expr": "histogram_quantile(0.99, sum(rate(tsforecaster_prediction_duration_seconds_bucket[5m])) by (le, model_version))",
           "legendFormat": "p99 - {{model_version}}",
           "refId": "C"
         }
@@ -326,7 +326,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "sum(rate(forcast_model_version_selections_total[5m])) by (model_name, version)",
+          "expr": "sum(rate(tsforecaster_model_version_selections_total[5m])) by (model_name, version)",
           "legendFormat": "{{model_name}}_v{{version}}",
           "refId": "A"
         }
@@ -392,7 +392,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "forcast_model_traffic_weight",
+          "expr": "tsforecaster_model_traffic_weight",
           "format": "table",
           "instant": true,
           "refId": "A"
@@ -490,7 +490,7 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "sum(rate(forcast_prediction_errors_total[5m])) by (model_version, error_type)",
+          "expr": "sum(rate(tsforecaster_prediction_errors_total[5m])) by (model_version, error_type)",
           "legendFormat": "{{model_version}} - {{error_type}}",
           "refId": "A"
         }
@@ -515,6 +515,6 @@
   },
   "timezone": "",
   "title": "Forcast Inference Monitoring",
-  "uid": "forcast_inference",
+  "uid": "tsforecaster_inference",
   "version": 1
 }

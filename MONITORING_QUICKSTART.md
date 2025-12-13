@@ -186,7 +186,7 @@ curl -X POST "http://localhost:8000/registry/load_production" \
 
 1. **Check Prometheus targets:**
    - Visit http://localhost:9090/targets
-   - Should see `forcast_inference` target as UP
+   - Should see `tsforecaster_inference` target as UP
 
 2. **Check inference server:**
    ```bash
@@ -205,7 +205,7 @@ Check if inference server is on the network:
 docker network inspect timeseriesdb_timeseriesdb_network
 ```
 
-Both `forcast_inference` and `forcast_prometheus` should be listed.
+Both `tsforecaster_inference` and `tsforecaster_prometheus` should be listed.
 
 ### Dashboard Shows No Data
 

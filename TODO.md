@@ -531,10 +531,10 @@
 **Solution**: Remove `-T` flag:
 ```bash
 # ❌ WRONG
-docker compose exec -T forcasttraining python3 train.py --hidden-units 64 32
+docker compose exec -T tsforecastertraining python3 train.py --hidden-units 64 32
 
 # ✅ CORRECT
-docker compose exec forcasttraining python3 train.py --hidden-units 64 32
+docker compose exec tsforecastertraining python3 train.py --hidden-units 64 32
 ```
 
 See `KNOWN_ISSUES.md` for details.
@@ -552,14 +552,14 @@ See `KNOWN_ISSUES.md` for details.
 ### Running Training
 ```bash
 # Financial data (single output)
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --target-column close \
   --epochs 50
 
 # Dynamics data (multivariate - predict all by default)
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --source-type hdf5 \
   --data-dir /data \
   --product drone_data \
@@ -567,7 +567,7 @@ docker compose exec forcasttraining python3 train.py \
   --epochs 50
 
 # Dynamics data (select specific outputs)
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --source-type csv \
   --data-dir /data \
   --product drone_dynamics \
@@ -579,11 +579,11 @@ docker compose exec forcasttraining python3 train.py \
 ### Running Tests
 ```bash
 # All tests
-docker compose exec forcasttraining python3 -m pytest tests/ -v
+docker compose exec tsforecastertraining python3 -m pytest tests/ -v
 
 # Specific test suite
-docker compose exec forcasttraining python3 tests/test_multivariate.py
-docker compose exec forcasttraining python3 tests/test_dynamics_data.py
+docker compose exec tsforecastertraining python3 tests/test_multivariate.py
+docker compose exec tsforecastertraining python3 tests/test_dynamics_data.py
 ```
 
 ---

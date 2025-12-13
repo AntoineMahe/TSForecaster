@@ -106,7 +106,7 @@ OK - All tests passed ✅
 
 **Command**:
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m --model MLP --epochs 2
 ```
 
@@ -131,7 +131,7 @@ Visualization: actual shape=(1852, 1, 5), predicted shape=(1852, 1, 5), is_multi
 
 **Command**:
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m --model MLP --epochs 2 --forecast-horizon 5
 ```
 

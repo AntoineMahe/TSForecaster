@@ -4,7 +4,7 @@ global:
   scrape_interval: 15s      # Scrape metrics every 15 seconds
   evaluation_interval: 15s  # Evaluate rules every 15 seconds
   external_labels:
-    cluster: 'forcast'
+    cluster: 'tsforecaster'
     environment: 'development'
 
 # Scrape configurations
@@ -20,7 +20,7 @@ scrape_configs:
     scrape_interval: 15s
 
   # Forcast inference server metrics
-  - job_name: 'forcast_inference'
+  - job_name: 'tsforecaster_inference'
     static_configs:
       - targets: ['inference:8000']  # Docker service name
         labels:

@@ -9,7 +9,7 @@ Your Prometheus + Grafana monitoring stack is fully operational!
 ✅ Grafana:        RUNNING (http://localhost:3000)
 ✅ Inference:      RUNNING (http://localhost:8000)
 ✅ Metrics:        SCRAPED (/metrics endpoint working)
-✅ Targets:        UP (both prometheus and forcast_inference)
+✅ Targets:        UP (both prometheus and tsforecaster_inference)
 ```
 
 ## 📊 Access Points

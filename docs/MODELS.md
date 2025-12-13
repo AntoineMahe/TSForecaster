@@ -128,7 +128,7 @@ self.some_param = getattr(config.model, 'some_param', default_value)
 
 ### Extending ModelConfig
 
-To add parameters persistently, edit `/home/nol/Workspace/Forcast/config.py`:
+To add parameters persistently, edit `/home/nol/Workspace/TSForecaster/config.py`:
 
 ```python
 @dataclass

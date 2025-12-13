@@ -95,7 +95,7 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "forcast_training_active",
+          "expr": "tsforecaster_training_active",
           "legendFormat": "{{experiment}}",
           "refId": "A"
         }
@@ -158,7 +158,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_validation_loss",
+          "expr": "tsforecaster_validation_loss",
           "legendFormat": "Val Loss",
           "refId": "A"
         }
@@ -221,7 +221,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_best_validation_loss",
+          "expr": "tsforecaster_best_validation_loss",
           "legendFormat": "Best Loss",
           "refId": "A"
         }
@@ -287,7 +287,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_epochs_since_improvement",
+          "expr": "tsforecaster_epochs_since_improvement",
           "legendFormat": "Epochs Stale",
           "refId": "A"
         }
@@ -341,7 +341,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_checkpoints_saved_total",
+          "expr": "tsforecaster_checkpoints_saved_total",
           "legendFormat": "Checkpoints",
           "refId": "A"
         }
@@ -503,17 +503,17 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "forcast_training_loss",
+          "expr": "tsforecaster_training_loss",
           "legendFormat": "Train Loss - {{experiment}}",
           "refId": "A"
         },
         {
-          "expr": "forcast_validation_loss",
+          "expr": "tsforecaster_validation_loss",
           "legendFormat": "Val Loss - {{experiment}}",
           "refId": "B"
         },
         {
-          "expr": "forcast_best_validation_loss",
+          "expr": "tsforecaster_best_validation_loss",
           "legendFormat": "Best Val Loss - {{experiment}}",
           "refId": "C"
         }
@@ -616,12 +616,12 @@
       },
       "targets": [
         {
-          "expr": "forcast_training_mae",
+          "expr": "tsforecaster_training_mae",
           "legendFormat": "Train MAE - {{experiment}}",
           "refId": "A"
         },
         {
-          "expr": "forcast_validation_mae",
+          "expr": "tsforecaster_validation_mae",
           "legendFormat": "Val MAE - {{experiment}}",
           "refId": "B"
         }
@@ -705,7 +705,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_training_samples_per_second",
+          "expr": "tsforecaster_training_samples_per_second",
           "legendFormat": "{{experiment}}",
           "refId": "A"
         }
@@ -776,12 +776,12 @@
       },
       "targets": [
         {
-          "expr": "rate(forcast_training_epochs_total[5m]) * 300",
+          "expr": "rate(tsforecaster_training_epochs_total[5m]) * 300",
           "legendFormat": "Epochs/5min - {{experiment}}",
           "refId": "A"
         },
         {
-          "expr": "rate(forcast_training_steps_total[1m]) * 60",
+          "expr": "rate(tsforecaster_training_steps_total[1m]) * 60",
           "legendFormat": "Steps/min - {{experiment}}",
           "refId": "B"
         }
@@ -852,7 +852,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_early_stopping_triggered",
+          "expr": "tsforecaster_early_stopping_triggered",
           "legendFormat": "{{experiment}}",
           "refId": "A"
         }
@@ -936,17 +936,17 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, rate(forcast_epoch_duration_seconds_bucket[5m]))",
+          "expr": "histogram_quantile(0.50, rate(tsforecaster_epoch_duration_seconds_bucket[5m]))",
           "legendFormat": "p50 - {{experiment}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, rate(forcast_epoch_duration_seconds_bucket[5m]))",
+          "expr": "histogram_quantile(0.95, rate(tsforecaster_epoch_duration_seconds_bucket[5m]))",
           "legendFormat": "p95 - {{experiment}}",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, rate(forcast_epoch_duration_seconds_bucket[5m]))",
+          "expr": "histogram_quantile(0.99, rate(tsforecaster_epoch_duration_seconds_bucket[5m]))",
           "legendFormat": "p99 - {{experiment}}",
           "refId": "C"
         }
@@ -1017,7 +1017,7 @@
       },
       "targets": [
         {
-          "expr": "rate(forcast_step_duration_seconds_sum[1m]) / rate(forcast_step_duration_seconds_count[1m])",
+          "expr": "rate(tsforecaster_step_duration_seconds_sum[1m]) / rate(tsforecaster_step_duration_seconds_count[1m])",
           "legendFormat": "Avg Step Time - {{experiment}}",
           "refId": "A"
         }
@@ -1115,7 +1115,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_cpu_usage_percent",
+          "expr": "tsforecaster_cpu_usage_percent",
           "legendFormat": "CPU - {{experiment}}",
           "refId": "A"
         }
@@ -1194,7 +1194,7 @@
       },
       "targets": [
         {
-          "expr": "forcast_memory_usage_bytes",
+          "expr": "tsforecaster_memory_usage_bytes",
           "legendFormat": "Memory - {{experiment}}",
           "refId": "A"
         }
@@ -1286,12 +1286,12 @@
       },
       "targets": [
         {
-          "expr": "forcast_gpu_memory_used_bytes",
+          "expr": "tsforecaster_gpu_memory_used_bytes",
           "legendFormat": "Used - {{experiment}}",
           "refId": "A"
         },
         {
-          "expr": "forcast_gpu_memory_total_bytes",
+          "expr": "tsforecaster_gpu_memory_total_bytes",
           "legendFormat": "Total - {{experiment}}",
           "refId": "B"
         }

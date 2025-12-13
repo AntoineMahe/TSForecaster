@@ -17,7 +17,7 @@ Create `.env` file:
 ```bash
 POSTGRES_PASSWORD=your_password_here
 POSTGRES_USER=forcast_user
-POSTGRES_DB=forcast
+POSTGRES_DB=tsforecaster
 ```
 
 ### 3. Start Services
@@ -26,8 +26,8 @@ docker compose up -d
 ```
 
 This starts both:
-- `forcast_training` - Main training container
-- `forcast_tensorboard` - TensorBoard visualization (http://localhost:6006)
+- `tsforecaster_training` - Main training container
+- `tsforecaster_tensorboard` - TensorBoard visualization (http://localhost:6006)
 
 Containers install dependencies and stay running in background.
 
@@ -42,10 +42,10 @@ Containers install dependencies and stay running in background.
 ./train.sh --product btc_eur_5m --model LSTM --epochs 50
 
 # Direct docker exec
-docker exec forcast_training python train.py --product btc_eur_5m --model CNN --epochs 100
+docker exec tsforecaster_training python train.py --product btc_eur_5m --model CNN --epochs 100
 
 # Interactive session
-docker exec -it forcast_training bash
+docker exec -it tsforecaster_training bash
 python train.py --product btc_eur_5m --model GRU --epochs 50
 ```
 
@@ -77,8 +77,8 @@ python train.py --product btc_eur_5m --model GRU --epochs 50
 ls -lh results/
 
 # View logs
-docker logs forcast_training -f
-docker logs forcast_tensorboard -f
+docker logs tsforecaster_training -f
+docker logs tsforecaster_tensorboard -f
 ```
 
 ---
@@ -132,8 +132,8 @@ docker compose up -d
 docker ps                        # Check if running
 
 # Logs
-docker logs forcast_training     # View logs
-docker logs forcast_training -f  # Follow logs
+docker logs tsforecaster_training     # View logs
+docker logs tsforecaster_training -f  # Follow logs
 
 # Restart
 docker compose restart
@@ -212,7 +212,7 @@ logs/CNN_btc_eur_5m_20251123_180019.log  # Training log
 
 ### Container Won't Start
 ```bash
-docker logs forcast_training
+docker logs tsforecaster_training
 # Check for:
 # - Missing POSTGRES_PASSWORD in .env
 # - timeseriesdb network doesn't exist
@@ -269,7 +269,7 @@ docker compose up -d
 ### Interactive Development
 ```bash
 # Enter container
-docker exec -it forcast_training bash
+docker exec -it tsforecaster_training bash
 
 # Now you're inside - run anything:
 python train.py --product btc_eur_5m --model CNN --epochs 5

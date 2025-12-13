@@ -164,7 +164,7 @@ class TestDataRetrieval(unittest.TestCase):
 
 
 class TestForcastHelpers(unittest.TestCase):
-    """Test Forcast-specific helper functions."""
+    """Test TSForecaster-specific helper functions."""
 
     @classmethod
     def setUpClass(cls):

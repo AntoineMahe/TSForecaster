@@ -195,7 +195,7 @@ Create `monitoring/prometheus/alerts.yml`:
 
 ```yaml
 groups:
-  - name: forcast_inference
+  - name: tsforecaster_inference
     interval: 30s
     rules:
       - alert: HighErrorRate
@@ -298,7 +298,7 @@ scrape_configs:
     metrics_path: '/federate'
     params:
       'match[]':
-        - '{job="forcast_inference"}'
+        - '{job="tsforecaster_inference"}'
     static_configs:
       - targets:
           - 'prometheus-prod:9090'

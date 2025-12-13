@@ -1,10 +1,10 @@
 # Grafana Dashboards for Forcast
 
-This directory contains pre-configured Grafana dashboards for monitoring Forcast training and inference operations.
+This directory contains pre-configured Grafana dashboards for monitoring TSForecaster training and inference operations.
 
 ## Available Dashboards
 
-### 1. Training Monitoring (`forcast_training.json`)
+### 1. Training Monitoring (`tsforecaster_training.json`)
 
 **Purpose**: Monitor long-running training experiments, track convergence, and detect issues.
 
@@ -67,7 +67,7 @@ This directory contains pre-configured Grafana dashboards for monitoring Forcast
 
 ---
 
-### 2. Inference Monitoring (`forcast_inference.json`)
+### 2. Inference Monitoring (`tsforecaster_inference.json`)
 
 **Purpose**: Monitor production inference server performance, latency, and errors.
 
@@ -165,7 +165,7 @@ If dashboards don't auto-load:
 2. Login (admin/admin)
 3. Click **+ → Import** (left sidebar)
 4. Click **Upload JSON file**
-5. Select `forcast_training.json` or `forcast_inference.json`
+5. Select `tsforecaster_training.json` or `tsforecaster_inference.json`
 6. Click **Import**
 
 ### 3. Verify Data Source
@@ -187,7 +187,7 @@ Ensure Prometheus is configured:
 
 ```bash
 # Start training with Prometheus
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --epochs 2500 \
@@ -242,18 +242,18 @@ docker compose up -d inference
 
 ```bash
 # Terminal 1: MLP experiment
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m --model MLP --epochs 100 \
   --enable-prometheus --experiment-name compare_mlp
 
 # Terminal 2: LSTM experiment
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m --model LSTM --epochs 100 \
   --enable-prometheus --experiment-name compare_lstm \
   --prometheus-port 8002
 
 # Terminal 3: Attention experiment
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m --model Attention --epochs 100 \
   --enable-prometheus --experiment-name compare_attn \
   --prometheus-port 8003
@@ -263,9 +263,9 @@ docker compose exec forcasttraining python3 train.py \
 
 ```yaml
 scrape_configs:
-  - job_name: 'forcast_training'
+  - job_name: 'tsforecaster_training'
     static_configs:
-      - targets: ['forcasttraining:8001', 'forcasttraining:8002', 'forcasttraining:8003']
+      - targets: ['tsforecastertraining:8001', 'tsforecastertraining:8002', 'tsforecastertraining:8003']
 ```
 
 **In Grafana:**
@@ -289,7 +289,7 @@ Compare:
 1. Click **Add panel** (top right)
 2. Write PromQL query:
    ```promql
-   forcast_training_loss{experiment="my_experiment"}
+   tsforecaster_training_loss{experiment="my_experiment"}
    ```
 3. Configure visualization
 4. Click **Apply**
@@ -310,7 +310,7 @@ Example: Alert when epochs without improvement > 10
 
 ```promql
 # Training rate (epochs per hour)
-rate(forcast_training_epochs_total[1h]) * 3600
+rate(tsforecaster_training_epochs_total[1h]) * 3600
 
 # Average epoch time over last 10 epochs
 avg_over_time(forcast_epoch_duration_seconds[10m])
@@ -344,7 +344,7 @@ sum by(model_name, version) (
 1. **Check training is running with Prometheus:**
    ```bash
    # Should show --enable-prometheus
-   docker compose exec forcasttraining ps aux | grep train.py
+   docker compose exec tsforecastertraining ps aux | grep train.py
    ```
 
 2. **Verify metrics endpoint:**
@@ -354,7 +354,7 @@ sum by(model_name, version) (
 
 3. **Check Prometheus targets:**
    - Go to http://localhost:9090/targets
-   - `forcast_training` should be **UP** (green)
+   - `tsforecaster_training` should be **UP** (green)
 
 4. **Check time range:**
    - Ensure Grafana time range covers when training was active
@@ -376,7 +376,7 @@ sum by(model_name, version) (
    ```bash
    ls -la monitoring/grafana/dashboards/
    ```
-   Should contain `forcast_training.json` and `forcast_inference.json`
+   Should contain `tsforecaster_training.json` and `tsforecaster_inference.json`
 
 3. **Check Grafana logs:**
    ```bash
@@ -403,10 +403,10 @@ sum by(model_name, version) (
 3. **Check PromQL syntax:**
    ```promql
    # ✓ Correct: rate for counter
-   rate(forcast_training_steps_total[1m])
+   rate(tsforecaster_training_steps_total[1m])
 
    # ✗ Wrong: direct counter value
-   forcast_training_steps_total
+   tsforecaster_training_steps_total
    ```
 
 ---
@@ -427,14 +427,14 @@ curl -H "Authorization: Bearer <api-key>" \
 1. Make changes in Grafana UI
 2. Click **Dashboard settings** (gear icon)
 3. **JSON Model** → Copy JSON
-4. Save to `monitoring/grafana/dashboards/forcast_training.json`
+4. Save to `monitoring/grafana/dashboards/tsforecaster_training.json`
 5. Commit to git
 
 ### Version Control
 
 Dashboards are stored in git:
-- `forcast_training.json` - Training monitoring
-- `forcast_inference.json` - Inference monitoring
+- `tsforecaster_training.json` - Training monitoring
+- `tsforecaster_inference.json` - Inference monitoring
 
 Changes are tracked and can be reverted if needed.
 

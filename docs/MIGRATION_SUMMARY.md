@@ -11,7 +11,7 @@ Successfully migrated Forcast project from local database code to using the shar
 
 ### 2. Database Module Updates
 - **database/dbmanager.py**: Now imports from `timeseriesdb` package and re-exports DBManager
-- Added Forcast-specific helper functions:
+- Added TSForecaster-specific helper functions:
   - `get_training_data()`: Chronological train/val/test split for time series
   - `get_available_products()`: List available crypto products and granularities
 - **database/__init__.py**: Exports DBManager and helper functions
@@ -109,7 +109,7 @@ docker-compose up forcasttraining
 ## File Structure
 
 ```
-Forcast/
+TSForecaster/
 ├── database/
 │   ├── __init__.py          # Exports DBManager and helpers
 │   └── dbmanager.py         # Wrapper around timeseriesdb + helpers

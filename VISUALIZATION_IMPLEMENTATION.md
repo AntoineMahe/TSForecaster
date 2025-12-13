@@ -83,7 +83,7 @@ Implemented a **two-tier visualization system** for time-series forecasting:
 Training scripts **automatically generate** comprehensive visualizations after training:
 
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --epochs 50
@@ -163,7 +163,7 @@ Self-contained interactive report:
 ### Basic Training (Automatic)
 
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --epochs 50
@@ -193,7 +193,7 @@ print(f"Metrics: {vis_results['metrics']}")
 ### Multivariate Predictions
 
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --target-columns close volume \
@@ -208,7 +208,7 @@ docker compose exec forcasttraining python3 train.py \
 ### Multi-Step Predictions
 
 ```bash
-docker compose exec forcasttraining python3 train.py \
+docker compose exec tsforecastertraining python3 train.py \
   --product btc_eur_5m \
   --model LSTM \
   --forecast-horizon 10 \

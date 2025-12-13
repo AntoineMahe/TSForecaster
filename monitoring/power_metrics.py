@@ -82,35 +82,35 @@ class PowerMetrics:
 
         # GPU power metrics (per GPU)
         self.gpu_power_watts = Gauge(
-            'forcast_gpu_power_watts',
+            'tsforecaster_gpu_power_watts',
             'Current GPU power consumption in watts',
             labelnames=['experiment', 'model', 'product', 'gpu_id'],
             registry=self.registry
         )
 
         self.gpu_utilization_percent = Gauge(
-            'forcast_gpu_utilization_percent',
+            'tsforecaster_gpu_utilization_percent',
             'GPU utilization percentage',
             labelnames=['experiment', 'model', 'product', 'gpu_id'],
             registry=self.registry
         )
 
         self.gpu_memory_used_mb = Gauge(
-            'forcast_gpu_memory_used_mb',
+            'tsforecaster_gpu_memory_used_mb',
             'GPU memory used in megabytes',
             labelnames=['experiment', 'model', 'product', 'gpu_id'],
             registry=self.registry
         )
 
         self.gpu_memory_total_mb = Gauge(
-            'forcast_gpu_memory_total_mb',
+            'tsforecaster_gpu_memory_total_mb',
             'Total GPU memory in megabytes',
             labelnames=['experiment', 'model', 'product', 'gpu_id'],
             registry=self.registry
         )
 
         self.gpu_temperature_celsius = Gauge(
-            'forcast_gpu_temperature_celsius',
+            'tsforecaster_gpu_temperature_celsius',
             'GPU temperature in Celsius',
             labelnames=['experiment', 'model', 'product', 'gpu_id'],
             registry=self.registry
@@ -118,14 +118,14 @@ class PowerMetrics:
 
         # CPU power metrics
         self.cpu_utilization_percent = Gauge(
-            'forcast_cpu_utilization_percent',
+            'tsforecaster_cpu_utilization_percent',
             'CPU utilization percentage per core',
             labelnames=['experiment', 'model', 'product', 'core_id'],
             registry=self.registry
         )
 
         self.cpu_power_watts = Gauge(
-            'forcast_cpu_power_watts',
+            'tsforecaster_cpu_power_watts',
             'Estimated CPU power consumption in watts',
             labelnames=list(self.labels.keys()),
             registry=self.registry
@@ -133,21 +133,21 @@ class PowerMetrics:
 
         # Aggregate power metrics
         self.total_power_watts = Gauge(
-            'forcast_total_power_watts',
+            'tsforecaster_total_power_watts',
             'Total system power consumption estimate (GPU + CPU)',
             labelnames=list(self.labels.keys()),
             registry=self.registry
         )
 
         self.cumulative_energy_kwh = Gauge(
-            'forcast_cumulative_energy_kwh',
+            'tsforecaster_cumulative_energy_kwh',
             'Cumulative energy consumed since monitoring started (kWh)',
             labelnames=list(self.labels.keys()),
             registry=self.registry
         )
 
         self.cumulative_energy_joules = Counter(
-            'forcast_cumulative_energy_joules_total',
+            'tsforecaster_cumulative_energy_joules_total',
             'Cumulative energy consumed in joules (total)',
             labelnames=list(self.labels.keys()),
             registry=self.registry
@@ -155,7 +155,7 @@ class PowerMetrics:
 
         # Power efficiency metric
         self.power_efficiency_samples_per_joule = Gauge(
-            'forcast_power_efficiency_samples_per_joule',
+            'tsforecaster_power_efficiency_samples_per_joule',
             'Power efficiency in samples processed per joule',
             labelnames=list(self.labels.keys()),
             registry=self.registry
@@ -163,7 +163,7 @@ class PowerMetrics:
 
         # Sample throughput (for efficiency calculation)
         self.total_samples_processed = Counter(
-            'forcast_total_samples_processed',
+            'tsforecaster_total_samples_processed',
             'Total samples processed during training',
             labelnames=list(self.labels.keys()),
             registry=self.registry
@@ -377,7 +377,7 @@ class PowerMetrics:
         try:
             push_to_gateway(
                 self.pushgateway_url,
-                job='forcast_power',
+                job='tsforecaster_power',
                 registry=self.registry,
                 grouping_key=self.labels
             )

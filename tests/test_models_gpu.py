@@ -6,7 +6,7 @@ These tests verify that models work correctly on GPU with CUDA/cuDNN.
 Run separately from unit tests to avoid GPU memory issues.
 
 Usage:
-    docker compose exec forcasttraining python3 tests/test_models_gpu.py
+    docker compose exec tsforecastertraining python3 tests/test_models_gpu.py
 """
 
 import unittest

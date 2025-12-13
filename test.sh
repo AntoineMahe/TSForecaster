@@ -5,7 +5,7 @@
 
 set -e
 
-CONTAINER_NAME="forcast_training"
+CONTAINER_NAME="tsforecaster_training"
 
 # Check if container is running
 if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then

@@ -98,7 +98,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_total_power_watts",
+          "expr": "tsforecaster_total_power_watts",
           "refId": "A"
         }
       ],
@@ -174,7 +174,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_cumulative_energy_kwh",
+          "expr": "tsforecaster_cumulative_energy_kwh",
           "refId": "A"
         }
       ],
@@ -250,7 +250,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_power_efficiency_samples_per_joule",
+          "expr": "tsforecaster_power_efficiency_samples_per_joule",
           "refId": "A"
         }
       ],
@@ -325,7 +325,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_cumulative_energy_kwh * 0.12",
+          "expr": "tsforecaster_cumulative_energy_kwh * 0.12",
           "refId": "A"
         }
       ],
@@ -478,7 +478,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_gpu_power_watts",
+          "expr": "tsforecaster_gpu_power_watts",
           "legendFormat": "GPU {{gpu_id}} - {{experiment}}",
           "refId": "A"
         },
@@ -487,7 +487,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_cpu_power_watts",
+          "expr": "tsforecaster_cpu_power_watts",
           "legendFormat": "CPU - {{experiment}}",
           "refId": "B"
         },
@@ -496,7 +496,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_total_power_watts",
+          "expr": "tsforecaster_total_power_watts",
           "legendFormat": "Total - {{experiment}}",
           "refId": "C"
         }
@@ -609,7 +609,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_gpu_utilization_percent",
+          "expr": "tsforecaster_gpu_utilization_percent",
           "legendFormat": "GPU {{gpu_id}} - {{experiment}}",
           "refId": "A"
         }
@@ -711,7 +711,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_gpu_temperature_celsius",
+          "expr": "tsforecaster_gpu_temperature_celsius",
           "legendFormat": "GPU {{gpu_id}} - {{experiment}}",
           "refId": "A"
         }
@@ -843,7 +843,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_gpu_memory_used_mb",
+          "expr": "tsforecaster_gpu_memory_used_mb",
           "legendFormat": "Used GPU {{gpu_id}} - {{experiment}}",
           "refId": "A"
         },
@@ -852,7 +852,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_gpu_memory_total_mb",
+          "expr": "tsforecaster_gpu_memory_total_mb",
           "legendFormat": "Total GPU {{gpu_id}} - {{experiment}}",
           "refId": "B"
         }
@@ -944,7 +944,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_cpu_utilization_percent",
+          "expr": "tsforecaster_cpu_utilization_percent",
           "legendFormat": "Core {{core_id}}",
           "refId": "A"
         }
@@ -1055,7 +1055,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_cumulative_energy_kwh",
+          "expr": "tsforecaster_cumulative_energy_kwh",
           "legendFormat": "{{experiment}}",
           "refId": "A"
         }
@@ -1145,7 +1145,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "forcast_power_efficiency_samples_per_joule",
+          "expr": "tsforecaster_power_efficiency_samples_per_joule",
           "legendFormat": "{{experiment}}",
           "refId": "A"
         }

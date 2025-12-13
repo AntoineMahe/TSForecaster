@@ -78,7 +78,7 @@ Training = [Fold0, Fold1, Fold2]
 ### Basic K-Fold Training
 
 ```bash
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model MLP \
   --use-kfold \
@@ -93,7 +93,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
 Run all k×(k-1) fold combinations (e.g., 5×4 = 20 combinations for 5-fold):
 
 ```bash
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model LSTM \
   --use-kfold \
@@ -107,7 +107,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
 **PER (Prioritized Experience Replay):**
 
 ```bash
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model CNN \
   --use-kfold \
@@ -122,7 +122,7 @@ docker compose exec forcasttraining python3 train_kfold.py \
 **GRAD (Gradient-Based Sampling):**
 
 ```bash
-docker compose exec forcasttraining python3 train_kfold.py \
+docker compose exec tsforecastertraining python3 train_kfold.py \
   --product btc_eur_5m \
   --model GRU \
   --use-kfold \

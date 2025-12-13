@@ -10,5 +10,5 @@ if [ -f /.dockerenv ]; then
     python3 run_unit_tests.py "$@"
 else
     echo "Running via Docker Compose..."
-    docker compose exec forcasttraining python3 run_unit_tests.py "$@"
+    docker compose exec tsforecastertraining python3 run_unit_tests.py "$@"
 fi
