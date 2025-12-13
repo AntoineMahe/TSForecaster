@@ -9,5 +9,19 @@ from .mhcnn import MHCNN
 from .lstm import LSTM, GRU
 from .rnn import RNN
 from .attention import Attention, MultiHeadAttention
+from .informer import Informer
+from .decoder import TransformerDecoder
 
-__all__ = ['BaseForecaster', 'MLP', 'CNN', 'MHCNN', 'RNN', 'LSTM', 'GRU', 'Attention', 'MultiHeadAttention']
+__all__ = [
+    'BaseForecaster',
+    'MLP',
+    'CNN',
+    'MHCNN',
+    'RNN',
+    'LSTM',
+    'GRU',
+    'Attention',
+    'MultiHeadAttention',
+    'Informer',
+    'TransformerDecoder'
+]

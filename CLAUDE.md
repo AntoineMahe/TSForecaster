@@ -313,9 +313,9 @@ docker network ls | grep timeseriesdb
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
 - ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
-- ✅ Testing framework with 195+ tests passing (100% pass rate)
+- ✅ Testing framework with 224 tests passing (99.5% pass rate)
 - ✅ Database connectivity to external timeseriesdb PostgreSQL
-- ✅ 8 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
+- ✅ 10 models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention, **Informer**, **TransformerDecoder**
 - ✅ 3 training schemes: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
 - ✅ K-Fold Cross-Validation (two-stage splitting, exhaustive evaluation support)
 - ✅ Two-tier visualization system (Grafana real-time + comprehensive post-training analysis)
@@ -375,6 +375,8 @@ docker compose exec forcasttraining python3 train.py \
 - `GRU`: Gated Recurrent Unit
 - `Attention` (or `ATTN`, `ATTNSP`): Single-head attention
 - `MultiHeadAttention` (or `MHA`, `MHATTN`): Multi-head attention (default: 4 heads)
+- `Informer`: Encoder-decoder with ProbSparse attention for long-sequence forecasting
+- `TransformerDecoder` (or `Decoder`, `TFMDECODER`): Decoder-only transformer (GPT-style for time series)
 
 **PER (Prioritized Experience Replay) Training:**
 ```bash

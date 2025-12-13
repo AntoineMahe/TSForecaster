@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf
 from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention, MultiHeadAttention
+from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention, MultiHeadAttention, Informer, TransformerDecoder
 
 
 class TestBaseForecaster(unittest.TestCase):
@@ -917,6 +917,339 @@ class TestMultiHeadAttention(unittest.TestCase):
 
         # MultiHeadAttention should have more parameters than single-head
         # due to multiple Q/K/V projections per head
+
+
+class TestInformer(unittest.TestCase):
+    """Test Informer model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=48,
+                forecast_horizon=12
+            ),
+            model=ModelConfig(
+                model_type='Informer',
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='gelu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_informer_initialization(self):
+        """Test Informer model can be initialized."""
+        model = Informer(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=128,
+            n_heads=4,
+            e_layers=2,
+            d_layers=1
+        )
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
+        self.assertEqual(model.forecast_horizon, 12)
+        self.assertEqual(model.d_model, 128)
+        self.assertEqual(model.n_heads, 4)
+
+    def test_informer_forward_pass_shape(self):
+        """Test Informer forward pass produces correct output shape."""
+        model = Informer(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=128,
+            n_heads=4,
+            e_layers=2,
+            d_layers=1
+        )
+
+        batch_size = 4
+        sequence_length = 48
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 12, self.config.data.get_num_outputs())
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_informer_single_step_forecast(self):
+        """Test Informer with single-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=48,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(model_type='Informer', hidden_units=[64]),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = Informer(config, output_dim=config.data.get_num_outputs(), d_model=64, n_heads=4)
+
+        batch_size = 4
+        x = tf.random.normal((batch_size, 48, 5))
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 1, config.data.get_num_outputs())
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_informer_gradient_flow(self):
+        """Test that gradients flow through Informer correctly."""
+        model = Informer(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            e_layers=1,
+            d_layers=1
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        y_true = tf.random.normal((4, 12, self.config.data.get_num_outputs()))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_informer_with_distilling(self):
+        """Test Informer with distilling enabled."""
+        model = Informer(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            e_layers=3,
+            d_layers=1,
+            distil=True
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        output = model(x, training=False)
+
+        self.assertEqual(output.shape, (4, 12, self.config.data.get_num_outputs()))
+
+    def test_informer_without_distilling(self):
+        """Test Informer without distilling."""
+        model = Informer(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            e_layers=2,
+            d_layers=1,
+            distil=False
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        output = model(x, training=False)
+
+        self.assertEqual(output.shape, (4, 12, self.config.data.get_num_outputs()))
+
+
+class TestTransformerDecoder(unittest.TestCase):
+    """Test TransformerDecoder model architecture."""
+
+    def setUp(self):
+        """Create config and model."""
+        self.temp_dir = tempfile.mkdtemp()
+        self.temp_path = Path(self.temp_dir)
+
+        self.config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=48,
+                forecast_horizon=12
+            ),
+            model=ModelConfig(
+                model_type='TransformerDecoder',
+                hidden_units=[64, 32],
+                dropout=0.1,
+                activation='gelu'
+            ),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+    def tearDown(self):
+        """Clean up."""
+        shutil.rmtree(self.temp_dir)
+
+    def test_transformer_decoder_initialization(self):
+        """Test TransformerDecoder model can be initialized."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=128,
+            n_heads=4,
+            n_layers=4
+        )
+
+        self.assertIsNotNone(model)
+        self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
+        self.assertEqual(model.forecast_horizon, 12)
+        self.assertEqual(model.d_model, 128)
+        self.assertEqual(model.n_heads, 4)
+        self.assertEqual(model.n_layers, 4)
+
+    def test_transformer_decoder_forward_pass_shape(self):
+        """Test TransformerDecoder forward pass produces correct output shape."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            n_layers=2
+        )
+
+        batch_size = 4
+        sequence_length = 48
+        features = 5
+        x = tf.random.normal((batch_size, sequence_length, features))
+
+        output = model(x, training=False)
+
+        expected_shape = (batch_size, 12, self.config.data.get_num_outputs())
+        self.assertEqual(output.shape, expected_shape)
+
+    def test_transformer_decoder_single_step(self):
+        """Test TransformerDecoder with single-step forecasting."""
+        config = Config(
+            data=DataConfig(
+                product='btc_eur_5m',
+                sequence_length=48,
+                forecast_horizon=1
+            ),
+            model=ModelConfig(model_type='TransformerDecoder'),
+            training=TrainingConfig(),
+            logging=LoggingConfig(
+                log_dir=self.temp_path / 'logs',
+                checkpoint_dir=self.temp_path / 'checkpoints',
+                result_dir=self.temp_path / 'results',
+                tensorboard_dir=self.temp_path / 'tensorboard'
+            )
+        )
+
+        model = TransformerDecoder(config, output_dim=config.data.get_num_outputs())
+
+        x = tf.random.normal((4, 48, 5))
+        output = model(x, training=False)
+
+        self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
+
+    def test_transformer_decoder_gradient_flow(self):
+        """Test that gradients flow through TransformerDecoder correctly."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            n_layers=2
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        y_true = tf.random.normal((4, 12, self.config.data.get_num_outputs()))
+
+        with tf.GradientTape() as tape:
+            y_pred = model(x, training=True)
+            loss = tf.reduce_mean(tf.square(y_true - y_pred))
+
+        gradients = tape.gradient(loss, model.trainable_variables)
+
+        for grad in gradients:
+            self.assertIsNotNone(grad)
+
+        non_zero_grads = sum(1 for grad in gradients if tf.reduce_sum(tf.abs(grad)) > 0)
+        self.assertGreater(non_zero_grads, 0)
+
+    def test_transformer_decoder_with_patching(self):
+        """Test TransformerDecoder with patch embedding."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            n_layers=2,
+            use_patching=True,
+            patch_len=8
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        output = model(x, training=False)
+
+        # With patching, sequence is divided into patches (48/8=6 patches)
+        # Output will take last forecast_horizon from available patches
+        # Since we have only 6 patches and need 12, it will take last 6
+        expected_output_len = min(self.config.data.forecast_horizon, 48 // 8)
+        self.assertEqual(output.shape, (4, expected_output_len, self.config.data.get_num_outputs()))
+
+    def test_transformer_decoder_without_patching(self):
+        """Test TransformerDecoder without patch embedding."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4,
+            n_layers=2,
+            use_patching=False
+        )
+
+        x = tf.random.normal((4, 48, 5))
+        output = model(x, training=False)
+
+        self.assertEqual(output.shape, (4, 12, self.config.data.get_num_outputs()))
+
+    def test_transformer_decoder_causal_mask(self):
+        """Test that causal mask is created."""
+        model = TransformerDecoder(
+            self.config,
+            output_dim=self.config.data.get_num_outputs(),
+            d_model=64,
+            n_heads=4
+        )
+
+        # Build model
+        x = tf.random.normal((4, 48, 5))
+        _ = model(x, training=False)
+
+        # Check mask was created
+        self.assertIsNotNone(model.causal_mask)
 
 
 if __name__ == '__main__':

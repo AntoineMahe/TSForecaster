@@ -15,7 +15,7 @@ import tensorflow as tf
 
 from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
+from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention, Informer, TransformerDecoder
 from trainer import Trainer
 from per_trainer import PERTrainer
 from grad_trainer import GRADTrainer
@@ -65,6 +65,10 @@ def create_model(config):
         model = Attention(config, output_dim=output_dim)
     elif model_type in ['MULTIHEADATTENTION', 'MHATTN', 'MHA']:
         model = MultiHeadAttention(config, output_dim=output_dim, num_heads=4)
+    elif model_type == 'INFORMER':
+        model = Informer(config, output_dim=output_dim)
+    elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
+        model = TransformerDecoder(config, output_dim=output_dim)
     else:
         raise ValueError(f"Unknown model type: {model_type}")
 
