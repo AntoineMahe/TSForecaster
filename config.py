@@ -31,6 +31,13 @@ class DataConfig:
     target_columns: Optional[List[str]] = None  # None = predict all features (default)
     target_column: Optional[str] = None  # Deprecated, kept for backward compatibility
 
+    # K-Fold Cross-Validation configuration
+    use_kfold: bool = False  # Enable k-fold cross-validation
+    n_folds: int = 5  # Number of folds (default: 5)
+    test_idx: int = 4  # Index of test fold (0 to n_folds-1)
+    val_idx: int = 3  # Index of validation fold after test removal (0 to n_folds-2)
+    run_all_folds: bool = False  # Run all fold combinations (exhaustive k-fold CV)
+
     # Data source configuration
     source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv', 'hdf5'
     data_dir: Optional[str] = None  # For CSV/HDF5 source
@@ -341,6 +348,19 @@ def parse_args() -> Config:
                            help='Feature column names (default: [open, high, low, close, volume]). '
                                 'For auto-generated names use: --features auto')
 
+    # K-Fold Cross-Validation arguments
+    kfold_group = parser.add_argument_group('kfold', 'K-Fold Cross-Validation')
+    kfold_group.add_argument('--use-kfold', action='store_true', default=False,
+                            help='Enable k-fold cross-validation (overrides ratio-based splitting)')
+    kfold_group.add_argument('--n-folds', type=int, default=5,
+                            help='Number of folds for cross-validation (default: 5)')
+    kfold_group.add_argument('--test-idx', type=int, default=4,
+                            help='Index of test fold (0 to n_folds-1, default: 4)')
+    kfold_group.add_argument('--val-idx', type=int, default=3,
+                            help='Index of validation fold after test removal (0 to n_folds-2, default: 3)')
+    kfold_group.add_argument('--run-all-folds', action='store_true', default=False,
+                            help='Run all fold combinations for exhaustive k-fold CV')
+
     # Model arguments
     model_group = parser.add_argument_group('model', 'Model architecture')
     model_group.add_argument('--model', type=str, required=True,
@@ -418,6 +438,11 @@ def parse_args() -> Config:
             test_ratio=args.test_ratio,
             target_columns=args.target_columns,
             target_column=args.target_column,
+            use_kfold=args.use_kfold,
+            n_folds=args.n_folds,
+            test_idx=args.test_idx,
+            val_idx=args.val_idx,
+            run_all_folds=args.run_all_folds,
             source_type=args.source_type,
             data_dir=args.data_dir,
             features=features,

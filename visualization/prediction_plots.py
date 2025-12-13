@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""
+Comprehensive prediction visualization for time-series forecasting.
+
+Provides detailed post-training analysis of model predictions including:
+- Single-step and multi-step predictions
+- Feature-wise analysis for multivariate predictions
+- Error distributions and residual analysis
+- Trajectory forecasting visualization
+"""
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+import pandas as pd
+from pathlib import Path
+from typing import Optional, List, Tuple, Dict
+import logging
+
+logger = logging.getLogger(__name__)
+
+# Set matplotlib style
+plt.style.use('seaborn-v0_8-darkgrid')
+sns.set_palette("husl")
+
+
+def plot_single_step_predictions(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    title: str = "Single-Step Predictions",
+    feature_names: Optional[List[str]] = None,
+    save_path: Optional[Path] = None,
+    show: bool = False,
+    max_points: int = 1000
+) -> plt.Figure:
+    """
+    Plot single-step predictions with ground truth comparison.
+
+    Args:
+        actual: Ground truth values (n_samples, n_features) or (n_samples,)
+        predicted: Predicted values (n_samples, n_features) or (n_samples,)
+        title: Plot title
+        feature_names: Names of features for multivariate case
+        save_path: Path to save figure
+        show: Whether to display the plot
+        max_points: Maximum points to plot (subsampling for performance)
+
+    Returns:
+        matplotlib Figure object
+    """
+    # Ensure 2D shape
+    if len(actual.shape) == 1:
+        actual = actual.reshape(-1, 1)
+    if len(predicted.shape) == 1:
+        predicted = predicted.reshape(-1, 1)
+
+    n_samples, n_features = actual.shape
+
+    # Subsample if too many points
+    if n_samples > max_points:
+        indices = np.linspace(0, n_samples - 1, max_points, dtype=int)
+        actual = actual[indices]
+        predicted = predicted[indices]
+        n_samples = max_points
+
+    # Generate feature names if not provided
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Create figure
+    n_rows = n_features
+    fig, axes = plt.subplots(n_rows, 1, figsize=(14, 4 * n_rows))
+
+    if n_features == 1:
+        axes = [axes]
+
+    for i, ax in enumerate(axes):
+        # Plot predictions vs actual
+        timesteps = np.arange(n_samples)
+        ax.plot(timesteps, actual[:, i], label='Ground Truth',
+                linewidth=2, alpha=0.7, color='blue')
+        ax.plot(timesteps, predicted[:, i], label='Predicted',
+                linewidth=2, alpha=0.7, color='orange')
+
+        # Calculate metrics
+        mae = np.mean(np.abs(actual[:, i] - predicted[:, i]))
+        rmse = np.sqrt(np.mean((actual[:, i] - predicted[:, i])**2))
+
+        # Correlation
+        corr = np.corrcoef(actual[:, i], predicted[:, i])[0, 1]
+
+        ax.set_title(f'{feature_names[i]} - MAE: {mae:.6f}, RMSE: {rmse:.6f}, Corr: {corr:.4f}',
+                    fontsize=12, fontweight='bold')
+        ax.set_xlabel('Time Step', fontsize=11)
+        ax.set_ylabel('Value', fontsize=11)
+        ax.legend(loc='upper right', fontsize=10)
+        ax.grid(True, alpha=0.3)
+
+    plt.suptitle(title, fontsize=16, fontweight='bold', y=1.00)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        logger.info(f"Saved single-step predictions to {save_path}")
+
+    if show:
+        plt.show()
+    else:
+        plt.close()
+
+    return fig
+
+
+def plot_multi_step_trajectories(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    title: str = "Multi-Step Trajectory Predictions",
+    feature_names: Optional[List[str]] = None,
+    num_examples: int = 6,
+    save_path: Optional[Path] = None,
+    show: bool = False
+) -> plt.Figure:
+    """
+    Plot multiple examples of multi-step trajectory predictions.
+
+    Args:
+        actual: Ground truth (n_samples, horizon, n_features)
+        predicted: Predictions (n_samples, horizon, n_features)
+        title: Plot title
+        feature_names: Names of features
+        num_examples: Number of trajectory examples to plot
+        save_path: Path to save figure
+        show: Whether to display
+
+    Returns:
+        matplotlib Figure object
+    """
+    n_samples, horizon, n_features = actual.shape
+
+    # Generate feature names if not provided
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Limit examples
+    num_examples = min(num_examples, n_samples)
+
+    # Select examples (evenly spaced)
+    example_indices = np.linspace(0, n_samples - 1, num_examples, dtype=int)
+
+    # Create subplots (2 columns)
+    n_cols = 2
+    n_rows = (num_examples + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 4 * n_rows))
+    axes = axes.flatten() if num_examples > 1 else [axes]
+
+    for idx, example_idx in enumerate(example_indices):
+        ax = axes[idx]
+
+        # Plot each feature
+        timesteps = np.arange(horizon)
+
+        for feat_idx in range(n_features):
+            # Actual trajectory
+            ax.plot(timesteps, actual[example_idx, :, feat_idx],
+                   'o-', label=f'{feature_names[feat_idx]} (actual)',
+                   linewidth=2, markersize=6, alpha=0.7)
+
+            # Predicted trajectory
+            ax.plot(timesteps, predicted[example_idx, :, feat_idx],
+                   's--', label=f'{feature_names[feat_idx]} (pred)',
+                   linewidth=2, markersize=6, alpha=0.7)
+
+        # Calculate MAE for this example
+        mae = np.mean(np.abs(actual[example_idx] - predicted[example_idx]))
+
+        ax.set_title(f'Example {idx+1} (Sample {example_idx}) - MAE: {mae:.6f}',
+                    fontsize=11, fontweight='bold')
+        ax.set_xlabel('Forecast Horizon Step', fontsize=10)
+        ax.set_ylabel('Value', fontsize=10)
+        ax.legend(fontsize=8, loc='best')
+        ax.grid(True, alpha=0.3)
+
+    # Hide unused subplots
+    for idx in range(num_examples, len(axes)):
+        axes[idx].axis('off')
+
+    plt.suptitle(title, fontsize=16, fontweight='bold', y=1.00)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        logger.info(f"Saved multi-step trajectories to {save_path}")
+
+    if show:
+        plt.show()
+    else:
+        plt.close()
+
+    return fig
+
+
+def plot_error_analysis(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    title: str = "Error Analysis",
+    feature_names: Optional[List[str]] = None,
+    save_path: Optional[Path] = None,
+    show: bool = False
+) -> plt.Figure:
+    """
+    Comprehensive error analysis with distributions and residuals.
+
+    Args:
+        actual: Ground truth values
+        predicted: Predicted values
+        title: Plot title
+        feature_names: Names of features
+        save_path: Path to save figure
+        show: Whether to display
+
+    Returns:
+        matplotlib Figure object
+    """
+    # Flatten to 2D if needed
+    actual_flat = actual.reshape(-1, actual.shape[-1]) if len(actual.shape) > 2 else actual
+    predicted_flat = predicted.reshape(-1, predicted.shape[-1]) if len(predicted.shape) > 2 else predicted
+
+    if len(actual_flat.shape) == 1:
+        actual_flat = actual_flat.reshape(-1, 1)
+        predicted_flat = predicted_flat.reshape(-1, 1)
+
+    n_features = actual_flat.shape[1]
+
+    # Generate feature names
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Create figure with subplots
+    fig = plt.figure(figsize=(16, 4 * n_features))
+    gs = fig.add_gridspec(n_features, 3, hspace=0.3, wspace=0.3)
+
+    for i in range(n_features):
+        errors = actual_flat[:, i] - predicted_flat[:, i]
+
+        # 1. Error time series
+        ax1 = fig.add_subplot(gs[i, 0])
+        ax1.plot(errors, linewidth=1, alpha=0.7, color='red')
+        ax1.axhline(y=0, color='black', linestyle='--', linewidth=1)
+        ax1.fill_between(range(len(errors)), errors, 0, alpha=0.3, color='red')
+        ax1.set_title(f'{feature_names[i]} - Error Over Time', fontsize=11, fontweight='bold')
+        ax1.set_xlabel('Sample Index')
+        ax1.set_ylabel('Error (Actual - Predicted)')
+        ax1.grid(True, alpha=0.3)
+
+        # Add metrics
+        mae = np.mean(np.abs(errors))
+        rmse = np.sqrt(np.mean(errors**2))
+        ax1.text(0.02, 0.98, f'MAE: {mae:.6f}\nRMSE: {rmse:.6f}',
+                transform=ax1.transAxes, verticalalignment='top',
+                bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.7),
+                fontsize=9)
+
+        # 2. Error distribution (histogram + KDE)
+        ax2 = fig.add_subplot(gs[i, 1])
+        ax2.hist(errors, bins=50, density=True, alpha=0.6, color='skyblue', edgecolor='black')
+
+        # Fit normal distribution
+        from scipy import stats
+        mu, std = stats.norm.fit(errors)
+        x = np.linspace(errors.min(), errors.max(), 100)
+        ax2.plot(x, stats.norm.pdf(x, mu, std), 'r-', linewidth=2, label=f'Normal(μ={mu:.4f}, σ={std:.4f})')
+
+        ax2.axvline(x=0, color='black', linestyle='--', linewidth=1)
+        ax2.set_title(f'{feature_names[i]} - Error Distribution', fontsize=11, fontweight='bold')
+        ax2.set_xlabel('Error')
+        ax2.set_ylabel('Density')
+        ax2.legend(fontsize=8)
+        ax2.grid(True, alpha=0.3)
+
+        # 3. Scatter plot: Actual vs Predicted
+        ax3 = fig.add_subplot(gs[i, 2])
+        ax3.scatter(actual_flat[:, i], predicted_flat[:, i], alpha=0.3, s=10, color='blue')
+
+        # Perfect prediction line
+        min_val = min(actual_flat[:, i].min(), predicted_flat[:, i].min())
+        max_val = max(actual_flat[:, i].max(), predicted_flat[:, i].max())
+        ax3.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='Perfect Prediction')
+
+        # R² score
+        from sklearn.metrics import r2_score
+        r2 = r2_score(actual_flat[:, i], predicted_flat[:, i])
+
+        ax3.set_title(f'{feature_names[i]} - Actual vs Predicted (R²={r2:.4f})',
+                     fontsize=11, fontweight='bold')
+        ax3.set_xlabel('Actual')
+        ax3.set_ylabel('Predicted')
+        ax3.legend(fontsize=8)
+        ax3.grid(True, alpha=0.3)
+        ax3.set_aspect('equal', adjustable='datalim')
+
+    plt.suptitle(title, fontsize=16, fontweight='bold', y=0.995)
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        logger.info(f"Saved error analysis to {save_path}")
+
+    if show:
+        plt.show()
+    else:
+        plt.close()
+
+    return fig
+
+
+def plot_horizon_performance(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    title: str = "Performance Across Forecast Horizon",
+    feature_names: Optional[List[str]] = None,
+    save_path: Optional[Path] = None,
+    show: bool = False
+) -> plt.Figure:
+    """
+    Plot how prediction performance degrades across forecast horizon.
+
+    Args:
+        actual: Ground truth (n_samples, horizon, n_features)
+        predicted: Predictions (n_samples, horizon, n_features)
+        title: Plot title
+        feature_names: Names of features
+        save_path: Path to save figure
+        show: Whether to display
+
+    Returns:
+        matplotlib Figure object
+    """
+    if len(actual.shape) < 3:
+        logger.warning("Horizon performance requires 3D data (samples, horizon, features)")
+        return None
+
+    n_samples, horizon, n_features = actual.shape
+
+    # Generate feature names
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Calculate MAE and RMSE per horizon step
+    mae_per_step = np.zeros((horizon, n_features))
+    rmse_per_step = np.zeros((horizon, n_features))
+
+    for h in range(horizon):
+        for f in range(n_features):
+            errors = actual[:, h, f] - predicted[:, h, f]
+            mae_per_step[h, f] = np.mean(np.abs(errors))
+            rmse_per_step[h, f] = np.sqrt(np.mean(errors**2))
+
+    # Create figure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
+
+    timesteps = np.arange(1, horizon + 1)
+
+    # MAE per horizon
+    for f in range(n_features):
+        ax1.plot(timesteps, mae_per_step[:, f], 'o-',
+                label=feature_names[f], linewidth=2, markersize=6, alpha=0.7)
+
+    ax1.set_title('MAE Across Forecast Horizon', fontsize=13, fontweight='bold')
+    ax1.set_xlabel('Forecast Horizon Step', fontsize=11)
+    ax1.set_ylabel('Mean Absolute Error (MAE)', fontsize=11)
+    ax1.legend(fontsize=10)
+    ax1.grid(True, alpha=0.3)
+
+    # RMSE per horizon
+    for f in range(n_features):
+        ax2.plot(timesteps, rmse_per_step[:, f], 's-',
+                label=feature_names[f], linewidth=2, markersize=6, alpha=0.7)
+
+    ax2.set_title('RMSE Across Forecast Horizon', fontsize=13, fontweight='bold')
+    ax2.set_xlabel('Forecast Horizon Step', fontsize=11)
+    ax2.set_ylabel('Root Mean Squared Error (RMSE)', fontsize=11)
+    ax2.legend(fontsize=10)
+    ax2.grid(True, alpha=0.3)
+
+    plt.suptitle(title, fontsize=16, fontweight='bold', y=0.98)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        logger.info(f"Saved horizon performance to {save_path}")
+
+    if show:
+        plt.show()
+    else:
+        plt.close()
+
+    return fig
+
+
+def plot_prediction_intervals(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    confidence: float = 0.95,
+    title: str = "Predictions with Confidence Intervals",
+    feature_names: Optional[List[str]] = None,
+    save_path: Optional[Path] = None,
+    show: bool = False,
+    max_points: int = 500
+) -> plt.Figure:
+    """
+    Plot predictions with empirical confidence intervals.
+
+    Args:
+        actual: Ground truth values
+        predicted: Predicted values
+        confidence: Confidence level (default: 0.95 for 95%)
+        title: Plot title
+        feature_names: Names of features
+        save_path: Path to save figure
+        show: Whether to display
+        max_points: Maximum points to plot
+
+    Returns:
+        matplotlib Figure object
+    """
+    # Flatten if needed
+    actual_flat = actual.reshape(-1, actual.shape[-1]) if len(actual.shape) > 2 else actual
+    predicted_flat = predicted.reshape(-1, predicted.shape[-1]) if len(predicted.shape) > 2 else predicted
+
+    if len(actual_flat.shape) == 1:
+        actual_flat = actual_flat.reshape(-1, 1)
+        predicted_flat = predicted_flat.reshape(-1, 1)
+
+    n_samples, n_features = actual_flat.shape
+
+    # Subsample if needed
+    if n_samples > max_points:
+        indices = np.linspace(0, n_samples - 1, max_points, dtype=int)
+        actual_flat = actual_flat[indices]
+        predicted_flat = predicted_flat[indices]
+        n_samples = max_points
+
+    # Generate feature names
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Calculate empirical confidence intervals from residuals
+    errors = actual_flat - predicted_flat
+    alpha = (1 - confidence) / 2
+    lower_percentile = alpha * 100
+    upper_percentile = (1 - alpha) * 100
+
+    # Create figure
+    fig, axes = plt.subplots(n_features, 1, figsize=(14, 4 * n_features))
+    if n_features == 1:
+        axes = [axes]
+
+    timesteps = np.arange(n_samples)
+
+    for i, ax in enumerate(axes):
+        # Confidence intervals
+        error_std = np.std(errors[:, i])
+        lower_bound = predicted_flat[:, i] + np.percentile(errors[:, i], lower_percentile)
+        upper_bound = predicted_flat[:, i] + np.percentile(errors[:, i], upper_percentile)
+
+        # Plot
+        ax.fill_between(timesteps, lower_bound, upper_bound,
+                       alpha=0.3, color='orange', label=f'{confidence*100:.0f}% Confidence Interval')
+        ax.plot(timesteps, actual_flat[:, i], linewidth=2, alpha=0.7,
+               color='blue', label='Ground Truth')
+        ax.plot(timesteps, predicted_flat[:, i], linewidth=2, alpha=0.7,
+               color='orange', label='Predicted')
+
+        ax.set_title(f'{feature_names[i]} - Predictions with {confidence*100:.0f}% CI',
+                    fontsize=12, fontweight='bold')
+        ax.set_xlabel('Time Step', fontsize=11)
+        ax.set_ylabel('Value', fontsize=11)
+        ax.legend(fontsize=10)
+        ax.grid(True, alpha=0.3)
+
+    plt.suptitle(title, fontsize=16, fontweight='bold', y=1.00)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        logger.info(f"Saved prediction intervals to {save_path}")
+
+    if show:
+        plt.show()
+    else:
+        plt.close()
+
+    return fig
+
+
+def compute_prediction_metrics(
+    actual: np.ndarray,
+    predicted: np.ndarray,
+    feature_names: Optional[List[str]] = None
+) -> Dict[str, float]:
+    """
+    Compute comprehensive prediction metrics.
+
+    Args:
+        actual: Ground truth values
+        predicted: Predicted values
+        feature_names: Names of features
+
+    Returns:
+        Dictionary of metrics
+    """
+    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+    # Flatten if needed
+    actual_flat = actual.reshape(-1, actual.shape[-1]) if len(actual.shape) > 2 else actual
+    predicted_flat = predicted.reshape(-1, predicted.shape[-1]) if len(predicted.shape) > 2 else predicted
+
+    if len(actual_flat.shape) == 1:
+        actual_flat = actual_flat.reshape(-1, 1)
+        predicted_flat = predicted_flat.reshape(-1, 1)
+
+    n_features = actual_flat.shape[1]
+
+    if feature_names is None:
+        feature_names = [f"feature_{i}" for i in range(n_features)]
+
+    metrics = {}
+
+    # Overall metrics
+    metrics['overall_mae'] = mean_absolute_error(actual_flat, predicted_flat)
+    metrics['overall_rmse'] = np.sqrt(mean_squared_error(actual_flat, predicted_flat))
+    metrics['overall_r2'] = r2_score(actual_flat, predicted_flat)
+
+    # Per-feature metrics
+    for i, name in enumerate(feature_names):
+        metrics[f'{name}_mae'] = mean_absolute_error(actual_flat[:, i], predicted_flat[:, i])
+        metrics[f'{name}_rmse'] = np.sqrt(mean_squared_error(actual_flat[:, i], predicted_flat[:, i]))
+        metrics[f'{name}_r2'] = r2_score(actual_flat[:, i], predicted_flat[:, i])
+
+        # MAPE (Mean Absolute Percentage Error) - avoid division by zero
+        mape = np.mean(np.abs((actual_flat[:, i] - predicted_flat[:, i]) / (actual_flat[:, i] + 1e-8))) * 100
+        metrics[f'{name}_mape'] = mape
+
+    return metrics

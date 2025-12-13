@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 
 from database.dbmanager import DBManager, get_training_data
 from data_sources import DataSource, DataSourceFactory
+from kfold import KFoldSplitter
 
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,9 @@ class TimeSeriesDataPipeline:
     def load_data_from_db(
         self,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
+        test_idx: Optional[int] = None,
+        val_idx: Optional[int] = None
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Load and split data using the configured data source.
@@ -62,6 +65,8 @@ class TimeSeriesDataPipeline:
         Args:
             start_time: Start timestamp (None = from beginning)
             end_time: End timestamp (None = to end)
+            test_idx: Test fold index (for k-fold CV, None = use config default)
+            val_idx: Validation fold index (for k-fold CV, None = use config default)
 
         Returns:
             Tuple of (train_df, val_df, test_df)
@@ -79,13 +84,38 @@ class TimeSeriesDataPipeline:
         # Load full data
         df = self.data_source.load_data(self.config.data.product, start_time, end_time)
 
-        # Split using data source's split method
-        train_df, val_df, test_df = self.data_source.split_data(
-            df,
-            train_ratio=self.config.data.train_ratio,
-            val_ratio=self.config.data.val_ratio,
-            test_ratio=self.config.data.test_ratio
-        )
+        # Choose splitting strategy
+        if self.config.data.use_kfold:
+            # K-Fold Cross-Validation splitting
+            self.logger.info(
+                f"Using {self.config.data.n_folds}-fold cross-validation "
+                f"(test_idx={test_idx or self.config.data.test_idx}, "
+                f"val_idx={val_idx or self.config.data.val_idx})"
+            )
+
+            kfold_splitter = KFoldSplitter(
+                n_folds=self.config.data.n_folds,
+                test_idx=test_idx if test_idx is not None else self.config.data.test_idx,
+                val_idx=val_idx if val_idx is not None else self.config.data.val_idx
+            )
+
+            train_df, val_df, test_df = kfold_splitter.split_dataframe(df)
+
+        else:
+            # Ratio-based splitting (default)
+            self.logger.info(
+                f"Using ratio-based split "
+                f"(train={self.config.data.train_ratio}, "
+                f"val={self.config.data.val_ratio}, "
+                f"test={self.config.data.test_ratio})"
+            )
+
+            train_df, val_df, test_df = self.data_source.split_data(
+                df,
+                train_ratio=self.config.data.train_ratio,
+                val_ratio=self.config.data.val_ratio,
+                test_ratio=self.config.data.test_ratio
+            )
 
         return train_df, val_df, test_df
 
@@ -220,7 +250,9 @@ class TimeSeriesDataPipeline:
     def build_datasets(
         self,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
+        test_idx: Optional[int] = None,
+        val_idx: Optional[int] = None
     ) -> Tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
         """
         Complete pipeline: load data, normalize, create windows, and build datasets.
@@ -228,6 +260,8 @@ class TimeSeriesDataPipeline:
         Args:
             start_time: Start time for data (None = from beginning)
             end_time: End time for data (None = to end)
+            test_idx: Test fold index (for k-fold CV)
+            val_idx: Validation fold index (for k-fold CV)
 
         Returns:
             Tuple of (train_dataset, val_dataset, test_dataset)
@@ -237,7 +271,9 @@ class TimeSeriesDataPipeline:
         self.logger.info("=" * 70)
 
         # 1. Load data from database
-        train_df, val_df, test_df = self.load_data_from_db(start_time, end_time)
+        train_df, val_df, test_df = self.load_data_from_db(
+            start_time, end_time, test_idx, val_idx
+        )
 
         # 2. Normalize
         train_norm, val_norm, test_norm = self.normalize_data(train_df, val_df, test_df)

@@ -20,7 +20,7 @@ from trainer import Trainer
 from per_trainer import PERTrainer
 from grad_trainer import GRADTrainer
 from training.per import PrioritizedReplayBuffer
-from visualize import quick_analysis
+from visualization import analyze_predictions
 
 
 def setup_logging(config):
@@ -185,7 +185,7 @@ def main():
 
         # Generate visualizations
         logger.info("\n" + "=" * 70)
-        logger.info("Step 6: Generating visualizations")
+        logger.info("Step 6: Generating visualizations and reports")
         logger.info("=" * 70)
 
         # Define denormalization function if needed
@@ -205,17 +205,30 @@ def main():
                     result[..., i] = data[..., i] * pipeline.feature_std[target_idx] + pipeline.feature_mean[target_idx]
                 return result
 
+        # Get feature names for visualization
+        target_indices = config.data.get_target_indices()
+        feature_names = [config.data.features[i] for i in target_indices]
+
         try:
-            vis_results = quick_analysis(
+            vis_results = analyze_predictions(
                 model=model,
                 test_dataset=test_dataset,
                 experiment_name=config.experiment_name,
-                result_dir=config.logging.result_dir,
-                denormalize_fn=denormalize_fn
+                output_dir=config.logging.result_dir,
+                feature_names=feature_names,
+                denormalize_fn=denormalize_fn,
+                save_html_report=True
             )
-            logger.info(f"Visualizations saved to: {vis_results['result_dir']}")
+            logger.info(f"Visualizations saved to: {vis_results['output_dir']}")
+            logger.info(f"Generated plots:")
+            for plot_name, plot_path in vis_results['plots'].items():
+                logger.info(f"  - {plot_name}: {plot_path}")
+
+            if 'html_report' in vis_results:
+                logger.info(f"HTML Report: {vis_results['html_report']}")
+
         except Exception as e:
-            logger.warning(f"Could not generate visualizations: {e}")
+            logger.warning(f"Could not generate visualizations: {e}", exc_info=True)
 
         # Save final summary
         logger.info("\n" + "=" * 70)

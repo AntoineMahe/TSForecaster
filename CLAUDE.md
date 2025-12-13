@@ -313,10 +313,12 @@ docker network ls | grep timeseriesdb
 **Implemented**:
 - ✅ Database integration via timeseriesdb package
 - ✅ Docker setup with NVIDIA TensorFlow 25.02 + GPU support
-- ✅ Testing framework with 180+ tests passing (100% pass rate)
+- ✅ Testing framework with 195+ tests passing (100% pass rate)
 - ✅ Database connectivity to external timeseriesdb PostgreSQL
 - ✅ 8 core models: MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
 - ✅ 3 training schemes: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
+- ✅ K-Fold Cross-Validation (two-stage splitting, exhaustive evaluation support)
+- ✅ Two-tier visualization system (Grafana real-time + comprehensive post-training analysis)
 - ✅ Multivariate prediction (predict 1, some, or ALL features)
 - ✅ CLI training with model/training scheme selection
 
@@ -427,6 +429,311 @@ docker compose exec forcasttraining python3 train.py \
 **GRAD Parameters:**
 - `--superbatch-size`: Large batch for gradient computation. Must be > batch-size. Typical: 4x batch size
 - Algorithm: Sample superbatch → compute per-sample gradients → resample batch based on gradient magnitudes → apply importance weights
+
+### K-Fold Cross-Validation
+
+**K-Fold Cross-Validation Training:**
+
+K-fold cross-validation provides robust model evaluation by training on multiple data splits. Following the Deep-Model-Identification-Toolbox implementation:
+
+**Two-stage splitting strategy:**
+1. Split entire dataset into k folds
+2. Select test fold at index `test_idx`
+3. Re-split remaining (k-1) folds and select validation fold at index `val_idx`
+4. Remaining folds become training set
+
+This maintains chronological ordering within each fold, critical for time-series data.
+
+```bash
+# Single fold configuration
+docker compose exec forcasttraining python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model MLP \
+  --use-kfold \
+  --n-folds 5 \
+  --test-idx 4 \
+  --val-idx 3 \
+  --epochs 50
+
+# Exhaustive k-fold CV (all fold combinations)
+docker compose exec forcasttraining python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --use-kfold \
+  --n-folds 5 \
+  --run-all-folds \
+  --epochs 100
+
+# K-fold with PER training
+docker compose exec forcasttraining python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model CNN \
+  --use-kfold \
+  --n-folds 5 \
+  --run-all-folds \
+  --training-scheme per \
+  --per-alpha 0.6 \
+  --per-beta 0.4 \
+  --epochs 50
+
+# K-fold with GRAD training
+docker compose exec forcasttraining python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model GRU \
+  --use-kfold \
+  --n-folds 5 \
+  --test-idx 4 \
+  --val-idx 3 \
+  --training-scheme grad \
+  --superbatch-size 256 \
+  --batch-size 64 \
+  --epochs 100
+```
+
+**K-Fold Parameters:**
+- `--use-kfold`: Enable k-fold cross-validation (required)
+- `--n-folds`: Number of folds (default: 5)
+- `--test-idx`: Index of test fold, 0 to n_folds-1 (default: 4)
+- `--val-idx`: Index of validation fold after test removal, 0 to n_folds-2 (default: 3)
+- `--run-all-folds`: Run all k×(k-1) fold combinations for exhaustive evaluation
+
+**Output:**
+- Individual fold logs: `logs/{experiment_name}_fold{N}.log`
+- Aggregated results: `results/{experiment_name}_kfold_results.json`
+- Summary statistics: mean ± std for test/val loss and MAE across all folds
+
+**Example Results Structure:**
+```json
+{
+  "summary": {
+    "n_folds": 5,
+    "test_loss_mean": 0.0523,
+    "test_loss_std": 0.0087,
+    "test_mae_mean": 0.0342,
+    "test_mae_std": 0.0051
+  },
+  "fold_results": [
+    {
+      "fold_number": 0,
+      "test_idx": 4,
+      "val_idx": 3,
+      "test_loss": 0.0515,
+      "test_mae": 0.0338,
+      "val_loss": 0.0487,
+      "val_mae": 0.0312
+    },
+    ...
+  ]
+}
+```
+
+## Visualization System
+
+**Two-Tier Approach**: Real-time monitoring during training + comprehensive post-training prediction analysis.
+
+### Tier 1: Real-Time Training Monitoring (Grafana + Prometheus)
+
+Monitor training progress in real-time while models train.
+
+```bash
+# Start monitoring stack
+docker compose up -d grafana prometheus pushgateway
+
+# Access Grafana dashboard
+open http://localhost:3000
+# Default credentials: admin / admin
+```
+
+**Monitors**:
+- Training/validation loss curves
+- Learning rate schedules
+- GPU/CPU usage and power consumption
+- Training speed (samples/sec)
+- System resource metrics
+
+**Use case**: Watch training progress, detect overfitting early, monitor resource usage
+
+### Tier 2: Post-Training Prediction Analysis (Automatic)
+
+Comprehensive static plots and HTML reports generated **automatically** after training completes.
+
+```bash
+# Train any model - visualizations automatically generated
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --epochs 50
+
+# Results saved to: results/{experiment_name}/
+```
+
+**Generated Files**:
+```
+results/LSTM_btc_eur_5m_20251213_143022/
+├── single_step_predictions.png      # Ground truth vs predictions
+├── error_analysis.png               # Error diagnostics (3 subplots per feature)
+├── prediction_intervals.png         # Predictions with 95% confidence intervals
+├── metrics.txt                      # Performance metrics (MAE, RMSE, R², MAPE)
+└── LSTM_btc_eur_5m_20251213_143022_report.html  # Interactive HTML report
+```
+
+**For multi-step predictions** (horizon > 1):
+```
+results/LSTM_btc_eur_5m_20251213_143022/
+├── multi_step_predictions.png       # 6 trajectory examples
+├── horizon_performance.png          # MAE/RMSE vs forecast horizon
+├── error_analysis.png               # Comprehensive error diagnostics
+├── metrics.txt                      # Performance metrics
+└── LSTM_btc_eur_5m_20251213_143022_report.html  # HTML report
+```
+
+### Visualization Features
+
+**Single-Step Predictions**:
+- Ground truth vs predicted overlay for each feature
+- Per-feature MAE, RMSE, and correlation
+- Automatic subsampling for large datasets (default: 1000 points)
+
+**Multi-Step Trajectory Predictions**:
+- Multiple forecast trajectory examples (default: 6)
+- All features overlaid with distinct colors
+- Per-example MAE displayed
+
+**Error Analysis** (3-panel per feature):
+1. **Error time series**: Residuals over time with shaded regions
+2. **Error distribution**: Histogram with fitted normal distribution
+3. **Scatter plot**: Actual vs Predicted with perfect prediction line and R²
+
+**Horizon Performance**:
+- MAE and RMSE degradation across forecast horizon steps
+- Feature-wise comparison
+- Identifies at which horizon step predictions degrade
+
+**Prediction Intervals**:
+- Empirical 95% confidence intervals (configurable)
+- Based on residual percentiles
+- Visualizes prediction uncertainty
+
+**HTML Report**:
+- Self-contained single file (all images base64-embedded)
+- Professional styling with gradients and responsive design
+- Experiment configuration summary
+- All metrics in sortable tables
+- All plots embedded
+- **Open in browser for best experience!**
+
+### Manual Visualization
+
+```python
+from visualization import analyze_predictions
+
+vis_results = analyze_predictions(
+    model=trained_model,
+    test_dataset=test_dataset,
+    experiment_name="my_experiment",
+    output_dir="results/",
+    feature_names=["close", "volume"],
+    denormalize_fn=my_denorm_function,  # Optional
+    save_html_report=True
+)
+
+print(f"HTML Report: {vis_results['html_report']}")
+print(f"Metrics: {vis_results['metrics']}")
+```
+
+### Multivariate Prediction Visualization
+
+For multivariate predictions (multiple target features), visualizations automatically handle:
+- Feature-wise error analysis (separate panel per feature)
+- Color-coded multi-feature trajectory plots
+- Per-feature metrics (MAE, RMSE, R², MAPE)
+- Feature comparison across forecast horizon
+
+**Example** (predicting close + volume):
+```bash
+docker compose exec forcasttraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --target-columns close volume \
+  --epochs 50
+
+# Generates:
+#   - 2-panel error analysis (close + volume)
+#   - Multi-feature trajectory plots (both overlaid)
+#   - Per-feature metrics in HTML report
+```
+
+### K-Fold Cross-Validation Visualizations
+
+K-fold training generates aggregated results across folds:
+
+```bash
+docker compose exec forcasttraining python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model MLP \
+  --use-kfold \
+  --n-folds 5 \
+  --run-all-folds
+
+# Generates:
+#   results/{experiment_name}_kfold_results.json
+#   - Summary statistics (mean ± std across folds)
+#   - Per-fold metrics
+#   - Best fold identification
+```
+
+### Customization
+
+**Custom denormalization**:
+```python
+def denormalize_fn(data):
+    # Your denormalization logic
+    return data * std + mean
+
+analyze_predictions(..., denormalize_fn=denormalize_fn)
+```
+
+**Custom confidence levels**:
+```python
+from visualization import plot_prediction_intervals
+
+plot_prediction_intervals(
+    actual, predicted,
+    confidence=0.99,  # 99% CI instead of 95%
+    save_path="results/ci_99.png"
+)
+```
+
+**Selective plots**:
+```python
+from visualization import generate_report
+
+generate_report(
+    experiment_name="custom",
+    actual=actual,
+    predicted=predicted,
+    output_dir="results/",
+    feature_names=["close"],
+    metadata={
+        "model": "LSTM",
+        "epochs": 100,
+        "batch_size": 32
+    }
+)
+```
+
+### Visualization Tips
+
+1. **Always denormalize** for interpretable scales
+2. **Check error distributions** - should be ~normal for well-calibrated models
+3. **Monitor horizon performance** - identifies where forecast difficulty begins
+4. **Use HTML reports** for sharing with collaborators
+5. **Confidence intervals** show prediction uncertainty
+6. **Error scatter plots** reveal systematic biases (points off diagonal)
+
+### Documentation
+
+Detailed visualization documentation: `visualization/README.md`
 
 ## Design Principles
 
