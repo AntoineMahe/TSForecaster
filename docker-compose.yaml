@@ -24,8 +24,8 @@ services:
         volumes:
             # Mount code for development
             - ./:/app
-            # Mount RSS boat data (read-only)
-            - /home/nol/Data/bibliothèque/These_Home/Workspace/rss_boat_paper:/app/data/rss_boat:ro
+            # Mount external data directory (read-only) - configure EXTERNAL_DATA_PATH in .env if needed
+            - ${EXTERNAL_DATA_PATH}:/app/data/external:ro
             # Persistent volumes for outputs
             - ./logs:/app/logs
             - ./checkpoints:/app/checkpoints
