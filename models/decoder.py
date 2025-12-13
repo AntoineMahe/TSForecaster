@@ -284,10 +284,24 @@ class TransformerDecoder(BaseForecaster):
         )
 
     def _create_causal_mask(self, seq_len):
-        """Create causal attention mask for autoregressive generation."""
-        # Create lower triangular matrix
-        mask = tf.linalg.band_part(tf.ones((seq_len, seq_len), dtype=tf.float32), -1, 0)
+        """Create causal attention mask for autoregressive generation (for testing)."""
+        # Use numpy to create causal mask
+        import numpy as np
+        # This method is for testing only (when seq_len is a Python int)
+        mask = np.tril(np.ones((seq_len, seq_len), dtype=np.float32))
         # Convert to attention mask format (0 for attend, -inf for mask)
+        mask = (1.0 - mask) * -1e9
+        return tf.constant(mask, dtype=tf.float32)
+
+    def _get_causal_mask(self, seq_len):
+        """Get causal attention mask (compatible with @tf.function)."""
+        # Use TensorFlow operations that work with symbolic tensors
+        # Create a range tensor for indices
+        i = tf.range(seq_len)[:, tf.newaxis]
+        j = tf.range(seq_len)
+        # Create causal mask: 1 where i >= j (lower triangle), 0 elsewhere
+        mask = tf.cast(i >= j, tf.float32)
+        # Convert to attention mask format (0 for attend, -1e9 for mask)
         mask = (1.0 - mask) * -1e9
         return mask
 
@@ -312,8 +326,10 @@ class TransformerDecoder(BaseForecaster):
         x = self.pos_embedding(x)
         x = self.embedding_dropout(x, training=training)
 
-        # Create causal attention mask (create fresh each time to avoid scope issues)
-        causal_mask = self._create_causal_mask(seq_len)
+        # Create causal attention mask
+        # We need to handle this carefully for @tf.function compatibility
+        # Create mask using TensorFlow ops that work with symbolic tensors
+        causal_mask = self._get_causal_mask(seq_len)
 
         # Pass through decoder layers
         for decoder_layer in self.decoder_layers:

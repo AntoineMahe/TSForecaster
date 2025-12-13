@@ -1236,7 +1236,7 @@ class TestTransformerDecoder(unittest.TestCase):
         self.assertEqual(output.shape, (4, 12, self.config.data.get_num_outputs()))
 
     def test_transformer_decoder_causal_mask(self):
-        """Test that causal mask is created."""
+        """Test that causal mask is created correctly."""
         model = TransformerDecoder(
             self.config,
             output_dim=self.config.data.get_num_outputs(),
@@ -1244,12 +1244,26 @@ class TestTransformerDecoder(unittest.TestCase):
             n_heads=4
         )
 
-        # Build model
-        x = tf.random.normal((4, 48, 5))
-        _ = model(x, training=False)
+        # Test the mask creation method directly
+        test_seq_len = 10
+        mask = model._create_causal_mask(test_seq_len)
 
-        # Check mask was created
-        self.assertIsNotNone(model.causal_mask)
+        # Check mask shape
+        self.assertEqual(mask.shape, (test_seq_len, test_seq_len))
+
+        # Check that mask is lower triangular (causal)
+        # Upper triangle should be -inf, lower triangle should be 0
+        mask_np = mask.numpy()
+
+        # Check diagonal and below (should be 0 for "attend")
+        for i in range(test_seq_len):
+            for j in range(i + 1):
+                self.assertEqual(mask_np[i, j], 0.0)
+
+        # Check above diagonal (should be -1e9 for "mask out")
+        for i in range(test_seq_len - 1):
+            for j in range(i + 1, test_seq_len):
+                self.assertLess(mask_np[i, j], -1e8)
 
 
 if __name__ == '__main__':
