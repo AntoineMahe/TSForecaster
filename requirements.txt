@@ -1,7 +1,5 @@
 # Database - timeseriesdb package (shared with pytrading)
-# Installed via volume mount at runtime (see docker-compose.yaml)
-psycopg[binary]>=3.2.0
-python-dotenv>=1.0.0
+git+https://github.com/AntoineMahe/timeseriesdb.git@v0.1.0
 
 # TensorFlow and Deep Learning
 tensorflow>=2.15.0

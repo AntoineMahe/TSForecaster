@@ -2,24 +2,22 @@ FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
 
 WORKDIR /app
 
-# Install system dependencies for PostgreSQL
+# Install system dependencies for PostgreSQL and git
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first for better layer caching
 COPY requirements.txt .
 
-# Install Python dependencies (as root before user creation)
+# Install Python dependencies (includes timeseriesdb from git)
 RUN pip install --no-cache-dir -r requirements.txt
 
 # The base image already has ubuntu:ubuntu user with UID/GID 1000:1000
 # Create directories with correct permissions
 RUN mkdir -p /app/logs /app/checkpoints /app/results && \
     chown -R ubuntu:ubuntu /app
-
-# Note: timeseriesdb will be installed at runtime via volume mount
-# See docker-compose.yaml entrypoint command
 
 # Copy application code
 COPY . .
