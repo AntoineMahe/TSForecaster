@@ -35,6 +35,8 @@ UNIT_TEST_FILES = [
     'tests/test_continuous_rnn_trainer.py',
     'tests/test_multistep_evaluation.py',
     'tests/test_data_loaders.py',
+    'tests/test_kfold.py',
+    'tests/test_visualization.py',
 ]
 
 def print_header(text: str):
