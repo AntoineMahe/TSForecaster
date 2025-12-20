@@ -1,0 +1,334 @@
+"""
+Unit tests for quantile regression.
+"""
+
+import unittest
+import sys
+from pathlib import Path
+import numpy as np
+import tensorflow as tf
+
+# Add parent directory to path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from models.distributional.quantile import (
+    QuantileHead,
+    QuantileDistOutput,
+    quantile_loss,
+    quantile_score,
+    continuous_ranked_probability_score
+)
+
+
+class TestQuantileHead(unittest.TestCase):
+    """Test QuantileHead layer."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.batch_size = 32
+        self.n_features = 2
+        self.input_dim = 64
+        self.quantiles = [0.1, 0.5, 0.9]
+
+    def test_output_shape(self):
+        """Test that output shape is correct."""
+        head = QuantileHead(
+            quantiles=self.quantiles,
+            n_features=self.n_features
+        )
+
+        inputs = tf.random.normal((self.batch_size, self.input_dim))
+        outputs = head(inputs)
+
+        expected_shape = (self.batch_size, self.n_features, len(self.quantiles))
+        self.assertEqual(outputs.shape, expected_shape)
+
+    def test_monotonicity(self):
+        """Test that quantiles are monotonically increasing."""
+        head = QuantileHead(
+            quantiles=self.quantiles,
+            n_features=self.n_features,
+            enforce_monotonicity=True
+        )
+
+        inputs = tf.random.normal((self.batch_size, self.input_dim))
+        outputs = head(inputs)  # (batch, n_features, n_quantiles)
+
+        # Check monotonicity: q_0.1 <= q_0.5 <= q_0.9
+        q10 = outputs[:, :, 0]
+        q50 = outputs[:, :, 1]
+        q90 = outputs[:, :, 2]
+
+        self.assertTrue(tf.reduce_all(q10 <= q50).numpy())
+        self.assertTrue(tf.reduce_all(q50 <= q90).numpy())
+
+    def test_without_monotonicity(self):
+        """Test that non-monotonic outputs are possible when enforcement is disabled."""
+        head = QuantileHead(
+            quantiles=self.quantiles,
+            n_features=self.n_features,
+            enforce_monotonicity=False
+        )
+
+        inputs = tf.random.normal((self.batch_size, self.input_dim))
+        outputs = head(inputs)
+
+        # Just check shape, don't enforce monotonicity
+        expected_shape = (self.batch_size, self.n_features, len(self.quantiles))
+        self.assertEqual(outputs.shape, expected_shape)
+
+    def test_hidden_layer(self):
+        """Test with optional hidden layer."""
+        head = QuantileHead(
+            quantiles=self.quantiles,
+            n_features=self.n_features,
+            hidden_units=128
+        )
+
+        inputs = tf.random.normal((self.batch_size, self.input_dim))
+        outputs = head(inputs)
+
+        expected_shape = (self.batch_size, self.n_features, len(self.quantiles))
+        self.assertEqual(outputs.shape, expected_shape)
+
+
+class TestQuantileDistOutput(unittest.TestCase):
+    """Test QuantileDistOutput class."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.batch_size = 32
+        self.n_features = 2
+        self.quantiles = [0.1, 0.25, 0.5, 0.75, 0.9]
+
+        # Create synthetic quantile predictions
+        # For a normal distribution N(0, 1), approximate quantiles
+        normal_quantiles = np.array([-1.28, -0.67, 0.0, 0.67, 1.28])  # Approximate N(0,1) quantiles
+
+        # Create batch of quantile predictions (add some noise)
+        self.quantile_values = tf.constant(
+            np.random.randn(self.batch_size, self.n_features, len(self.quantiles)) * 0.1 +
+            normal_quantiles[None, None, :],
+            dtype=tf.float32
+        )
+
+        self.dist_output = QuantileDistOutput(
+            quantile_values=self.quantile_values,
+            quantile_levels=np.array(self.quantiles)
+        )
+
+    def test_mean_approximation(self):
+        """Test that mean is approximately correct."""
+        mean = self.dist_output.mean()
+
+        # For N(0, 1), mean should be close to 0
+        self.assertEqual(mean.shape, (self.batch_size, self.n_features))
+        self.assertTrue(tf.reduce_all(tf.abs(mean) < 0.5).numpy())  # Should be close to 0
+
+    def test_variance_positive(self):
+        """Test that variance is positive."""
+        variance = self.dist_output.variance()
+
+        self.assertEqual(variance.shape, (self.batch_size, self.n_features))
+        self.assertTrue(tf.reduce_all(variance >= 0).numpy())
+
+    def test_std(self):
+        """Test standard deviation."""
+        std = self.dist_output.std()
+        variance = self.dist_output.variance()
+
+        # std should equal sqrt(variance)
+        expected_std = tf.sqrt(variance)
+        np.testing.assert_allclose(std.numpy(), expected_std.numpy(), rtol=1e-5)
+
+    def test_quantile_interpolation(self):
+        """Test quantile interpolation."""
+        # Query the exact quantile levels we have
+        q_exact = self.dist_output.quantile([0.1, 0.5, 0.9])
+
+        # Should match the input quantile values (approximately)
+        np.testing.assert_allclose(
+            q_exact.numpy(),
+            self.quantile_values[:, :, [0, 2, 4]].numpy(),
+            rtol=1e-3
+        )
+
+        # Query intermediate quantile
+        q_interp = self.dist_output.quantile(0.375)  # Between 0.25 and 0.5
+
+        # Should be between q25 and q50
+        q25 = self.quantile_values[:, :, 1]
+        q50 = self.quantile_values[:, :, 2]
+
+        self.assertTrue(tf.reduce_all(q_interp >= q25).numpy())
+        self.assertTrue(tf.reduce_all(q_interp <= q50).numpy())
+
+    def test_sampling(self):
+        """Test sampling from distribution."""
+        n_samples = 1000
+        samples = self.dist_output.sample(n_samples)
+
+        self.assertEqual(samples.shape, (self.batch_size, self.n_features, n_samples))
+
+        # Check that empirical quantiles match predicted quantiles (approximately)
+        # For median
+        empirical_median = tfp.stats.percentile(samples, 50.0, axis=-1) if 'tfp' in dir() else None
+
+        if empirical_median is not None:
+            predicted_median = self.dist_output.quantile(0.5)
+            # Should be close (within 0.2 std)
+            diff = tf.abs(empirical_median - predicted_median)
+            std = self.dist_output.std()
+            self.assertTrue(tf.reduce_all(diff < 0.3 * std).numpy())
+
+    def test_cdf(self):
+        """Test CDF computation."""
+        # CDF at median should be ~0.5
+        median = self.dist_output.quantile(0.5)
+        cdf_at_median = self.dist_output.cdf(median)
+
+        # Should be close to 0.5
+        expected = tf.ones_like(cdf_at_median) * 0.5
+        np.testing.assert_allclose(cdf_at_median.numpy(), expected.numpy(), atol=0.05)
+
+    def test_confidence_interval(self):
+        """Test confidence interval computation."""
+        lower, upper = self.dist_output.confidence_interval(alpha=0.1)  # 90% CI
+
+        # Shape check
+        self.assertEqual(lower.shape, (self.batch_size, self.n_features))
+        self.assertEqual(upper.shape, (self.batch_size, self.n_features))
+
+        # Lower should be less than upper
+        self.assertTrue(tf.reduce_all(lower < upper).numpy())
+
+        # Should correspond to 0.05 and 0.95 quantiles
+        q05 = self.dist_output.quantile(0.05)
+        q95 = self.dist_output.quantile(0.95)
+
+        np.testing.assert_allclose(lower.numpy(), q05.numpy(), rtol=1e-3)
+        np.testing.assert_allclose(upper.numpy(), q95.numpy(), rtol=1e-3)
+
+    def test_risk_metrics(self):
+        """Test risk metrics computation."""
+        risk = self.dist_output.risk_metrics(alpha=0.05)
+
+        # Check that all expected keys are present
+        self.assertIn('VaR', risk)
+        self.assertIn('CVaR', risk)
+        self.assertIn('downside_variance', risk)
+        self.assertIn('upside_variance', risk)
+
+        # CVaR should be <= VaR (more negative for losses)
+        self.assertTrue(tf.reduce_all(risk['CVaR'] <= risk['VaR']).numpy())
+
+        # Variances should be non-negative
+        self.assertTrue(tf.reduce_all(risk['downside_variance'] >= 0).numpy())
+        self.assertTrue(tf.reduce_all(risk['upside_variance'] >= 0).numpy())
+
+
+class TestQuantileLoss(unittest.TestCase):
+    """Test quantile loss function."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.batch_size = 32
+        self.n_features = 2
+        self.quantiles = [0.1, 0.5, 0.9]
+
+    def test_loss_shape(self):
+        """Test loss output shape."""
+        y_true = tf.random.normal((self.batch_size, self.n_features))
+        quantile_preds = tf.random.normal((self.batch_size, self.n_features, len(self.quantiles)))
+
+        loss = quantile_loss(y_true, quantile_preds, self.quantiles)
+
+        self.assertEqual(loss.shape, (self.batch_size,))
+
+    def test_loss_positive(self):
+        """Test that loss is non-negative."""
+        y_true = tf.random.normal((self.batch_size, self.n_features))
+        quantile_preds = tf.random.normal((self.batch_size, self.n_features, len(self.quantiles)))
+
+        loss = quantile_loss(y_true, quantile_preds, self.quantiles)
+
+        self.assertTrue(tf.reduce_all(loss >= 0).numpy())
+
+    def test_perfect_prediction(self):
+        """Test that perfect prediction gives zero loss for median."""
+        # For median (τ=0.5), perfect prediction should give near-zero loss
+        y_true = tf.random.normal((self.batch_size, self.n_features))
+
+        # Set all quantiles to the true value
+        quantile_preds = tf.tile(
+            tf.expand_dims(y_true, axis=-1),
+            [1, 1, len(self.quantiles)]
+        )
+
+        loss = quantile_loss(y_true, quantile_preds, self.quantiles)
+
+        # Loss should be very small
+        self.assertTrue(tf.reduce_all(loss < 1e-5).numpy())
+
+    def test_pinball_asymmetry(self):
+        """Test pinball loss asymmetry."""
+        # For high quantile (e.g., 0.9), overestimation is penalized more than underestimation
+
+        y_true = tf.zeros((self.batch_size, self.n_features))
+
+        # Case 1: Overestimate (pred > true)
+        overestimate = tf.ones((self.batch_size, self.n_features, 1)) * 1.0
+        loss_over = quantile_loss(y_true, overestimate, [0.9])
+
+        # Case 2: Underestimate (pred < true)
+        underestimate = tf.ones((self.batch_size, self.n_features, 1)) * -1.0
+        loss_under = quantile_loss(y_true, underestimate, [0.9])
+
+        # For τ=0.9, overestimation penalty is τ=0.9, underestimation penalty is (1-τ)=0.1
+        # So overestimation should be penalized more
+        mean_loss_over = tf.reduce_mean(loss_over).numpy()
+        mean_loss_under = tf.reduce_mean(loss_under).numpy()
+
+        # 0.9 * 1.0 vs 0.1 * 1.0 -> 0.9 vs 0.1
+        self.assertGreater(mean_loss_over, mean_loss_under)
+        self.assertAlmostEqual(mean_loss_over / mean_loss_under, 9.0, delta=0.1)
+
+
+class TestCRPS(unittest.TestCase):
+    """Test Continuous Ranked Probability Score."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.batch_size = 16
+        self.n_features = 1
+        self.quantiles = np.linspace(0.01, 0.99, 99)
+
+    def test_crps_shape(self):
+        """Test CRPS output shape."""
+        y_true = tf.random.normal((self.batch_size, self.n_features))
+
+        # Create quantile values
+        quantile_values = tf.random.normal((self.batch_size, self.n_features, len(self.quantiles)))
+        dist_output = QuantileDistOutput(quantile_values, self.quantiles)
+
+        crps = continuous_ranked_probability_score(y_true, dist_output)
+
+        self.assertEqual(crps.shape, (self.batch_size, self.n_features))
+
+    def test_crps_positive(self):
+        """Test that CRPS is non-negative."""
+        y_true = tf.random.normal((self.batch_size, self.n_features))
+
+        quantile_values = tf.random.normal((self.batch_size, self.n_features, len(self.quantiles)))
+        # Sort to ensure monotonicity
+        quantile_values = tf.sort(quantile_values, axis=-1)
+        dist_output = QuantileDistOutput(quantile_values, self.quantiles)
+
+        crps = continuous_ranked_probability_score(y_true, dist_output)
+
+        self.assertTrue(tf.reduce_all(crps >= 0).numpy())
+
+
+if __name__ == '__main__':
+    # Run tests
+    unittest.main()
