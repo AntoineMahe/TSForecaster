@@ -70,8 +70,34 @@ class PERTrainer(Trainer):
         with tf.GradientTape() as tape:
             predictions = self.model(x, training=True)
 
-            # Compute per-sample losses (not reduced)
-            per_sample_losses = tf.keras.losses.mean_squared_error(y, predictions)
+            if self.is_distributional:
+                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                from models.distributional.quantile import quantile_loss
+
+                horizon = tf.shape(predictions)[1]
+                batch_size = tf.shape(predictions)[0]
+
+                # Compute per-sample quantile losses for each horizon
+                per_sample_losses_per_horizon = []
+                for h in tf.range(horizon):
+                    preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
+                    targets_h = y[:, h, :]  # (batch, features)
+                    # quantile_loss returns per-sample losses (batch,)
+                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                    per_sample_losses_per_horizon.append(loss_h)
+
+                # Average across horizons: (batch,)
+                per_sample_losses = tf.reduce_mean(tf.stack(per_sample_losses_per_horizon, axis=1), axis=1)
+
+                # Use median for MAE metric
+                quantiles = self.model.dist_head.quantiles
+                median_idx = tf.argmin(tf.abs(quantiles - 0.5))
+                median_preds = predictions[:, :, :, median_idx]
+            else:
+                # Standard point-estimate models
+                # Compute per-sample losses (not reduced)
+                per_sample_losses = tf.keras.losses.mean_squared_error(y, predictions)
+                median_preds = predictions
 
             # Apply importance sampling weights
             weighted_losses = per_sample_losses * weights
@@ -87,7 +113,7 @@ class PERTrainer(Trainer):
 
         # Update metrics
         self.train_loss_metric.update_state(loss)
-        self.train_mae_metric.update_state(y, predictions)
+        self.train_mae_metric.update_state(y, median_preds)
 
         # Return errors for priority update (use sqrt(MSE) as TD-error proxy)
         errors = tf.sqrt(per_sample_losses + self.per_epsilon)

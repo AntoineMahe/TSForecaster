@@ -16,6 +16,8 @@ import numpy as np
 from monitoring.training_metrics import TrainingMetrics
 from monitoring.power_metrics import PowerMetrics
 from experiment_manager import ExperimentManager, ExperimentStatus
+from models.distributional.base import DistributionalModel
+from models.distributional.quantile import quantile_loss
 
 
 class Trainer:
@@ -37,6 +39,9 @@ class Trainer:
         self.model = model
         self.config = config
         self.logger = logging.getLogger(self.__class__.__name__)
+
+        # Check if model is distributional
+        self.is_distributional = isinstance(model, DistributionalModel)
 
         # Setup optimizer
         self.optimizer = self._create_optimizer()
@@ -177,6 +182,10 @@ class Trainer:
 
     def _create_loss_function(self):
         """Create loss function from config."""
+        # For distributional models, we handle loss in train_step directly
+        if self.is_distributional:
+            return None  # Will use quantile_loss in train_step
+
         loss_name = self.config.training.loss.lower()
 
         if loss_name in ['mse', 'l2']:
@@ -327,7 +336,31 @@ class Trainer:
         """
         with tf.GradientTape() as tape:
             predictions = self.model(x, training=True)
-            loss = self.loss_fn(y, predictions)
+
+            if self.is_distributional:
+                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                # Compute quantile loss for each horizon step
+                horizon = tf.shape(predictions)[1]
+                losses = []
+
+                for h in tf.range(horizon):
+                    preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
+                    targets_h = y[:, h, :]  # (batch, features)
+                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                    losses.append(loss_h)
+
+                # Average loss across horizons
+                loss = tf.reduce_mean(tf.stack(losses))
+
+                # For MAE metric, use median (50th percentile) predictions
+                # Find index of median quantile
+                quantiles = self.model.dist_head.quantiles
+                median_idx = tf.argmin(tf.abs(quantiles - 0.5))
+                median_preds = predictions[:, :, :, median_idx]  # (batch, horizon, features)
+            else:
+                # Standard point-estimate models
+                loss = self.loss_fn(y, predictions)
+                median_preds = predictions
 
         # Compute gradients
         gradients = tape.gradient(loss, self.model.trainable_variables)
@@ -337,7 +370,7 @@ class Trainer:
 
         # Update metrics
         self.train_loss_metric.update_state(loss)
-        self.train_mae_metric.update_state(y, predictions)
+        self.train_mae_metric.update_state(y, median_preds)
 
         return loss
 
@@ -354,11 +387,31 @@ class Trainer:
             loss: Scalar loss value
         """
         predictions = self.model(x, training=False)
-        loss = self.loss_fn(y, predictions)
+
+        if self.is_distributional:
+            # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+            horizon = tf.shape(predictions)[1]
+            losses = []
+
+            for h in tf.range(horizon):
+                preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
+                targets_h = y[:, h, :]  # (batch, features)
+                loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                losses.append(loss_h)
+
+            loss = tf.reduce_mean(tf.stack(losses))
+
+            # Use median predictions for MAE metric
+            quantiles = self.model.dist_head.quantiles
+            median_idx = tf.argmin(tf.abs(quantiles - 0.5))
+            median_preds = predictions[:, :, :, median_idx]
+        else:
+            loss = self.loss_fn(y, predictions)
+            median_preds = predictions
 
         # Update metrics
         self.val_loss_metric.update_state(loss)
-        self.val_mae_metric.update_state(y, predictions)
+        self.val_mae_metric.update_state(y, median_preds)
 
         return loss
 

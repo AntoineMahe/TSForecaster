@@ -87,7 +87,24 @@ class GRADTrainer(Trainer):
                 pred_i = self.model(x_i, training=True)
                 # Ensure consistent dtypes
                 y_i = tf.cast(y_i, pred_i.dtype)
-                loss_i = tf.reduce_mean(tf.square(y_i - pred_i))
+
+                if self.is_distributional:
+                    # For distributional models: pred_i = (1, horizon, features, n_quantiles)
+                    from models.distributional.quantile import quantile_loss
+
+                    horizon = tf.shape(pred_i)[1]
+                    losses_per_horizon = []
+
+                    for h in tf.range(horizon):
+                        preds_h = pred_i[:, h, :, :]  # (1, features, n_quantiles)
+                        targets_h = y_i[:, h, :]  # (1, features)
+                        loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                        losses_per_horizon.append(loss_h)
+
+                    loss_i = tf.reduce_mean(tf.stack(losses_per_horizon))
+                else:
+                    # Standard MSE loss
+                    loss_i = tf.reduce_mean(tf.square(y_i - pred_i))
 
             # Compute gradients
             grads = tape.gradient(loss_i, self.model.trainable_variables)
@@ -165,8 +182,34 @@ class GRADTrainer(Trainer):
             predictions = self.model(x, training=True)
             # Ensure consistent dtypes
             y = tf.cast(y, predictions.dtype)
-            # Per-sample losses
-            sample_losses = tf.reduce_mean(tf.square(y - predictions), axis=[1, 2])
+
+            if self.is_distributional:
+                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                from models.distributional.quantile import quantile_loss
+
+                horizon = tf.shape(predictions)[1]
+                batch_size = tf.shape(predictions)[0]
+
+                # Compute per-sample losses for each horizon
+                per_sample_losses_per_horizon = []
+                for h in tf.range(horizon):
+                    preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
+                    targets_h = y[:, h, :]  # (batch, features)
+                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                    per_sample_losses_per_horizon.append(loss_h)
+
+                # Average across horizons: (batch,)
+                sample_losses = tf.reduce_mean(tf.stack(per_sample_losses_per_horizon, axis=1), axis=1)
+
+                # Use median for MAE metric
+                quantiles = self.model.dist_head.quantiles
+                median_idx = tf.argmin(tf.abs(quantiles - 0.5))
+                median_preds = predictions[:, :, :, median_idx]
+            else:
+                # Per-sample losses (MSE reduced over horizon and features)
+                sample_losses = tf.reduce_mean(tf.square(y - predictions), axis=[1, 2])
+                median_preds = predictions
+
             # Weighted loss
             weighted_loss = tf.reduce_mean(weights * sample_losses)
 
@@ -176,7 +219,7 @@ class GRADTrainer(Trainer):
 
         # Update metrics (unweighted for fair comparison)
         self.train_loss_metric.update_state(sample_losses)
-        self.train_mae_metric.update_state(y, predictions)
+        self.train_mae_metric.update_state(y, median_preds)
 
         return weighted_loss
 

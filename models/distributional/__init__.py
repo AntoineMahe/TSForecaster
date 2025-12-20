@@ -10,6 +10,13 @@ Supports multiple distribution types:
 
 from models.distributional.base import DistributionalOutput, DistributionalModel
 from models.distributional.quantile import QuantileHead, QuantileDistOutput, quantile_loss
+from models.distributional.wrappers import (
+    DistributionalForecaster,
+    create_distributional_model,
+    make_distributional_attention,
+    make_distributional_informer,
+    make_distributional_decoder,
+)
 
 __all__ = [
     'DistributionalOutput',
@@ -17,4 +24,9 @@ __all__ = [
     'QuantileHead',
     'QuantileDistOutput',
     'quantile_loss',
+    'DistributionalForecaster',
+    'create_distributional_model',
+    'make_distributional_attention',
+    'make_distributional_informer',
+    'make_distributional_decoder',
 ]

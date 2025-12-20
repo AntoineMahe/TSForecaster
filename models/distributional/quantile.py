@@ -233,10 +233,18 @@ class QuantileDistOutput(DistributionalOutput):
 
         q = np.array(q)
 
+        # Get batch and feature dimensions
+        batch_size = tf.shape(self.quantile_values)[0]
+        n_features = self.quantile_values.shape[1]
+        n_points = len(q)
+
+        # Create tensor with shape (batch, n_features, n_points) by broadcasting
+        q_tensor = tf.constant(q, dtype=tf.float32)  # (n_points,)
+        q_tensor = tf.reshape(q_tensor, (1, 1, n_points))  # (1, 1, n_points)
+        q_tensor = tf.tile(q_tensor, [batch_size, n_features, 1])  # (batch, n_features, n_points)
+
         # Interpolate
-        result = self._inverse_cdf_interpolate(
-            tf.constant(q, dtype=tf.float32)[None, None, :]
-        )  # (batch, n_features, len(q))
+        result = self._inverse_cdf_interpolate(q_tensor)  # (batch, n_features, n_points)
 
         if squeeze:
             result = tf.squeeze(result, axis=-1)  # (batch, n_features)
@@ -248,55 +256,63 @@ class QuantileDistOutput(DistributionalOutput):
         Interpolate inverse CDF (quantile function) at values u.
 
         Args:
-            u: Values in [0, 1], shape (..., n_points)
+            u: Values in [0, 1], shape (batch, n_features, n_points)
 
         Returns:
-            Interpolated quantile values, same shape as u
+            Interpolated quantile values, shape (batch, n_features, n_points)
         """
         # Use tf.searchsorted + linear interpolation
         # Find indices where u would be inserted in quantile_levels
 
-        q_levels = tf.constant(self.quantile_levels, dtype=tf.float32)
+        q_levels = tf.constant(self.quantile_levels, dtype=tf.float32)  # (n_quantiles,)
         q_values = self.quantile_values  # (batch, n_features, n_quantiles)
 
-        # Expand dimensions for broadcasting
-        u_expanded = tf.expand_dims(u, axis=-2)  # (..., 1, n_points)
-        q_levels_expanded = q_levels[None, :]  # (1, n_quantiles)
-
-        # Find insertion indices
-        # idx such that q_levels[idx-1] <= u < q_levels[idx]
-        indices = tf.searchsorted(q_levels_expanded, u_expanded, side='right')  # (..., n_quantiles, n_points)
-
-        # Clip to valid range [1, n_quantiles-1]
-        # idx=0 means u < q_levels[0], idx=n_quantiles means u >= q_levels[-1]
-        indices = tf.clip_by_value(indices, 1, self.n_quantiles - 1)
-
-        # Get lower and upper quantile levels and values
         batch_size = tf.shape(q_values)[0]
         n_features = q_values.shape[1]
         n_points = tf.shape(u)[-1]
 
-        # Gather indices for lower and upper bounds
+        # For each (batch, feature, point), find where it falls in q_levels
+        # Flatten to (batch * n_features * n_points,)
+        u_flat = tf.reshape(u, [-1])  # (batch * n_features * n_points,)
+
+        # searchsorted: sorted_sequence must be 1D, values can be any shape
+        # q_levels: (n_quantiles,), u_flat: (batch * n_features * n_points,)
+        indices_flat = tf.searchsorted(q_levels, u_flat, side='right')  # (batch * n_features * n_points,)
+
+        # Clip to valid range [1, n_quantiles-1]
+        indices_flat = tf.clip_by_value(indices_flat, 1, self.n_quantiles - 1)
+
+        # Reshape back to (batch, n_features, n_points)
+        indices = tf.reshape(indices_flat, (batch_size, n_features, n_points))
+
+        # Get lower and upper indices
         indices_lower = indices - 1  # (batch, n_features, n_points)
         indices_upper = indices      # (batch, n_features, n_points)
 
-        # Gather quantile levels
-        q_levels_lower = tf.gather(q_levels, indices_lower)
-        q_levels_upper = tf.gather(q_levels, indices_upper)
+        # Gather quantile levels for lower and upper bounds
+        q_levels_lower = tf.gather(q_levels, indices_lower)  # (batch, n_features, n_points)
+        q_levels_upper = tf.gather(q_levels, indices_upper)  # (batch, n_features, n_points)
 
-        # Gather quantile values (need to handle batch dimension)
-        # Reshape for gather
-        q_values_flat = tf.reshape(q_values, (batch_size * n_features, self.n_quantiles))
-        indices_flat_lower = tf.reshape(indices_lower, (batch_size * n_features, n_points))
-        indices_flat_upper = tf.reshape(indices_upper, (batch_size * n_features, n_points))
+        # Gather quantile values
+        # We need to gather from q_values (batch, n_features, n_quantiles)
+        # using indices (batch, n_features, n_points)
 
-        # Batch gather
-        q_values_lower_flat = tf.gather(q_values_flat, indices_flat_lower, batch_dims=1)
-        q_values_upper_flat = tf.gather(q_values_flat, indices_flat_upper, batch_dims=1)
+        # Use tf.gather_nd for multi-dimensional gathering
+        # Create indices for gather_nd: (batch, n_features, n_points, 3)
+        # where the last dimension is [batch_idx, feature_idx, quantile_idx]
 
-        # Reshape back
-        q_values_lower = tf.reshape(q_values_lower_flat, (batch_size, n_features, n_points))
-        q_values_upper = tf.reshape(q_values_upper_flat, (batch_size, n_features, n_points))
+        batch_indices = tf.range(batch_size)[:, None, None]  # (batch, 1, 1)
+        batch_indices = tf.tile(batch_indices, [1, n_features, n_points])  # (batch, n_features, n_points)
+
+        feature_indices = tf.range(n_features)[None, :, None]  # (1, n_features, 1)
+        feature_indices = tf.tile(feature_indices, [batch_size, 1, n_points])  # (batch, n_features, n_points)
+
+        # Stack to create gather indices
+        gather_indices_lower = tf.stack([batch_indices, feature_indices, indices_lower], axis=-1)  # (batch, n_features, n_points, 3)
+        gather_indices_upper = tf.stack([batch_indices, feature_indices, indices_upper], axis=-1)  # (batch, n_features, n_points, 3)
+
+        q_values_lower = tf.gather_nd(q_values, gather_indices_lower)  # (batch, n_features, n_points)
+        q_values_upper = tf.gather_nd(q_values, gather_indices_upper)  # (batch, n_features, n_points)
 
         # Linear interpolation
         # Q(u) = Q_lower + (u - q_lower) / (q_upper - q_lower) * (Q_upper - Q_lower)

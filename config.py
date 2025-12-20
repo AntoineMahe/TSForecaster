@@ -90,6 +90,11 @@ class ModelConfig:
     # Attention specific
     attention_dim: int = 64
 
+    # Distributional forecasting
+    use_distributional: bool = False  # Enable distributional forecasting
+    distribution_type: str = 'quantile'  # 'quantile', 'categorical', 'mdn', 'evidential'
+    quantiles: List[float] = field(default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])  # For quantile regression
+
 
 @dataclass
 class TrainingConfig:
@@ -369,6 +374,17 @@ def parse_args() -> Config:
     model_group.add_argument('--dropout', type=float, default=0.1)
     model_group.add_argument('--activation', type=str, default='relu')
 
+    # Distributional forecasting arguments
+    dist_group = parser.add_argument_group('distributional', 'Distributional forecasting')
+    dist_group.add_argument('--use-distributional', action='store_true', default=False,
+                           help='Enable distributional forecasting (predicts full distribution)')
+    dist_group.add_argument('--distribution-type', type=str, default='quantile',
+                           choices=['quantile', 'categorical', 'mdn', 'evidential'],
+                           help='Type of distribution to learn (default: quantile)')
+    dist_group.add_argument('--quantiles', type=float, nargs='+',
+                           default=[0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95],
+                           help='Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])')
+
     # Training arguments
     train_group = parser.add_argument_group('training', 'Training configuration')
     train_group.add_argument('--batch-size', type=int, default=32)
@@ -452,6 +468,9 @@ def parse_args() -> Config:
             hidden_units=args.hidden_units,
             dropout=args.dropout,
             activation=args.activation,
+            use_distributional=args.use_distributional,
+            distribution_type=args.distribution_type,
+            quantiles=args.quantiles,
         ),
         training=TrainingConfig(
             batch_size=args.batch_size,

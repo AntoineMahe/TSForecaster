@@ -16,6 +16,7 @@ import tensorflow as tf
 from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
 from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention, Informer, TransformerDecoder
+from models.distributional import create_distributional_model
 from trainer import Trainer
 from per_trainer import PERTrainer
 from grad_trainer import GRADTrainer
@@ -49,28 +50,68 @@ def create_model(config):
     model_type = config.model.model_type.upper()
     output_dim = config.data.get_num_outputs()
 
-    if model_type == 'MLP':
-        model = MLP(config, output_dim=output_dim)
-    elif model_type == 'CNN':
-        model = CNN(config, output_dim=output_dim)
-    elif model_type in ['MHCNN', 'MH-CNN', 'MULTIHEADCNN']:
-        model = MHCNN(config, output_dim=output_dim)
-    elif model_type == 'RNN':
-        model = RNN(config, output_dim=output_dim)
-    elif model_type == 'LSTM':
-        model = LSTM(config, output_dim=output_dim)
-    elif model_type == 'GRU':
-        model = GRU(config, output_dim=output_dim)
-    elif model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
-        model = Attention(config, output_dim=output_dim)
-    elif model_type in ['MULTIHEADATTENTION', 'MHATTN', 'MHA']:
-        model = MultiHeadAttention(config, output_dim=output_dim, num_heads=4)
-    elif model_type == 'INFORMER':
-        model = Informer(config, output_dim=output_dim)
-    elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
-        model = TransformerDecoder(config, output_dim=output_dim)
+    # Check if distributional forecasting is enabled
+    if config.model.use_distributional:
+        # For modern architectures, use specialized distributional wrappers
+        if model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
+            model = create_distributional_model(
+                model_type='attention',
+                config=config,
+                output_dim=output_dim,
+                quantiles=config.model.quantiles
+            )
+        elif model_type in ['MULTIHEADATTENTION', 'MHATTN', 'MHA']:
+            model = create_distributional_model(
+                model_type='multihead',
+                config=config,
+                output_dim=output_dim,
+                quantiles=config.model.quantiles,
+                num_heads=4
+            )
+        elif model_type == 'INFORMER':
+            model = create_distributional_model(
+                model_type='informer',
+                config=config,
+                output_dim=output_dim,
+                quantiles=config.model.quantiles
+            )
+        elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
+            model = create_distributional_model(
+                model_type='decoder',
+                config=config,
+                output_dim=output_dim,
+                quantiles=config.model.quantiles
+            )
+        else:
+            # TODO: For other models (MLP, CNN, LSTM, etc.), we'd need generic wrappers
+            raise NotImplementedError(
+                f"Distributional forecasting not yet implemented for {model_type}. "
+                f"Currently supported: Attention, MultiHeadAttention, Informer, Decoder"
+            )
     else:
-        raise ValueError(f"Unknown model type: {model_type}")
+        # Standard point-estimate models
+        if model_type == 'MLP':
+            model = MLP(config, output_dim=output_dim)
+        elif model_type == 'CNN':
+            model = CNN(config, output_dim=output_dim)
+        elif model_type in ['MHCNN', 'MH-CNN', 'MULTIHEADCNN']:
+            model = MHCNN(config, output_dim=output_dim)
+        elif model_type == 'RNN':
+            model = RNN(config, output_dim=output_dim)
+        elif model_type == 'LSTM':
+            model = LSTM(config, output_dim=output_dim)
+        elif model_type == 'GRU':
+            model = GRU(config, output_dim=output_dim)
+        elif model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
+            model = Attention(config, output_dim=output_dim)
+        elif model_type in ['MULTIHEADATTENTION', 'MHATTN', 'MHA']:
+            model = MultiHeadAttention(config, output_dim=output_dim, num_heads=4)
+        elif model_type == 'INFORMER':
+            model = Informer(config, output_dim=output_dim)
+        elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
+            model = TransformerDecoder(config, output_dim=output_dim)
+        else:
+            raise ValueError(f"Unknown model type: {model_type}")
 
     return model
 
@@ -89,6 +130,10 @@ def main():
     logger.info("Configuration:")
     logger.info(f"  Product: {config.data.product}")
     logger.info(f"  Model: {config.model.model_type}")
+    logger.info(f"  Distributional: {config.model.use_distributional}")
+    if config.model.use_distributional:
+        logger.info(f"  Distribution type: {config.model.distribution_type}")
+        logger.info(f"  Quantiles: {config.model.quantiles}")
     logger.info(f"  Sequence length: {config.data.sequence_length}")
     logger.info(f"  Forecast horizon: {config.data.forecast_horizon}")
     logger.info(f"  Batch size: {config.training.batch_size}")

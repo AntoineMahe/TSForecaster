@@ -37,6 +37,8 @@ UNIT_TEST_FILES = [
     'tests/test_data_loaders.py',
     'tests/test_kfold.py',
     'tests/test_visualization.py',
+    'tests/test_distributional/test_quantile.py',
+    'tests/test_distributional_e2e.py',
 ]
 
 def print_header(text: str):
