@@ -42,6 +42,13 @@ from .report_generator import (
     generate_prediction_report
 )
 
+from .distributional_plots import (
+    plot_fan_chart,
+    plot_multi_step_fan_chart,
+    compute_coverage_statistics,
+    print_coverage_statistics
+)
+
 # Import old visualize.py functions for backward compatibility
 import sys
 from pathlib import Path
@@ -64,6 +71,12 @@ __all__ = [
     # Report generation
     'PredictionReportGenerator',
     'generate_prediction_report',
+
+    # Distributional plotting
+    'plot_fan_chart',
+    'plot_multi_step_fan_chart',
+    'compute_coverage_statistics',
+    'print_coverage_statistics',
 
     # Backward compatibility
     'plot_predictions',
