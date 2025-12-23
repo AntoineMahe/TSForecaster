@@ -34,18 +34,32 @@ def fig_to_base64(fig: plt.Figure) -> str:
     return img_base64
 
 
+def png_file_to_base64(file_path: Path) -> Optional[str]:
+    """Convert PNG file to base64 string for HTML embedding."""
+    file_path = Path(file_path)
+    if not file_path.exists():
+        logger.warning(f"PNG file not found: {file_path}")
+        return None
+
+    with open(file_path, 'rb') as f:
+        img_base64 = base64.b64encode(f.read()).decode('utf-8')
+    return img_base64
+
+
 class PredictionReportGenerator:
     """
     Generate comprehensive HTML reports for prediction analysis.
     """
 
-    def __init__(self, experiment_name: str, output_dir: Path):
+    def __init__(self, experiment_name: str, output_dir: Path, model_config: Dict = None, training_config: Dict = None):
         """
         Initialize report generator.
 
         Args:
             experiment_name: Name of the experiment
             output_dir: Directory to save the report
+            model_config: Model architecture configuration (optional)
+            training_config: Training parameters (optional)
         """
         self.experiment_name = experiment_name
         self.output_dir = Path(output_dir)
@@ -54,6 +68,8 @@ class PredictionReportGenerator:
         self.figures = {}  # Store figures as base64
         self.metrics = {}  # Store metrics
         self.metadata = {}  # Store experiment metadata
+        self.model_config = model_config or {}  # Store model config
+        self.training_config = training_config or {}  # Store training config
 
         logger.info(f"Initialized report generator for {experiment_name}")
 
@@ -61,6 +77,13 @@ class PredictionReportGenerator:
         """Add a matplotlib figure to the report."""
         self.figures[name] = fig_to_base64(fig)
         logger.debug(f"Added figure: {name}")
+
+    def add_png_file(self, name: str, file_path: Path):
+        """Add a PNG file to the report."""
+        img_base64 = png_file_to_base64(file_path)
+        if img_base64:
+            self.figures[name] = img_base64
+            logger.debug(f"Added PNG file: {name} from {file_path}")
 
     def add_metrics(self, metrics: Dict[str, float]):
         """Add metrics dictionary to the report."""
@@ -109,6 +132,11 @@ class PredictionReportGenerator:
 <body>
     <div class="container">
         {self._build_header()}
+        {self._build_model_card_section()}
+        {self._build_quantile_calibration_section()}
+        {self._build_architecture_section()}
+        {self._build_data_configuration_section()}
+        {self._build_data_statistics_section()}
         {self._build_metadata_section()}
         {self._build_metrics_section()}
         {self._build_figures_section()}
@@ -308,6 +336,416 @@ class PredictionReportGenerator:
         </header>
         """
 
+    def _build_model_card_section(self) -> str:
+        """Build model card summary section."""
+        # Extract model and training info from metadata
+        model_type = self.metadata.get('model_type', 'N/A')
+        is_distributional = self.metadata.get('is_distributional', False)
+        n_quantiles = self.metadata.get('n_quantiles', 'N/A')
+
+        # Get quantile levels from model_config if available
+        quantile_levels = None
+        if hasattr(self, 'model_config') and self.model_config:
+            quantile_levels = self.model_config.get('quantiles', None)
+
+        distributional_badge = ""
+        quantile_info = ""
+        if is_distributional:
+            distributional_badge = f'<span class="badge" style="background:#4CAF50;">✅ Distributional Forecasting</span>'
+            if quantile_levels:
+                quantile_str = ', '.join(str(q) for q in quantile_levels)
+                quantile_info = f"""
+                <div class="metadata-item">
+                    <strong>Quantile Levels</strong>
+                    <span>{n_quantiles} quantiles: [{quantile_str}]</span>
+                </div>
+                """
+        else:
+            distributional_badge = '<span class="badge" style="background:#999;">📈 Point Estimate</span>'
+
+        return f"""
+        <div class="content">
+            <h2>📊 Model Summary</h2>
+            <div class="metadata-grid">
+                <div class="metadata-item">
+                    <strong>Model Type</strong>
+                    <span>{model_type}</span>
+                </div>
+                <div class="metadata-item">
+                    <strong>Prediction Type</strong>
+                    <span>{distributional_badge}</span>
+                </div>
+                {quantile_info}
+            </div>
+            <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
+                {"ℹ️ Distributional forecasting provides uncertainty quantification through quantile predictions. See quantile diagnostics section for calibration analysis." if is_distributional else "ℹ️ Point estimate model provides single-valued predictions without uncertainty quantification."}
+            </p>
+        </div>
+        """
+
+    def _build_architecture_section(self) -> str:
+        """Build architecture section with diagram and details."""
+        # Check if architecture diagram exists
+        architecture_path = self.output_dir / "architecture_diagram.png"
+        if not architecture_path.exists():
+            return ""
+
+        # Embed diagram as base64
+        import base64
+        with open(architecture_path, 'rb') as f:
+            img_data = base64.b64encode(f.read()).decode()
+
+        # Extract architecture details from metadata or figures
+        model_config = getattr(self, 'model_config', self.metadata)
+        training_config = getattr(self, 'training_config', self.metadata)
+
+        # Build architecture details table
+        arch_details = []
+
+        # Model architecture
+        if 'model_type' in model_config:
+            arch_details.append(('Model Type', model_config['model_type']))
+        if 'attention_dim' in model_config:
+            arch_details.append(('Attention Dimension', model_config['attention_dim']))
+        if 'hidden_units' in model_config:
+            units_str = ' → '.join(str(u) for u in model_config['hidden_units'])
+            arch_details.append(('Hidden Units', units_str))
+        if 'dropout' in model_config:
+            arch_details.append(('Dropout Rate', f"{model_config['dropout']:.2f}"))
+        if 'total_parameters' in model_config:
+            arch_details.append(('Total Parameters', f"{model_config['total_parameters']:,}"))
+
+        # Distributional info
+        if 'use_distributional' in model_config and model_config['use_distributional']:
+            quantiles = model_config.get('quantiles', [])
+            quantile_str = ', '.join(str(q) for q in quantiles)
+            arch_details.append(('Quantile Levels', quantile_str))
+
+        # Build HTML for details
+        details_html = ""
+        for key, value in arch_details:
+            details_html += f"""
+            <div class="metadata-item">
+                <strong>{key}</strong>
+                <span>{value}</span>
+            </div>
+            """
+
+        return f"""
+        <div class="content">
+            <h2>🏗️ Network Architecture</h2>
+            <div style="text-align: center; margin: 20px 0;">
+                <img src="data:image/png;base64,{img_data}"
+                     alt="Neural Network Architecture"
+                     style="max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 5px;">
+            </div>
+            <h3 style="margin-top: 30px; color: #667eea;">Architecture Details</h3>
+            <div class="metadata-grid">
+                {details_html}
+            </div>
+            <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
+                ℹ️ The diagram shows the multi-granularity architecture where multiple temporal resolutions
+                are fused through a cross-granularity attention mechanism. The attention dimension is chosen
+                larger than individual sequence lengths to enable rich feature interactions across time scales.
+            </p>
+        </div>
+        """
+
+    def _build_data_configuration_section(self) -> str:
+        """Build data configuration section."""
+        # Extract data configuration from metadata
+        training_config = getattr(self, 'training_config', self.metadata)
+
+        data_details = []
+
+        # Training scheme (IMPORTANT!)
+        training_scheme = training_config.get('training_scheme', 'uniform')
+        scheme_display = {
+            'uniform': '🎯 Uniform (Standard random sampling)',
+            'per': '⭐ PER (Prioritized Experience Replay)',
+            'grad': '📊 GRAD (Gradient-Based Sampling)'
+        }.get(training_scheme.lower(), f'🔧 {training_scheme.upper()}')
+        data_details.append(('Training Scheme', scheme_display))
+
+        # Granularities
+        if 'granularities' in training_config:
+            gran_str = ', '.join(training_config['granularities'])
+            data_details.append(('Granularities', gran_str))
+
+        # Steps per granularity
+        if 'steps_per_granularity' in training_config:
+            steps = training_config['steps_per_granularity']
+            steps_str = ', '.join(f"{k}: {v}" for k, v in steps.items())
+            data_details.append(('Sequence Lengths', steps_str))
+
+        # Forecast horizon
+        if 'forecast_horizon' in training_config:
+            data_details.append(('Forecast Horizon', training_config['forecast_horizon']))
+
+        # Batch size
+        if 'batch_size' in training_config:
+            data_details.append(('Batch Size', training_config['batch_size']))
+
+        # Learning rate
+        if 'learning_rate' in training_config:
+            data_details.append(('Learning Rate', f"{training_config['learning_rate']:.6f}"))
+
+        # Epochs
+        if 'epochs' in training_config:
+            data_details.append(('Training Epochs', training_config['epochs']))
+
+        if not data_details:
+            return ""
+
+        # Build HTML
+        details_html = ""
+        for key, value in data_details:
+            details_html += f"""
+            <div class="metadata-item">
+                <strong>{key}</strong>
+                <span>{value}</span>
+            </div>
+            """
+
+        return f"""
+        <div class="content">
+            <h2>📊 Data Configuration</h2>
+            <div class="metadata-grid">
+                {details_html}
+            </div>
+            <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
+                ℹ️ Multi-granularity forecasting uses different temporal resolutions simultaneously.
+                Each granularity has its own sequence length, capturing patterns at different time scales
+                (e.g., 5-minute bars for short-term, 1-hour for medium-term, 1-day for long-term trends).
+            </p>
+        </div>
+        """
+
+    def _build_quantile_calibration_section(self) -> str:
+        """Build quantile calibration section showing coverage statistics."""
+        # Check if this is a distributional model with coverage stats
+        coverage_stats = self.metadata.get('coverage_stats', {})
+        is_distributional = self.metadata.get('is_distributional', False)
+
+        if not is_distributional or not coverage_stats:
+            return ""
+
+        # Build calibration quality assessment
+        calibration_html = """
+        <div style="background: #F5F5F5; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+            <h3 style="margin: 0 0 15px 0; color: #333;">📊 Calibration Quality Assessment</h3>
+            <table style="width: 100%; border-collapse: collapse; background: white;">
+                <thead>
+                    <tr style="background: #667eea; color: white;">
+                        <th style="padding: 12px; text-align: left;">Confidence Level</th>
+                        <th style="padding: 12px; text-align: center;">Expected Coverage</th>
+                        <th style="padding: 12px; text-align: center;">Observed Coverage</th>
+                        <th style="padding: 12px; text-align: center;">Error</th>
+                        <th style="padding: 12px; text-align: center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+        """
+
+        # Add rows for each confidence level
+        confidence_levels = ['50', '80', '90']
+        for level in confidence_levels:
+            expected = coverage_stats.get(f'expected_{level}', 0)
+            observed = coverage_stats.get(f'observed_{level}', 0)
+            error = coverage_stats.get(f'coverage_error_{level}', 0)
+            is_calibrated = coverage_stats.get(f'is_calibrated_{level}', False)
+
+            # Color code based on calibration quality
+            if is_calibrated:
+                status_badge = '<span style="background: #4CAF50; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✓ Calibrated</span>'
+                row_color = '#E8F5E9'
+            else:
+                status_badge = '<span style="background: #F44336; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✗ Miscalibrated</span>'
+                row_color = '#FFEBEE'
+
+            # Format error with sign
+            error_str = f"+{error*100:.1f}%" if error > 0 else f"{error*100:.1f}%"
+            error_color = "#F44336" if abs(error) > 0.1 else "#FF9800" if abs(error) > 0.05 else "#4CAF50"
+
+            calibration_html += f"""
+                    <tr style="background: {row_color};">
+                        <td style="padding: 12px; border-bottom: 1px solid #ddd;"><strong>{level}%</strong></td>
+                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd;">{expected*100:.1f}%</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd; font-weight: bold;">{observed*100:.1f}%</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd; color: {error_color}; font-weight: bold;">{error_str}</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd;">{status_badge}</td>
+                    </tr>
+            """
+
+        calibration_html += """
+                </tbody>
+            </table>
+        </div>
+        """
+
+        # Add interpretation guide
+        interpretation = """
+        <div style="background: #FFF3E0; padding: 15px; border-left: 4px solid #FF9800; border-radius: 4px; margin-top: 15px;">
+            <p style="margin: 0; font-weight: bold; color: #E65100;">⚠️ Interpretation Guide:</p>
+            <ul style="margin: 10px 0 0 0; padding-left: 20px; color: #666;">
+                <li><strong>Well-calibrated</strong>: Observed coverage matches expected (error < 5%)</li>
+                <li><strong>Over-confident</strong>: Observed < Expected (negative error) - Intervals too narrow</li>
+                <li><strong>Under-confident</strong>: Observed > Expected (positive error) - Intervals too wide</li>
+            </ul>
+        </div>
+        """
+
+        return f"""
+        <div class="content">
+            <h2>🎯 Quantile Prediction Calibration</h2>
+            {calibration_html}
+            {interpretation}
+            <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
+                ℹ️ Calibration quality indicates how well the predicted uncertainty matches reality.
+                A well-calibrated model's 50% confidence interval should contain 50% of actual values.
+                See <strong>quantile_diagnostics.png</strong> for detailed PIT histogram and coverage plots.
+            </p>
+        </div>
+        """
+
+    def _build_data_statistics_section(self) -> str:
+        """Build data statistics section showing dataset size and date ranges."""
+        # Extract data statistics from metadata
+        data_stats = self.metadata.get('data_statistics', {})
+
+        if not data_stats:
+            return ""
+
+        # Build statistics table
+        stats_html = ""
+
+        # Sample counts
+        if 'train_samples' in data_stats:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Training Samples</strong>
+                <span>{data_stats['train_samples']:,}</span>
+            </div>
+            """
+        if 'val_samples' in data_stats:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Validation Samples</strong>
+                <span>{data_stats['val_samples']:,}</span>
+            </div>
+            """
+        if 'test_samples' in data_stats:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Test Samples</strong>
+                <span>{data_stats['test_samples']:,}</span>
+            </div>
+            """
+
+        # Total samples
+        total = sum([data_stats.get('train_samples', 0),
+                     data_stats.get('val_samples', 0),
+                     data_stats.get('test_samples', 0)])
+        if total > 0:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Total Samples</strong>
+                <span>{total:,}</span>
+            </div>
+            """
+
+        # Date ranges
+        if 'date_range_start' in data_stats and 'date_range_end' in data_stats:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Data Period Start</strong>
+                <span>{data_stats['date_range_start']}</span>
+            </div>
+            <div class="metadata-item">
+                <strong>Data Period End</strong>
+                <span>{data_stats['date_range_end']}</span>
+            </div>
+            """
+
+            # Calculate duration
+            try:
+                from datetime import datetime
+                start = datetime.fromisoformat(data_stats['date_range_start'])
+                end = datetime.fromisoformat(data_stats['date_range_end'])
+                duration_days = (end - start).days
+                stats_html += f"""
+                <div class="metadata-item">
+                    <strong>Data Coverage</strong>
+                    <span>{duration_days} days ({duration_days / 365.25:.1f} years)</span>
+                </div>
+                """
+            except:
+                pass
+
+        # Product/ticker
+        if 'product' in data_stats:
+            stats_html += f"""
+            <div class="metadata-item">
+                <strong>Product/Ticker</strong>
+                <span>{data_stats['product']}</span>
+            </div>
+            """
+
+        if not stats_html:
+            return ""
+
+        # Build warnings
+        warnings_html = ""
+        if total > 0:
+            if total < 1000:
+                warnings_html += '<p style="color: #D32F2F; font-weight: bold;">⚠️ Limited data: Less than 1,000 samples may not be sufficient for robust training.</p>'
+            elif total < 5000:
+                warnings_html += '<p style="color: #F57C00;">⚠️ Moderate data: Consider collecting more samples for better generalization.</p>'
+
+        # Check for date range variety
+        if 'date_range_start' in data_stats and 'date_range_end' in data_stats:
+            try:
+                start = datetime.fromisoformat(data_stats['date_range_start'])
+                end = datetime.fromisoformat(data_stats['date_range_end'])
+                duration_days = (end - start).days
+                if duration_days < 30:
+                    warnings_html += '<p style="color: #D32F2F; font-weight: bold;">⚠️ Short time period: Less than 30 days may lack market variety (bull/bear cycles, volatility regimes).</p>'
+                elif duration_days < 90:
+                    warnings_html += '<p style="color: #F57C00;">⚠️ Limited time coverage: Consider expanding to multiple months for better variety.</p>'
+            except:
+                pass
+
+        # Add data volume summary at top
+        volume_summary = ""
+        if total > 0:
+            volume_summary = f"""
+            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; text-align: center;">
+                <h3 style="margin: 0; font-size: 1.8em; color: white;">📊 Total Training Data Volume</h3>
+                <p style="margin: 10px 0 0 0; font-size: 2.5em; font-weight: bold; color: white;">{total:,} samples</p>
+                <p style="margin: 5px 0 0 0; font-size: 1.1em; opacity: 0.9; color: white;">
+                    Train: {data_stats.get('train_samples', 0):,} |
+                    Val: {data_stats.get('val_samples', 0):,} |
+                    Test: {data_stats.get('test_samples', 0):,}
+                </p>
+            </div>
+            """
+
+        return f"""
+        <div class="content">
+            <h2>📈 Dataset Statistics</h2>
+            {volume_summary}
+            <div class="metadata-grid">
+                {stats_html}
+            </div>
+            {warnings_html}
+            <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
+                ℹ️ Data quantity and variety are critical for model performance. Insufficient data or
+                limited time coverage may result in overfitting and poor generalization to unseen market conditions.
+            </p>
+        </div>
+        """
+
     def _build_metadata_section(self) -> str:
         """Build metadata section."""
         if not self.metadata:
@@ -445,6 +883,8 @@ def generate_prediction_report(
     output_dir: Path,
     feature_names: Optional[List[str]] = None,
     metadata: Optional[Dict] = None,
+    model_config: Optional[Dict] = None,
+    training_config: Optional[Dict] = None,
     include_plots: Optional[List[str]] = None
 ) -> str:
     """
@@ -457,6 +897,8 @@ def generate_prediction_report(
         output_dir: Directory to save report
         feature_names: Names of features
         metadata: Experiment metadata
+        model_config: Model architecture configuration (optional)
+        training_config: Training parameters (optional)
         include_plots: List of plot types to include
             Options: 'single_step', 'multi_step', 'error_analysis',
                     'horizon_performance', 'confidence_intervals'
@@ -482,8 +924,8 @@ def generate_prediction_report(
             # Single-step prediction
             include_plots = ['single_step', 'error_analysis', 'confidence_intervals']
 
-    # Initialize report generator
-    report = PredictionReportGenerator(experiment_name, output_dir)
+    # Initialize report generator with model/training config
+    report = PredictionReportGenerator(experiment_name, output_dir, model_config, training_config)
 
     # Add metadata
     if metadata:
@@ -542,6 +984,24 @@ def generate_prediction_report(
         )
         if fig:
             report.add_figure('prediction_intervals', fig)
+
+    # Check for enhanced visualization PNG files and add them
+    enhanced_plots = {
+        'enhanced_context': 'enhanced_prediction_with_context.png',
+        'multi_sample_overview': 'multi_sample_overview.png',
+        'distributional_fan_chart': 'distributional_fan_chart.png'
+    }
+
+    for plot_name, filename in enhanced_plots.items():
+        plot_path = output_dir / filename
+        if plot_path.exists():
+            logger.info(f"Adding enhanced plot: {filename}")
+            report.add_png_file(plot_name, plot_path)
+
+    # Check for model card and add link if available
+    model_card_path = output_dir / f"{experiment_name}_model_card.html"
+    if model_card_path.exists():
+        report.add_metadata({'model_card_path': str(model_card_path)})
 
     # Generate HTML report
     report_path = report.generate_html()

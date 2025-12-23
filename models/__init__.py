@@ -11,6 +11,7 @@ from .rnn import RNN
 from .attention import Attention, MultiHeadAttention
 from .informer import Informer
 from .decoder import TransformerDecoder
+from .multi_granularity_attention import MultiGranularityAttention
 
 __all__ = [
     'BaseForecaster',
@@ -23,5 +24,6 @@ __all__ = [
     'Attention',
     'MultiHeadAttention',
     'Informer',
-    'TransformerDecoder'
+    'TransformerDecoder',
+    'MultiGranularityAttention'
 ]

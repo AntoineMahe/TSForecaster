@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""
+Multi-Granularity Attention Model for Time-Series Forecasting.
+
+Architecture with separate attention heads per temporal granularity,
+enabling the model to learn patterns at different time scales.
+"""
+
+import tensorflow as tf
+from typing import Dict, List, Optional
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class MultiGranularityAttention(tf.keras.Model):
+    """
+    Multi-granularity attention model with separate heads per timeframe.
+
+    Architecture:
+        Input: Dict of {granularity: (batch, seq_len, features)}
+        ├─ Head 1: Attention on 5m data  (short-term patterns)
+        ├─ Head 2: Attention on 15m data (medium-term patterns)
+        ├─ Head 3: Attention on 1h data  (long-term trends)
+        └─ Combine → Dense → Prediction
+
+    Each attention head processes its granularity independently,
+    then outputs are concatenated and passed through dense layers
+    for final multi-step predictions.
+    """
+
+    def __init__(
+        self,
+        granularities: List[str],
+        attention_dim: int,
+        hidden_units: List[int],
+        forecast_horizon: int,
+        output_dim: int,
+        dropout: float = 0.1,
+        use_distributional: bool = False,
+        quantiles: Optional[List[float]] = None,
+        **kwargs
+    ):
+        """
+        Initialize multi-granularity attention model.
+
+        Args:
+            granularities: List of granularities (e.g., ['5m', '15m', '1h'])
+            attention_dim: Attention dimension for each head
+            hidden_units: List of hidden layer sizes for combiner network
+            forecast_horizon: Number of steps to predict
+            output_dim: Number of output features
+            dropout: Dropout rate
+            use_distributional: Whether to use quantile regression
+            quantiles: Quantiles for distributional forecasting
+        """
+        super().__init__(**kwargs)
+
+        self.granularities = granularities
+        self.attention_dim = attention_dim
+        self.hidden_units = hidden_units
+        self.forecast_horizon = forecast_horizon
+        self.output_dim = output_dim
+        self.dropout_rate = dropout
+        self.use_distributional = use_distributional
+        self.quantiles_list = quantiles or [0.1, 0.25, 0.5, 0.75, 0.9]
+        self.n_quantiles = len(self.quantiles_list) if use_distributional else 1
+
+        # Separate attention head for each granularity
+        self.attention_heads = {}
+        for gran in granularities:
+            self.attention_heads[gran] = AttentionHead(
+                attention_dim=attention_dim,
+                dropout=dropout,
+                name=f'attention_head_{gran}'
+            )
+
+        # Combiner network: processes concatenated attention outputs
+        self.combiner_layers = []
+        for i, units in enumerate(hidden_units):
+            self.combiner_layers.append(
+                tf.keras.layers.Dense(units, activation='relu', name=f'combiner_{i}')
+            )
+            self.combiner_layers.append(
+                tf.keras.layers.Dropout(dropout, name=f'combiner_dropout_{i}')
+            )
+
+        # Output layer
+        if use_distributional:
+            from models.distributional import QuantileHead
+            self.output_layer = QuantileHead(
+                n_features=output_dim,
+                quantiles=self.quantiles_list,
+                name='distributional_output'
+            )
+            # For compatibility with trainers that expect dist_head
+            self.dist_head = self.output_layer
+        else:
+            # Point estimate
+            output_size = forecast_horizon * output_dim
+            self.output_layer = tf.keras.layers.Dense(
+                output_size,
+                activation=None,
+                name='point_output'
+            )
+
+        logger.info(
+            f"Initialized MultiGranularityAttention: "
+            f"granularities={granularities}, "
+            f"attention_dim={attention_dim}, "
+            f"hidden_units={hidden_units}, "
+            f"distributional={use_distributional}"
+        )
+
+    def call(self, inputs: Dict[str, tf.Tensor], training: bool = False):
+        """
+        Forward pass.
+
+        Args:
+            inputs: Dict mapping granularity -> (batch, seq_len, features)
+            training: Whether in training mode
+
+        Returns:
+            If distributional: (batch, horizon, output_dim, n_quantiles)
+            Otherwise: (batch, horizon, output_dim)
+        """
+        # Process each granularity through its attention head
+        attention_outputs = []
+        for gran in self.granularities:
+            x = inputs[gran]  # (batch, seq_len, features)
+            attended = self.attention_heads[gran](x, training=training)
+            attention_outputs.append(attended)
+
+        # Concatenate all attention outputs
+        combined = tf.concat(attention_outputs, axis=-1)  # (batch, concat_dim)
+
+        # Pass through combiner network
+        x = combined
+        for layer in self.combiner_layers:
+            x = layer(x, training=training)
+
+        # Generate predictions for each time step
+        if self.use_distributional:
+            # For multi-step, we need to apply the quantile head to each step
+            # Create separate outputs for each horizon step
+            batch_size = tf.shape(x)[0]
+
+            # Repeat features for each horizon step
+            # x shape: (batch, hidden_dim)
+            # We'll predict all steps at once, then reshape
+            all_predictions = []
+            for h in range(self.forecast_horizon):
+                # Apply quantile head - outputs (batch, output_dim, n_quantiles)
+                step_pred = self.output_layer(x, training=training)
+                all_predictions.append(step_pred)
+
+            # Stack along horizon dimension
+            # Each is (batch, output_dim, n_quantiles)
+            # Stack to (batch, horizon, output_dim, n_quantiles)
+            output = tf.stack(all_predictions, axis=1)
+
+        else:
+            # Point estimate - reshape from (batch, horizon * output_dim) to (batch, horizon, output_dim)
+            output = self.output_layer(x, training=training)
+            batch_size = tf.shape(output)[0]
+            output = tf.reshape(output, [batch_size, self.forecast_horizon, self.output_dim])
+
+        return output
+
+    def get_config(self):
+        """Return model configuration for serialization."""
+        config = super().get_config()
+        config.update({
+            'granularities': self.granularities,
+            'attention_dim': self.attention_dim,
+            'hidden_units': self.hidden_units,
+            'forecast_horizon': self.forecast_horizon,
+            'output_dim': self.output_dim,
+            'dropout': self.dropout_rate,
+            'use_distributional': self.use_distributional,
+            'quantiles': self.quantiles_list
+        })
+        return config
+
+
+class AttentionHead(tf.keras.layers.Layer):
+    """
+    Single attention head for one granularity.
+
+    Applies self-attention to a time series sequence and outputs
+    a fixed-size representation.
+    """
+
+    def __init__(self, attention_dim: int, dropout: float = 0.1, **kwargs):
+        """
+        Initialize attention head.
+
+        Args:
+            attention_dim: Dimension of attention mechanism
+            dropout: Dropout rate
+        """
+        super().__init__(**kwargs)
+        self.attention_dim = attention_dim
+        self.dropout_rate = dropout
+
+    def build(self, input_shape):
+        """Build layer."""
+        # input_shape: (batch, seq_len, features)
+        seq_len, features = input_shape[1], input_shape[2]
+
+        # Query, Key, Value projections
+        self.query_dense = tf.keras.layers.Dense(
+            self.attention_dim,
+            name='query'
+        )
+        self.key_dense = tf.keras.layers.Dense(
+            self.attention_dim,
+            name='key'
+        )
+        self.value_dense = tf.keras.layers.Dense(
+            self.attention_dim,
+            name='value'
+        )
+
+        # Dropout
+        self.dropout = tf.keras.layers.Dropout(self.dropout_rate)
+
+        # Output projection
+        self.output_dense = tf.keras.layers.Dense(
+            self.attention_dim,
+            activation='relu',
+            name='output'
+        )
+
+        super().build(input_shape)
+
+    def call(self, inputs, training: bool = False):
+        """
+        Apply attention mechanism.
+
+        Args:
+            inputs: (batch, seq_len, features)
+            training: Whether in training mode
+
+        Returns:
+            (batch, attention_dim) - aggregated representation
+        """
+        # Project to Q, K, V
+        Q = self.query_dense(inputs)  # (batch, seq_len, attention_dim)
+        K = self.key_dense(inputs)    # (batch, seq_len, attention_dim)
+        V = self.value_dense(inputs)  # (batch, seq_len, attention_dim)
+
+        # Scaled dot-product attention
+        # Scores: Q * K^T / sqrt(d_k)
+        scores = tf.matmul(Q, K, transpose_b=True)  # (batch, seq_len, seq_len)
+        scores = scores / tf.math.sqrt(tf.cast(self.attention_dim, tf.float32))
+
+        # Softmax to get attention weights
+        attention_weights = tf.nn.softmax(scores, axis=-1)  # (batch, seq_len, seq_len)
+
+        # Apply dropout
+        attention_weights = self.dropout(attention_weights, training=training)
+
+        # Apply attention to values
+        attended = tf.matmul(attention_weights, V)  # (batch, seq_len, attention_dim)
+
+        # Aggregate across sequence (mean pooling)
+        aggregated = tf.reduce_mean(attended, axis=1)  # (batch, attention_dim)
+
+        # Output projection
+        output = self.output_dense(aggregated)  # (batch, attention_dim)
+
+        return output
+
+    def get_config(self):
+        """Return layer configuration."""
+        config = super().get_config()
+        config.update({
+            'attention_dim': self.attention_dim,
+            'dropout': self.dropout_rate
+        })
+        return config

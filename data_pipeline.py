@@ -49,6 +49,11 @@ class TimeSeriesDataPipeline:
         self.feature_mean = None
         self.feature_std = None
 
+        # Timestamps for each split (stored for visualization)
+        self.train_timestamps = None
+        self.val_timestamps = None
+        self.test_timestamps = None
+
         self.logger.info(f"Initialized pipeline for product: {config.data.product}")
         self.logger.info(f"Data source: {self.data_source.__class__.__name__}")
 
@@ -274,6 +279,18 @@ class TimeSeriesDataPipeline:
         train_df, val_df, test_df = self.load_data_from_db(
             start_time, end_time, test_idx, val_idx
         )
+
+        # Store timestamps for visualization (before windowing)
+        if 'time' in train_df.columns:
+            self.train_timestamps = train_df['time'].values
+            self.val_timestamps = val_df['time'].values
+            self.test_timestamps = test_df['time'].values
+        elif train_df.index.name == 'time' or isinstance(train_df.index[0], (pd.Timestamp, datetime)):
+            self.train_timestamps = train_df.index.values
+            self.val_timestamps = val_df.index.values
+            self.test_timestamps = test_df.index.values
+        else:
+            self.logger.warning("No timestamps found in data - visualizations will use step indices")
 
         # 2. Normalize
         train_norm, val_norm, test_norm = self.normalize_data(train_df, val_df, test_df)

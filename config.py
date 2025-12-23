@@ -44,6 +44,11 @@ class DataConfig:
     num_timesteps: int = 10000  # For synthetic source
     use_pandas: bool = True  # For HDF5 source: use pandas.read_hdf() vs h5py
 
+    # Multi-granularity configuration
+    use_multi_granularity: bool = False  # Enable multi-granularity inputs
+    granularities: Optional[List[str]] = None  # e.g., ['5m', '15m', '1h']
+    steps_per_granularity: Optional[Dict[str, int]] = None  # e.g., {'5m': 10, '15m': 10, '1h': 10}
+
     def get_target_indices(self) -> List[int]:
         """
         Get indices of target columns to predict.
@@ -94,6 +99,7 @@ class ModelConfig:
     use_distributional: bool = False  # Enable distributional forecasting
     distribution_type: str = 'quantile'  # 'quantile', 'categorical', 'mdn', 'evidential'
     quantiles: List[float] = field(default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])  # For quantile regression
+    crossing_penalty_weight: float = 0.1  # Penalty weight for quantile crossing (0 = disabled)
 
 
 @dataclass
@@ -117,6 +123,7 @@ class TrainingConfig:
 
     # GRAD (Gradient-based) parameters
     superbatch_size: Optional[int] = None
+    grad_use_loss_based: bool = True  # True: fast loss-based, False: slow gradient-based
 
     # Co-teaching parameters
     tau: Optional[float] = None
@@ -384,6 +391,8 @@ def parse_args() -> Config:
     dist_group.add_argument('--quantiles', type=float, nargs='+',
                            default=[0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95],
                            help='Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])')
+    dist_group.add_argument('--crossing-penalty-weight', type=float, default=0.1,
+                           help='Penalty weight for quantile crossing (0 = disabled, default: 0.1)')
 
     # Training arguments
     train_group = parser.add_argument_group('training', 'Training configuration')
@@ -406,6 +415,10 @@ def parse_args() -> Config:
     # GRAD arguments
     grad_group = parser.add_argument_group('grad', 'Gradient-based sampling')
     grad_group.add_argument('--superbatch-size', type=int)
+    grad_group.add_argument('--grad-use-loss-based', action='store_true', default=True,
+                           help='Use fast loss-based sampling (default) instead of slow gradient-based')
+    grad_group.add_argument('--grad-use-gradient-based', dest='grad_use_loss_based', action='store_false',
+                           help='Use slow gradient-based sampling instead of fast loss-based')
 
     # Co-teaching arguments
     coteach_group = parser.add_argument_group('coteaching', 'Co-teaching')
@@ -471,6 +484,7 @@ def parse_args() -> Config:
             use_distributional=args.use_distributional,
             distribution_type=args.distribution_type,
             quantiles=args.quantiles,
+            crossing_penalty_weight=args.crossing_penalty_weight,
         ),
         training=TrainingConfig(
             batch_size=args.batch_size,
@@ -485,6 +499,7 @@ def parse_args() -> Config:
             per_epsilon=args.per_epsilon,
             per_refresh_rate=args.per_refresh_rate,
             superbatch_size=args.superbatch_size,
+            grad_use_loss_based=args.grad_use_loss_based,
             tau=args.tau,
             k_iter=args.k_iter,
             enable_prometheus=args.enable_prometheus,

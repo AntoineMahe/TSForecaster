@@ -83,14 +83,16 @@ class PERTrainer(Trainer):
                     preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                     targets_h = y[:, h, :]  # (batch, features)
                     # quantile_loss returns per-sample losses (batch,)
-                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
+                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
+                                         crossing_penalty_weight=self.config.model.crossing_penalty_weight)
                     per_sample_losses_per_horizon.append(loss_h)
 
                 # Average across horizons: (batch,)
                 per_sample_losses = tf.reduce_mean(tf.stack(per_sample_losses_per_horizon, axis=1), axis=1)
 
                 # Use median for MAE metric
-                quantiles = self.model.dist_head.quantiles
+                # Convert ListWrapper to Tensor for arithmetic operations
+                quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
                 median_idx = tf.argmin(tf.abs(quantiles - 0.5))
                 median_preds = predictions[:, :, :, median_idx]
             else:

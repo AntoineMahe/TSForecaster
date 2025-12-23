@@ -414,21 +414,32 @@ class QuantileDistOutput(DistributionalOutput):
         return cdf
 
 
-def quantile_loss(y_true, quantile_preds, quantile_levels):
+def quantile_loss(y_true, quantile_preds, quantile_levels, crossing_penalty_weight=0.1):
     """
-    Quantile loss (pinball loss) for quantile regression.
+    Quantile loss (pinball loss) for quantile regression with optional crossing penalty.
 
     L_τ(y, q) = (τ - 1) * (y - q)  if y < q
                 τ * (y - q)         if y >= q
+
+    Optionally adds a penalty term to prevent quantile crossing:
+    L_crossing = mean(max(0, q[i] - q[i+1])) where i < i+1
+
+    This ensures quantiles are properly ordered: q_0.1 < q_0.25 < q_0.5 < ...
 
     Args:
         y_true: True values, shape (batch, n_features)
         quantile_preds: Predicted quantiles, shape (batch, n_features, n_quantiles)
         quantile_levels: Quantile levels, shape (n_quantiles,)
+        crossing_penalty_weight: Weight for crossing penalty (default: 0.1)
+                                Set to 0 to disable crossing penalty.
 
     Returns:
         Loss tensor, shape (batch,)
     """
+    # Ensure consistent dtypes (cast to float32)
+    y_true = tf.cast(y_true, tf.float32)
+    quantile_preds = tf.cast(quantile_preds, tf.float32)
+
     # Expand y_true to match quantile dimension
     y_true = tf.expand_dims(y_true, axis=-1)  # (batch, n_features, 1)
 
@@ -439,16 +450,33 @@ def quantile_loss(y_true, quantile_preds, quantile_levels):
     tau = tf.constant(quantile_levels, dtype=tf.float32)  # (n_quantiles,)
 
     # Pinball loss
-    loss = tf.where(
+    pinball_loss = tf.where(
         errors >= 0,
         tau * errors,
         (tau - 1) * errors
     )
 
     # Average over features and quantiles
-    loss = tf.reduce_mean(loss, axis=[1, 2])  # (batch,)
+    pinball_loss = tf.reduce_mean(pinball_loss, axis=[1, 2])  # (batch,)
 
-    return loss
+    # Add crossing penalty if enabled
+    if crossing_penalty_weight > 0:
+        # Compute differences between consecutive quantiles
+        # quantile_preds[:, :, 1:] - quantile_preds[:, :, :-1] should be >= 0
+        quantile_diffs = quantile_preds[:, :, 1:] - quantile_preds[:, :, :-1]
+
+        # Penalty for any negative differences (crossings)
+        crossing_violations = tf.maximum(0.0, -quantile_diffs)  # (batch, features, n_quantiles-1)
+
+        # Average crossing penalty per sample
+        crossing_penalty = tf.reduce_mean(crossing_violations, axis=[1, 2])  # (batch,)
+
+        # Combine losses
+        total_loss = pinball_loss + crossing_penalty_weight * crossing_penalty
+    else:
+        total_loss = pinball_loss
+
+    return total_loss
 
 
 def quantile_score(y_true, quantile_preds, quantile_levels):
