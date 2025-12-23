@@ -7,8 +7,7 @@ enabling non-parametric uncertainty quantification and risk metrics.
 
 import tensorflow as tf
 import numpy as np
-from typing import List, Union, Tuple
-from scipy import interpolate
+from typing import List, Union
 from models.distributional.base import DistributionalOutput
 
 
@@ -25,8 +24,8 @@ class QuantileHead(tf.keras.layers.Layer):
         n_features: int = 1,
         hidden_units: int = None,
         enforce_monotonicity: bool = True,
-        name: str = 'quantile_head',
-        **kwargs
+        name: str = "quantile_head",
+        **kwargs,
     ):
         """
         Args:
@@ -50,14 +49,15 @@ class QuantileHead(tf.keras.layers.Layer):
 
         # Optional hidden layer
         if hidden_units is not None:
-            self.hidden = tf.keras.layers.Dense(hidden_units, activation='relu', name='quantile_hidden')
+            self.hidden = tf.keras.layers.Dense(
+                hidden_units, activation="relu", name="quantile_hidden"
+            )
         else:
             self.hidden = None
 
         # Output layer
         self.dense = tf.keras.layers.Dense(
-            n_features * self.n_quantiles,
-            name='quantile_output'
+            n_features * self.n_quantiles, name="quantile_output"
         )
 
     def call(self, inputs, training=False):
@@ -109,12 +109,14 @@ class QuantileHead(tf.keras.layers.Layer):
 
     def get_config(self):
         config = super().get_config()
-        config.update({
-            'quantiles': self.quantiles,
-            'n_features': self.n_features,
-            'hidden_units': self.hidden_units,
-            'enforce_monotonicity': self.enforce_monotonicity,
-        })
+        config.update(
+            {
+                "quantiles": self.quantiles,
+                "n_features": self.n_features,
+                "hidden_units": self.hidden_units,
+                "enforce_monotonicity": self.enforce_monotonicity,
+            }
+        )
         return config
 
 
@@ -129,7 +131,7 @@ class QuantileDistOutput(DistributionalOutput):
         self,
         quantile_values: tf.Tensor,
         quantile_levels: np.ndarray,
-        feature_names: List[str] = None
+        feature_names: List[str] = None,
     ):
         """
         Args:
@@ -159,7 +161,9 @@ class QuantileDistOutput(DistributionalOutput):
 
         # Compute trapezoid areas
         dq = q_levels[1:] - q_levels[:-1]  # (n_quantiles-1,)
-        avg_values = (q_values[:, :, :-1] + q_values[:, :, 1:]) / 2  # (batch, n_features, n_quantiles-1)
+        avg_values = (
+            q_values[:, :, :-1] + q_values[:, :, 1:]
+        ) / 2  # (batch, n_features, n_quantiles-1)
 
         # Weighted sum
         dq_tensor = tf.constant(dq, dtype=tf.float32)
@@ -178,7 +182,9 @@ class QuantileDistOutput(DistributionalOutput):
 
         # E[X²] using trapezoidal rule
         dq = q_levels[1:] - q_levels[:-1]
-        avg_squared = (tf.square(q_values[:, :, :-1]) + tf.square(q_values[:, :, 1:])) / 2
+        avg_squared = (
+            tf.square(q_values[:, :, :-1]) + tf.square(q_values[:, :, 1:])
+        ) / 2
 
         dq_tensor = tf.constant(dq, dtype=tf.float32)
         e_x_squared = tf.reduce_sum(avg_squared * dq_tensor, axis=-1)
@@ -206,7 +212,9 @@ class QuantileDistOutput(DistributionalOutput):
         n_features = self.quantile_values.shape[1]
 
         # Sample uniform random variables
-        u = tf.random.uniform((batch_size, n_features, n_samples), 0, 1)  # (batch, n_features, n_samples)
+        u = tf.random.uniform(
+            (batch_size, n_features, n_samples), 0, 1
+        )  # (batch, n_features, n_samples)
 
         # Interpolate quantile function Q(u)
         # For each batch/feature, interpolate between known quantiles
@@ -241,10 +249,14 @@ class QuantileDistOutput(DistributionalOutput):
         # Create tensor with shape (batch, n_features, n_points) by broadcasting
         q_tensor = tf.constant(q, dtype=tf.float32)  # (n_points,)
         q_tensor = tf.reshape(q_tensor, (1, 1, n_points))  # (1, 1, n_points)
-        q_tensor = tf.tile(q_tensor, [batch_size, n_features, 1])  # (batch, n_features, n_points)
+        q_tensor = tf.tile(
+            q_tensor, [batch_size, n_features, 1]
+        )  # (batch, n_features, n_points)
 
         # Interpolate
-        result = self._inverse_cdf_interpolate(q_tensor)  # (batch, n_features, n_points)
+        result = self._inverse_cdf_interpolate(
+            q_tensor
+        )  # (batch, n_features, n_points)
 
         if squeeze:
             result = tf.squeeze(result, axis=-1)  # (batch, n_features)
@@ -277,7 +289,9 @@ class QuantileDistOutput(DistributionalOutput):
 
         # searchsorted: sorted_sequence must be 1D, values can be any shape
         # q_levels: (n_quantiles,), u_flat: (batch * n_features * n_points,)
-        indices_flat = tf.searchsorted(q_levels, u_flat, side='right')  # (batch * n_features * n_points,)
+        indices_flat = tf.searchsorted(
+            q_levels, u_flat, side="right"
+        )  # (batch * n_features * n_points,)
 
         # Clip to valid range [1, n_quantiles-1]
         indices_flat = tf.clip_by_value(indices_flat, 1, self.n_quantiles - 1)
@@ -287,11 +301,15 @@ class QuantileDistOutput(DistributionalOutput):
 
         # Get lower and upper indices
         indices_lower = indices - 1  # (batch, n_features, n_points)
-        indices_upper = indices      # (batch, n_features, n_points)
+        indices_upper = indices  # (batch, n_features, n_points)
 
         # Gather quantile levels for lower and upper bounds
-        q_levels_lower = tf.gather(q_levels, indices_lower)  # (batch, n_features, n_points)
-        q_levels_upper = tf.gather(q_levels, indices_upper)  # (batch, n_features, n_points)
+        q_levels_lower = tf.gather(
+            q_levels, indices_lower
+        )  # (batch, n_features, n_points)
+        q_levels_upper = tf.gather(
+            q_levels, indices_upper
+        )  # (batch, n_features, n_points)
 
         # Gather quantile values
         # We need to gather from q_values (batch, n_features, n_quantiles)
@@ -302,17 +320,29 @@ class QuantileDistOutput(DistributionalOutput):
         # where the last dimension is [batch_idx, feature_idx, quantile_idx]
 
         batch_indices = tf.range(batch_size)[:, None, None]  # (batch, 1, 1)
-        batch_indices = tf.tile(batch_indices, [1, n_features, n_points])  # (batch, n_features, n_points)
+        batch_indices = tf.tile(
+            batch_indices, [1, n_features, n_points]
+        )  # (batch, n_features, n_points)
 
         feature_indices = tf.range(n_features)[None, :, None]  # (1, n_features, 1)
-        feature_indices = tf.tile(feature_indices, [batch_size, 1, n_points])  # (batch, n_features, n_points)
+        feature_indices = tf.tile(
+            feature_indices, [batch_size, 1, n_points]
+        )  # (batch, n_features, n_points)
 
         # Stack to create gather indices
-        gather_indices_lower = tf.stack([batch_indices, feature_indices, indices_lower], axis=-1)  # (batch, n_features, n_points, 3)
-        gather_indices_upper = tf.stack([batch_indices, feature_indices, indices_upper], axis=-1)  # (batch, n_features, n_points, 3)
+        gather_indices_lower = tf.stack(
+            [batch_indices, feature_indices, indices_lower], axis=-1
+        )  # (batch, n_features, n_points, 3)
+        gather_indices_upper = tf.stack(
+            [batch_indices, feature_indices, indices_upper], axis=-1
+        )  # (batch, n_features, n_points, 3)
 
-        q_values_lower = tf.gather_nd(q_values, gather_indices_lower)  # (batch, n_features, n_points)
-        q_values_upper = tf.gather_nd(q_values, gather_indices_upper)  # (batch, n_features, n_points)
+        q_values_lower = tf.gather_nd(
+            q_values, gather_indices_lower
+        )  # (batch, n_features, n_points)
+        q_values_upper = tf.gather_nd(
+            q_values, gather_indices_upper
+        )  # (batch, n_features, n_points)
 
         # Linear interpolation
         # Q(u) = Q_lower + (u - q_lower) / (q_upper - q_lower) * (Q_upper - Q_lower)
@@ -379,10 +409,14 @@ class QuantileDistOutput(DistributionalOutput):
 
         # Reshape for batch processing
         y_flat = tf.reshape(y, (batch_size * n_features, n_points))
-        q_values_flat = tf.reshape(q_values, (batch_size * n_features, self.n_quantiles))
+        q_values_flat = tf.reshape(
+            q_values, (batch_size * n_features, self.n_quantiles)
+        )
 
         # Find indices
-        indices = tf.searchsorted(q_values_flat, y_flat, side='right')  # (batch*n_features, n_points)
+        indices = tf.searchsorted(
+            q_values_flat, y_flat, side="right"
+        )  # (batch*n_features, n_points)
         indices = tf.clip_by_value(indices, 1, self.n_quantiles - 1)
 
         indices_lower = indices - 1
@@ -414,21 +448,32 @@ class QuantileDistOutput(DistributionalOutput):
         return cdf
 
 
-def quantile_loss(y_true, quantile_preds, quantile_levels):
+def quantile_loss(y_true, quantile_preds, quantile_levels, crossing_penalty_weight=0.1):
     """
-    Quantile loss (pinball loss) for quantile regression.
+    Quantile loss (pinball loss) for quantile regression with optional crossing penalty.
 
     L_τ(y, q) = (τ - 1) * (y - q)  if y < q
                 τ * (y - q)         if y >= q
+
+    Optionally adds a penalty term to prevent quantile crossing:
+    L_crossing = mean(max(0, q[i] - q[i+1])) where i < i+1
+
+    This ensures quantiles are properly ordered: q_0.1 < q_0.25 < q_0.5 < ...
 
     Args:
         y_true: True values, shape (batch, n_features)
         quantile_preds: Predicted quantiles, shape (batch, n_features, n_quantiles)
         quantile_levels: Quantile levels, shape (n_quantiles,)
+        crossing_penalty_weight: Weight for crossing penalty (default: 0.1)
+                                Set to 0 to disable crossing penalty.
 
     Returns:
         Loss tensor, shape (batch,)
     """
+    # Ensure consistent dtypes (cast to float32)
+    y_true = tf.cast(y_true, tf.float32)
+    quantile_preds = tf.cast(quantile_preds, tf.float32)
+
     # Expand y_true to match quantile dimension
     y_true = tf.expand_dims(y_true, axis=-1)  # (batch, n_features, 1)
 
@@ -439,16 +484,31 @@ def quantile_loss(y_true, quantile_preds, quantile_levels):
     tau = tf.constant(quantile_levels, dtype=tf.float32)  # (n_quantiles,)
 
     # Pinball loss
-    loss = tf.where(
-        errors >= 0,
-        tau * errors,
-        (tau - 1) * errors
-    )
+    pinball_loss = tf.where(errors >= 0, tau * errors, (tau - 1) * errors)
 
     # Average over features and quantiles
-    loss = tf.reduce_mean(loss, axis=[1, 2])  # (batch,)
+    pinball_loss = tf.reduce_mean(pinball_loss, axis=[1, 2])  # (batch,)
 
-    return loss
+    # Add crossing penalty if enabled (only for 2+ quantiles)
+    if crossing_penalty_weight > 0 and len(quantile_levels) > 1:
+        # Compute differences between consecutive quantiles
+        # quantile_preds[:, :, 1:] - quantile_preds[:, :, :-1] should be >= 0
+        quantile_diffs = quantile_preds[:, :, 1:] - quantile_preds[:, :, :-1]
+
+        # Penalty for any negative differences (crossings)
+        crossing_violations = tf.maximum(
+            0.0, -quantile_diffs
+        )  # (batch, features, n_quantiles-1)
+
+        # Average crossing penalty per sample
+        crossing_penalty = tf.reduce_mean(crossing_violations, axis=[1, 2])  # (batch,)
+
+        # Combine losses
+        total_loss = pinball_loss + crossing_penalty_weight * crossing_penalty
+    else:
+        total_loss = pinball_loss
+
+    return total_loss
 
 
 def quantile_score(y_true, quantile_preds, quantile_levels):
@@ -492,7 +552,9 @@ def continuous_ranked_probability_score(y_true, dist_output: QuantileDistOutput)
 
     # Indicator: 1 if q_i >= y
     y_expanded = tf.expand_dims(y_true, axis=-1)  # (batch, n_features, 1)
-    indicator = tf.cast(q_values >= y_expanded, tf.float32)  # (batch, n_features, n_quantiles)
+    indicator = tf.cast(
+        q_values >= y_expanded, tf.float32
+    )  # (batch, n_features, n_quantiles)
 
     # CDF values at quantiles = quantile levels
     cdf_values = tf.constant(q_levels, dtype=tf.float32)  # (n_quantiles,)

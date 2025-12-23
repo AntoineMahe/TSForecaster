@@ -41,7 +41,11 @@ class Trainer:
         self.logger = logging.getLogger(self.__class__.__name__)
 
         # Check if model is distributional
-        self.is_distributional = isinstance(model, DistributionalModel)
+        # Either DistributionalModel or has dist_head attribute (e.g., MultiGranularityAttention)
+        self.is_distributional = (
+            isinstance(model, DistributionalModel) or
+            hasattr(model, 'dist_head')
+        )
 
         # Setup optimizer
         self.optimizer = self._create_optimizer()
@@ -341,20 +345,23 @@ class Trainer:
                 # For distributional models: predictions = (batch, horizon, features, n_quantiles)
                 # Compute quantile loss for each horizon step
                 horizon = tf.shape(predictions)[1]
-                losses = []
+
+                # Use TensorArray to collect losses in tf.function
+                losses = tf.TensorArray(dtype=tf.float32, size=horizon, dynamic_size=False)
 
                 for h in tf.range(horizon):
                     preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                     targets_h = y[:, h, :]  # (batch, features)
-                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
-                    losses.append(loss_h)
+                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
+                                         crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                    losses = losses.write(h, tf.reduce_mean(loss_h))  # Write scalar loss
 
                 # Average loss across horizons
-                loss = tf.reduce_mean(tf.stack(losses))
+                loss = tf.reduce_mean(losses.stack())
 
                 # For MAE metric, use median (50th percentile) predictions
                 # Find index of median quantile
-                quantiles = self.model.dist_head.quantiles
+                quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
                 median_idx = tf.argmin(tf.abs(quantiles - 0.5))
                 median_preds = predictions[:, :, :, median_idx]  # (batch, horizon, features)
             else:
@@ -391,18 +398,21 @@ class Trainer:
         if self.is_distributional:
             # For distributional models: predictions = (batch, horizon, features, n_quantiles)
             horizon = tf.shape(predictions)[1]
-            losses = []
+
+            # Use TensorArray to collect losses in tf.function
+            losses = tf.TensorArray(dtype=tf.float32, size=horizon, dynamic_size=False)
 
             for h in tf.range(horizon):
                 preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                 targets_h = y[:, h, :]  # (batch, features)
-                loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles)
-                losses.append(loss_h)
+                loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
+                                     crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                losses = losses.write(h, tf.reduce_mean(loss_h))  # Write scalar loss
 
-            loss = tf.reduce_mean(tf.stack(losses))
+            loss = tf.reduce_mean(losses.stack())
 
             # Use median predictions for MAE metric
-            quantiles = self.model.dist_head.quantiles
+            quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
             median_idx = tf.argmin(tf.abs(quantiles - 0.5))
             median_preds = predictions[:, :, :, median_idx]
         else:
