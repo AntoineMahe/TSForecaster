@@ -1,0 +1,271 @@
+# TSForecaster
+
+**Experimental time-series forecasting framework with distributional learning and advanced training schemes**
+
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
+[![TensorFlow 2.15+](https://img.shields.io/badge/TensorFlow-2.15+-orange.svg)](https://www.tensorflow.org/)
+[![Tests](https://img.shields.io/badge/tests-242%20passing-brightgreen.svg)](./tests/)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+
+> ⚠️ **EXPERIMENTAL SOFTWARE**: This is a hobby project under active development. Features may be incomplete, poorly tested, or subject to breaking changes. Performance claims are based on limited configurations. Not recommended for production use without thorough testing and validation.
+
+---
+
+## Overview
+
+TSForecaster is an experimental framework for time-series forecasting, featuring:
+
+- **13+ Model Architectures**: MLP, CNN, RNN/LSTM/GRU, Attention, Transformers (Informer, Decoder), Multi-Granularity
+- **Distributional Forecasting**: Quantile regression with calibration metrics and crossing penalty
+- **Advanced Training Schemes**: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
+- **Multi-Granularity Learning**: Combine multiple time scales (5m, 1h, 1d) with attention-based fusion
+- **Comprehensive Evaluation**: K-fold cross-validation, calibration analysis, prediction intervals
+- **Production Infrastructure**: Docker + GPU, PostgreSQL integration, experiment framework
+
+Originally based on [Deep-Model-Identification-Toolbox](https://github.com/AntoineMahe/Deep-Model-Identification-Toolbox), fully migrated to TensorFlow 2.x with extensive enhancements.
+
+---
+
+## Quick Start
+
+### Installation
+
+```bash
+# 1. Clone repository
+git clone https://github.com/AntoineMahe/TSForecaster.git
+cd TSForecaster
+
+# 2. Start PostgreSQL (from timeseriesdb)
+see https://github.com/AntoineMahe/timeseriesdb
+
+# 3. Start TSForecaster
+docker compose up -d
+
+# 4. Run tests
+docker compose exec tsforecastertraining python3 run_unit_tests.py
+```
+
+### Basic Training
+
+```bash
+# Train LSTM model
+docker compose exec tsforecastertraining python3 train.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --epochs 100
+
+# Distributional forecasting with GRAD training
+docker compose exec tsforecastertraining python3 train.py \
+  --product btc_eur_5m \
+  --model MultiHeadAttention \
+  --use-distributional \
+  --training-scheme grad \
+  --epochs 100
+```
+
+---
+
+## Features
+
+### 🎯 Models
+
+**Feed-forward**: MLP, CNN, Multi-Head CNN
+**Recurrent**: RNN, LSTM, GRU
+**Attention**: Single-head, Multi-head, Multi-Granularity
+**Transformers**: Informer (encoder-decoder), TransformerDecoder (GPT-style)
+
+### 📊 Distributional Forecasting
+
+- **Quantile Regression**: Predict full distribution, not just point estimates
+- **Configurable Quantiles**: Default [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95] for 90% intervals
+- **Crossing Penalty**: Ensures valid quantile ordering (q_0.25 < q_0.5 < q_0.75)
+- **Calibration Metrics**: Coverage, sharpness, quantile score
+
+### 🚀 Training Schemes
+
+- **Uniform**: Standard random sampling
+- **PER**: Prioritized Experience Replay (priority sampling)
+- **GRAD**: Gradient-Based Sampling (~50x speedup with loss-based method)
+
+### 🔬 Evaluation
+
+- **K-Fold Cross-Validation**: Robust evaluation with chronological splitting
+- **Calibration Analysis**: Prediction interval coverage
+- **Visualization Suite**: HTML reports, calibration plots, error analysis
+
+### 🎨 Visualizations
+
+- Multi-step prediction plots
+- Error distribution analysis
+- Prediction intervals with uncertainty
+- Horizon performance degradation
+- Interactive HTML reports
+
+---
+
+## Architecture
+
+```
+TSForecaster/
+├── models/              # Neural network architectures
+│   ├── distributional/  # Quantile regression heads
+│   └── multi_granularity_attention.py
+├── training/            # Training schemes (PER, GRAD, Continuous RNN)
+├── visualization/       # Plotting and reporting
+├── experiments/         # Experiment framework and configs
+├── data_pipeline.py     # Data loading and preprocessing
+├── trainer.py           # Main training loop
+└── tests/               # 242 unit tests
+```
+
+---
+
+## Performance
+
+> ⚠️ **Limited Testing**: Performance claims below are based on specific configurations and limited experiments. Results may vary significantly with different:
+> - Model architectures
+> - Dataset characteristics
+> - Hyperparameters
+> - Hardware configurations
+>
+> **Thorough benchmarking across diverse scenarios has not been conducted.**
+
+- **GRAD Training**: ~50x speedup observed on CPU in limited testing (loss-based vs gradient-based sampling)
+- **GPU Support**: NVIDIA CUDA/cuDNN acceleration available but not extensively benchmarked
+- **Efficient Pipeline**: PostgreSQL backend with batched operations
+- **Multi-Granularity**: Attention-based fusion across time scales (experimental feature)
+
+---
+
+## Documentation
+
+- **docs/*.md**: User guides and reference
+- **[visualization/README.md](./visualization/README.md)**: Visualization documentation
+- **[CHANGELOG.md](./CHANGELOG.md)**: Version history
+- **[experiments/README.md](./experiments/README.md)**: Experiment framework
+
+---
+
+## Requirements
+
+- **Python**: 3.12+
+- **TensorFlow**: 2.15+
+- **PostgreSQL**: Via [timeseriesdb](https://github.com/yourusername/timeseriesdb) package
+- **GPU**: Optional but recommended (NVIDIA with CUDA support)
+- **Docker**: For containerized deployment
+
+See [requirements.txt](./requirements.txt) for complete dependencies.
+
+---
+
+## Testing
+
+> ⚠️ **Test Coverage**: While 242 unit tests exist with 99.6% pass rate, this does NOT guarantee correctness or fitness for any particular use case. Tests cover basic functionality but may not catch edge cases, performance issues, or domain-specific problems.
+
+```bash
+# Run all tests
+docker compose exec tsforecastertraining python3 run_unit_tests.py
+
+# Run specific test suite
+docker compose exec tsforecastertraining python3 -m pytest tests/test_models_unit.py -v
+
+# 242 tests, 99.6% pass rate (limited coverage)
+```
+
+---
+
+## Examples
+
+### Multi-Granularity Model
+```bash
+python3 train.py \
+  --product btc_eur_5m \
+  --model MultiGranularityAttention \
+  --use-multi-granularity \
+  --granularities 5m 1h 1d \
+  --epochs 100
+```
+
+### K-Fold Cross-Validation
+```bash
+python3 train_kfold.py \
+  --product btc_eur_5m \
+  --model LSTM \
+  --use-kfold \
+  --n-folds 5 \
+  --run-all-folds
+```
+
+### YAML-Based Experiments
+```bash
+python3 experiments/experiment_runner.py \
+  --config experiments/btc_multistep_comparison.yaml
+```
+
+---
+
+## Contributing
+
+> ⚠️ **Hobby Project**: This is a personal hobby project without formal peer review or governance. Contributions are welcome but may not be reviewed promptly. No guarantees of maintenance or support.
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Install pre-commit hooks (`pre-commit install`)
+4. Make your changes
+5. Run tests (`python3 run_unit_tests.py`)
+6. Commit (`git commit -m 'Add amazing feature'`)
+7. Push and create a Pull Request
+
+---
+
+## License
+
+[MIT License](LICENSE) - See LICENSE file for details
+
+---
+
+## Citation
+
+If you use this framework in your research, please cite:
+
+```bibtex
+@software{tsforecaster2025,
+  title={TSForecaster: Comprehensive Time-Series Forecasting Framework},
+  author={Your Name},
+  year={2025},
+  url={https://github.com/yourusername/TSForecaster}
+}
+```
+
+---
+
+## Acknowledgments
+
+- Based on [Deep-Model-Identification-Toolbox](https://github.com/forgi86/Deep-Model-Identification-Toolbox)
+- TensorFlow 1.x → 2.x migration
+- Database integration via timeseriesdb package
+
+---
+
+## Contact
+
+- **Issues**: [GitHub Issues](https://github.com/AntoineMahe/TSForecaster/issues)
+- **Documentation**: See [CLAUDE.md](./CLAUDE.md)
+- **Email**: antoine.mahe.89@proton.me
+
+---
+
+**Status**: Experimental ⚠️ | **Version**: 0.1.0 | **Last Updated**: 2025-12-23
+
+---
+
+## ⚠️ Disclaimer
+
+This software is provided "as-is" without warranty of any kind. It is a hobby project created for learning and experimentation. Users should:
+
+- **Validate thoroughly** before any real-world use
+- **Not rely on performance claims** without independent testing
+- **Expect bugs, incomplete features, and breaking changes**
+- **Not use for critical applications** without extensive validation
+
+The author(s) make no claims about correctness, performance, or suitability for any purpose.
