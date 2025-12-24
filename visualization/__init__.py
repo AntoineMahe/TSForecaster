@@ -34,65 +34,52 @@ from .prediction_plots import (
     plot_error_analysis,
     plot_horizon_performance,
     plot_prediction_intervals,
-    compute_prediction_metrics
+    compute_prediction_metrics,
 )
 
-from .report_generator import (
-    PredictionReportGenerator,
-    generate_prediction_report
-)
+from .report_generator import PredictionReportGenerator, generate_prediction_report
 
 from .distributional_plots import (
     plot_fan_chart,
     plot_multi_step_fan_chart,
     compute_coverage_statistics,
-    print_coverage_statistics
+    print_coverage_statistics,
 )
 
-from .enhanced_plots import (
-    plot_architecture_diagram
-)
+from .enhanced_plots import plot_architecture_diagram
 
 # Import old visualize.py functions for backward compatibility
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from visualize import (
-    plot_predictions,
-    plot_loss_landscape,
-    quick_analysis
-)
+from visualize import plot_predictions, plot_loss_landscape, quick_analysis  # noqa: E402
 
 __all__ = [
     # New prediction plotting functions
-    'plot_single_step_predictions',
-    'plot_multi_step_trajectories',
-    'plot_error_analysis',
-    'plot_horizon_performance',
-    'plot_prediction_intervals',
-    'compute_prediction_metrics',
-
+    "plot_single_step_predictions",
+    "plot_multi_step_trajectories",
+    "plot_error_analysis",
+    "plot_horizon_performance",
+    "plot_prediction_intervals",
+    "compute_prediction_metrics",
     # Report generation
-    'PredictionReportGenerator',
-    'generate_prediction_report',
-
+    "PredictionReportGenerator",
+    "generate_prediction_report",
     # Distributional plotting
-    'plot_fan_chart',
-    'plot_multi_step_fan_chart',
-    'compute_coverage_statistics',
-    'print_coverage_statistics',
-
+    "plot_fan_chart",
+    "plot_multi_step_fan_chart",
+    "compute_coverage_statistics",
+    "print_coverage_statistics",
     # Architecture visualization
-    'plot_architecture_diagram',
-
+    "plot_architecture_diagram",
     # Backward compatibility
-    'plot_predictions',
-    'plot_loss_landscape',
-    'quick_analysis',
-
+    "plot_predictions",
+    "plot_loss_landscape",
+    "quick_analysis",
     # Main interface functions
-    'analyze_predictions',
-    'generate_report'
+    "analyze_predictions",
+    "generate_report",
 ]
 
 
@@ -108,7 +95,7 @@ def analyze_predictions(
     training_config=None,
     timestamps_data=None,
     input_sequence_length=None,
-    data_statistics=None
+    data_statistics=None,
 ):
     """
     Comprehensive prediction analysis with all visualizations.
@@ -130,7 +117,6 @@ def analyze_predictions(
     Returns:
         Dictionary with metrics and paths to generated files
     """
-    import tensorflow as tf
     import numpy as np
     from pathlib import Path
 
@@ -164,8 +150,11 @@ def analyze_predictions(
     predicted = np.concatenate(all_predicted, axis=0)
 
     import logging
+
     logger = logging.getLogger(__name__)
-    logger.info(f"Raw predictions: actual shape={actual.shape}, predicted shape={predicted.shape}")
+    logger.info(
+        f"Raw predictions: actual shape={actual.shape}, predicted shape={predicted.shape}"
+    )
 
     # Detect if distributional model (has quantile dimension)
     # Distributional: (samples, horizon, features, n_quantiles)
@@ -174,7 +163,9 @@ def analyze_predictions(
     quantiles_data = None
 
     if is_distributional:
-        logger.info(f"Distributional model detected with {predicted.shape[-1]} quantiles")
+        logger.info(
+            f"Distributional model detected with {predicted.shape[-1]} quantiles"
+        )
         # Store full quantile predictions for distributional plots
         quantiles_data = predicted.copy()
 
@@ -182,7 +173,9 @@ def analyze_predictions(
         # Assume quantiles are symmetric around 0.5
         median_idx = predicted.shape[-1] // 2
         predicted = predicted[:, :, :, median_idx]
-        logger.info(f"Extracted median quantile (index {median_idx}) for point plots: shape={predicted.shape}")
+        logger.info(
+            f"Extracted median quantile (index {median_idx}) for point plots: shape={predicted.shape}"
+        )
 
     # Denormalize if function provided
     if denormalize_fn is not None:
@@ -191,23 +184,40 @@ def analyze_predictions(
         predicted = denormalize_fn(predicted)
         if quantiles_data is not None:
             # Denormalize all quantiles
+            # Shape: (samples, horizon, features, n_quantiles)
+            # Need to reshape to (samples * horizon * n_quantiles, features), denormalize, then reshape back
             original_shape = quantiles_data.shape
-            quantiles_data = quantiles_data.reshape(-1, quantiles_data.shape[-1])
-            for i in range(quantiles_data.shape[-1]):
-                result = denormalize_fn(quantiles_data[:, i].reshape(original_shape[:-1]))
-                quantiles_data[:, i] = result.flatten()
-            quantiles_data = quantiles_data.reshape(original_shape)
+            n_quantiles = original_shape[-1]
+            n_features = original_shape[-2]
+
+            # Move quantiles to second-to-last position: (samples, horizon, n_quantiles, features)
+            quantiles_transposed = np.transpose(quantiles_data, (0, 1, 3, 2))
+            # Reshape to (samples * horizon * n_quantiles, features)
+            quantiles_flat = quantiles_transposed.reshape(-1, n_features)
+            # Denormalize
+            quantiles_denorm = denormalize_fn(quantiles_flat)
+            # Reshape back to (samples, horizon, n_quantiles, features)
+            quantiles_reshaped = quantiles_denorm.reshape(
+                original_shape[0], original_shape[1], n_quantiles, n_features
+            )
+            # Transpose back to (samples, horizon, features, n_quantiles)
+            quantiles_data = np.transpose(quantiles_reshaped, (0, 1, 3, 2))
 
     # Determine if single-step or multi-step
     # Shape: (samples, features), (samples, 1, features), or (samples, horizon, features)
     is_multi_step = len(actual.shape) == 3 and actual.shape[1] > 1
 
-    logger.info(f"Visualization: actual shape={actual.shape}, predicted shape={predicted.shape}, is_multi_step={is_multi_step}, is_distributional={is_distributional}")
+    logger.info(
+        f"Visualization: actual shape={actual.shape}, predicted shape={predicted.shape}, is_multi_step={is_multi_step}, is_distributional={is_distributional}"
+    )
 
     # Generate plots
     if is_multi_step:
         # Enhanced multi-step prediction with historical context
-        from visualization.enhanced_plots import plot_multistep_with_context, plot_multiple_samples_enhanced
+        from visualization.enhanced_plots import (
+            plot_multistep_with_context,
+            plot_multiple_samples_enhanced,
+        )
 
         # Infer quantile levels if distributional
         quantile_levels = None
@@ -230,7 +240,7 @@ def analyze_predictions(
             timestamps=timestamps_data,
             feature_names=feature_names,
             sample_idx=0,
-            save_path=output_dir / "enhanced_prediction_with_context.png"
+            save_path=output_dir / "enhanced_prediction_with_context.png",
         )
 
         # Generate multiple samples overview
@@ -238,7 +248,9 @@ def analyze_predictions(
         timestamps_list_for_samples = None
         if timestamps_data is not None:
             # Each sample needs its own timestamp array (though they're typically the same structure)
-            timestamps_list_for_samples = [timestamps_data for _ in range(min(6, inputs.shape[0]))]
+            timestamps_list_for_samples = [
+                timestamps_data for _ in range(min(6, inputs.shape[0]))
+            ]
 
         plot_multiple_samples_enhanced(
             input_sequence=inputs,
@@ -249,46 +261,51 @@ def analyze_predictions(
             timestamps_list=timestamps_list_for_samples,
             feature_names=feature_names,
             num_samples=6,
-            save_path=output_dir / "multi_sample_overview.png"
+            save_path=output_dir / "multi_sample_overview.png",
         )
 
         # Keep original trajectory plot for compatibility
         plot_multi_step_trajectories(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
             num_examples=6,
             save_path=output_dir / "multi_step_predictions.png",
-            show=False
+            show=False,
         )
 
         plot_horizon_performance(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
             save_path=output_dir / "horizon_performance.png",
-            show=False
+            show=False,
         )
     else:
         # Single-step prediction plots
         plot_single_step_predictions(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
             save_path=output_dir / "single_step_predictions.png",
-            show=False
+            show=False,
         )
 
         plot_prediction_intervals(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
             save_path=output_dir / "prediction_intervals.png",
-            show=False
+            show=False,
         )
 
     # Always generate error analysis
     plot_error_analysis(
-        actual, predicted,
+        actual,
+        predicted,
         feature_names=feature_names,
         save_path=output_dir / "error_analysis.png",
-        show=False
+        show=False,
     )
 
     # Distributional-specific plots
@@ -319,17 +336,19 @@ def analyze_predictions(
                 quantile_levels=quantile_levels,
                 feature_names=feature_names,
                 max_examples=6,
-                save_path=output_dir / "distributional_fan_chart.png"
+                save_path=output_dir / "distributional_fan_chart.png",
             )
         else:
             # Single-step: (samples, features, quantiles)
             # The plot_fan_chart expects (n_samples, n_features, n_quantiles)
             plot_fan_chart(
                 actual=actual.squeeze() if len(actual.shape) == 3 else actual,
-                quantile_predictions=quantiles_data.squeeze() if len(quantiles_data.shape) == 4 else quantiles_data,
+                quantile_predictions=quantiles_data.squeeze()
+                if len(quantiles_data.shape) == 4
+                else quantiles_data,
                 quantile_levels=quantile_levels,
                 feature_names=feature_names,
-                save_path=output_dir / "distributional_fan_chart.png"
+                save_path=output_dir / "distributional_fan_chart.png",
             )
 
         # Generate quantile diagnostics (calibration, coverage, sharpness)
@@ -341,7 +360,7 @@ def analyze_predictions(
             quantile_predictions=quantiles_data,
             quantile_levels=quantile_levels,
             feature_names=feature_names,
-            save_path=output_dir / "quantile_diagnostics.png"
+            save_path=output_dir / "quantile_diagnostics.png",
         )
 
         # Compute and print coverage statistics
@@ -349,16 +368,22 @@ def analyze_predictions(
         if is_multi_step:
             # Flatten horizon dimension: (samples, horizon, features, quantiles) -> (samples*horizon, features, quantiles)
             actual_flat = actual.reshape(-1, actual.shape[-1])
-            quantiles_flat = quantiles_data.reshape(-1, quantiles_data.shape[-2], quantiles_data.shape[-1])
-            coverage_stats = compute_coverage_statistics(actual_flat, quantiles_flat, quantile_levels)
+            quantiles_flat = quantiles_data.reshape(
+                -1, quantiles_data.shape[-2], quantiles_data.shape[-1]
+            )
+            coverage_stats = compute_coverage_statistics(
+                actual_flat, quantiles_flat, quantile_levels
+            )
         else:
-            coverage_stats = compute_coverage_statistics(actual, quantiles_data, quantile_levels)
+            coverage_stats = compute_coverage_statistics(
+                actual, quantiles_data, quantile_levels
+            )
 
         logger.info("Coverage Statistics:")
         print_coverage_statistics(coverage_stats)
 
         # Save coverage stats to metrics
-        with open(output_dir / "distributional_coverage.txt", 'w') as f:
+        with open(output_dir / "distributional_coverage.txt", "w") as f:
             f.write("Distributional Model Coverage Statistics\n")
             f.write("=" * 50 + "\n\n")
             for key, value in coverage_stats.items():
@@ -368,7 +393,9 @@ def analyze_predictions(
                     f.write(f"{key}: {value}\n")
 
     # Store coverage stats to pass to report later
-    stored_coverage_stats = coverage_stats if is_distributional and 'coverage_stats' in locals() else None
+    stored_coverage_stats = (
+        coverage_stats if is_distributional and "coverage_stats" in locals() else None
+    )
 
     # Compute metrics
     metrics = compute_prediction_metrics(actual, predicted, feature_names)
@@ -379,34 +406,34 @@ def analyze_predictions(
     for key, value in metrics.items():
         metrics_text += f"{key}: {value:.6f}\n"
 
-    with open(output_dir / "metrics.txt", 'w') as f:
+    with open(output_dir / "metrics.txt", "w") as f:
         f.write(metrics_text)
 
     result = {
-        'metrics': metrics,
-        'output_dir': output_dir,
-        'plots': {
-            'error_analysis': output_dir / "error_analysis.png"
-        }
+        "metrics": metrics,
+        "output_dir": output_dir,
+        "plots": {"error_analysis": output_dir / "error_analysis.png"},
     }
 
     if is_multi_step:
-        result['plots']['multi_step'] = output_dir / "multi_step_predictions.png"
-        result['plots']['horizon'] = output_dir / "horizon_performance.png"
-        result['plots']['enhanced_context'] = output_dir / "enhanced_prediction_with_context.png"
-        result['plots']['multi_sample'] = output_dir / "multi_sample_overview.png"
+        result["plots"]["multi_step"] = output_dir / "multi_step_predictions.png"
+        result["plots"]["horizon"] = output_dir / "horizon_performance.png"
+        result["plots"]["enhanced_context"] = (
+            output_dir / "enhanced_prediction_with_context.png"
+        )
+        result["plots"]["multi_sample"] = output_dir / "multi_sample_overview.png"
     else:
-        result['plots']['single_step'] = output_dir / "single_step_predictions.png"
-        result['plots']['intervals'] = output_dir / "prediction_intervals.png"
+        result["plots"]["single_step"] = output_dir / "single_step_predictions.png"
+        result["plots"]["intervals"] = output_dir / "prediction_intervals.png"
 
     # Add distributional plots if available
     if is_distributional:
-        result['plots']['fan_chart'] = output_dir / "distributional_fan_chart.png"
-        result['plots']['coverage'] = output_dir / "distributional_coverage.txt"
-        result['is_distributional'] = True
+        result["plots"]["fan_chart"] = output_dir / "distributional_fan_chart.png"
+        result["plots"]["coverage"] = output_dir / "distributional_coverage.txt"
+        result["is_distributional"] = True
         # Add coverage stats for report
         if stored_coverage_stats is not None:
-            result['coverage_stats'] = stored_coverage_stats
+            result["coverage_stats"] = stored_coverage_stats
 
     # Generate architecture diagram if config provided
     architecture_diagram_path = None
@@ -416,9 +443,9 @@ def analyze_predictions(
         plot_architecture_diagram(
             model_config=model_config,
             training_config=training_config,
-            save_path=architecture_diagram_path
+            save_path=architecture_diagram_path,
         )
-        result['plots']['architecture'] = architecture_diagram_path
+        result["plots"]["architecture"] = architecture_diagram_path
         logger.info(f"✓ Architecture diagram saved to {architecture_diagram_path}")
 
     # Generate detailed model card if config provided
@@ -432,29 +459,31 @@ def analyze_predictions(
             model_config=model_config,
             training_config=training_config,
             metrics=metrics,
-            output_path=model_card_path
+            output_path=model_card_path,
         )
-        result['model_card'] = model_card_path
+        result["model_card"] = model_card_path
         logger.info(f"✓ Model card saved to {model_card_path}")
 
     # Generate HTML report
     if save_html_report:
         # Build metadata for report with model info
         report_metadata = {
-            'is_distributional': is_distributional,
-            'n_quantiles': quantiles_data.shape[-1] if quantiles_data is not None else None
+            "is_distributional": is_distributional,
+            "n_quantiles": quantiles_data.shape[-1]
+            if quantiles_data is not None
+            else None,
         }
         # Extract model type from config if available
         if model_config is not None:
-            report_metadata['model_type'] = model_config.get('model_type', 'Unknown')
+            report_metadata["model_type"] = model_config.get("model_type", "Unknown")
 
         # Add data statistics to metadata
         if data_statistics is not None:
-            report_metadata['data_statistics'] = data_statistics
+            report_metadata["data_statistics"] = data_statistics
 
         # Add coverage statistics for distributional models
-        if is_distributional and 'coverage_stats' in result:
-            report_metadata['coverage_stats'] = result['coverage_stats']
+        if is_distributional and "coverage_stats" in result:
+            report_metadata["coverage_stats"] = result["coverage_stats"]
 
         report_path = generate_report(
             experiment_name=experiment_name,
@@ -464,9 +493,9 @@ def analyze_predictions(
             feature_names=feature_names,
             metadata=report_metadata,
             model_config=model_config,
-            training_config=training_config
+            training_config=training_config,
         )
-        result['html_report'] = report_path
+        result["html_report"] = report_path
 
     return result
 
@@ -479,7 +508,7 @@ def generate_report(
     feature_names=None,
     metadata=None,
     model_config=None,
-    training_config=None
+    training_config=None,
 ):
     """
     Generate HTML report for prediction analysis.
@@ -509,5 +538,5 @@ def generate_report(
         feature_names=feature_names,
         metadata=metadata,
         model_config=model_config,
-        training_config=training_config
+        training_config=training_config,
     )

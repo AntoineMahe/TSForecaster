@@ -21,39 +21,46 @@ Usage:
 """
 
 import sys
-import os
 import json
 import yaml
 import time
 import logging
 from pathlib import Path
-from typing import Dict, List, Tuple, Optional, Any
+from typing import Dict, List, Optional, Any
 from datetime import datetime, timedelta
 from dataclasses import dataclass, asdict
 import argparse
 
 import numpy as np
-import pandas as pd
-import tensorflow as tf
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from database.dbmanager import DBManager
-from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, RNN, LSTM, GRU, Attention, MultiHeadAttention, Informer, TransformerDecoder
-from models.distributional import create_distributional_model
-from trainer import Trainer
-from per_trainer import PERTrainer
-from grad_trainer import GRADTrainer
-from experiments.distributional_metrics import evaluate_distributional_model
-from visualization import analyze_predictions
+from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
+from models import (  # noqa: E402
+    MLP,
+    CNN,
+    RNN,
+    LSTM,
+    GRU,
+    Attention,
+    MultiHeadAttention,
+    Informer,
+    TransformerDecoder,
+)
+from models.distributional import create_distributional_model  # noqa: E402
+from trainer import Trainer  # noqa: E402
+from per_trainer import PERTrainer  # noqa: E402
+from grad_trainer import GRADTrainer  # noqa: E402
+from experiments.distributional_metrics import evaluate_distributional_model  # noqa: E402
+from visualization import analyze_predictions  # noqa: E402
 
 
 @dataclass
 class ExperimentConfig:
     """Single experiment configuration."""
+
     experiment_id: str
     model_name: str
     model_type: str
@@ -71,6 +78,7 @@ class ExperimentConfig:
 @dataclass
 class ExperimentResult:
     """Results from a single experiment run."""
+
     experiment_id: str
     status: str  # 'pending', 'running', 'completed', 'failed'
     start_time: Optional[str] = None
@@ -113,18 +121,18 @@ class ExperimentRunner:
         self.resume = resume
 
         # Load experiment configuration
-        with open(config_path, 'r') as f:
+        with open(config_path, "r") as f:
             self.exp_config = yaml.safe_load(f)
 
-        self.experiment_name = self.exp_config['experiment']['name']
-        self.output_dir = Path('experiments/results') / self.experiment_name
+        self.experiment_name = self.exp_config["experiment"]["name"]
+        self.output_dir = Path("experiments/results") / self.experiment_name
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         # Setup logging
         self.setup_logging()
 
         # Experiment state file
-        self.state_file = self.output_dir / 'experiment_state.json'
+        self.state_file = self.output_dir / "experiment_state.json"
 
         # Load or initialize experiment state
         self.experiments: List[ExperimentConfig] = []
@@ -135,35 +143,37 @@ class ExperimentRunner:
             self.logger.info(f"Resuming experiment from {self.state_file}")
         else:
             self.generate_experiments()
-            self.logger.info(f"Starting new experiment with {len(self.experiments)} configurations")
+            self.logger.info(
+                f"Starting new experiment with {len(self.experiments)} configurations"
+            )
 
     def setup_logging(self):
         """Setup logging to file and console."""
-        log_file = self.output_dir / f'{self.experiment_name}_{datetime.now():%Y%m%d_%H%M%S}.log'
+        log_file = (
+            self.output_dir
+            / f"{self.experiment_name}_{datetime.now():%Y%m%d_%H%M%S}.log"
+        )
 
         logging.basicConfig(
             level=logging.INFO,
-            format='%(asctime)s - %(levelname)s - %(message)s',
-            handlers=[
-                logging.FileHandler(log_file),
-                logging.StreamHandler(sys.stdout)
-            ]
+            format="%(asctime)s - %(levelname)s - %(message)s",
+            handlers=[logging.FileHandler(log_file), logging.StreamHandler(sys.stdout)],
         )
         self.logger = logging.getLogger(__name__)
 
     def generate_experiments(self):
         """Generate all experiment configurations from YAML."""
-        exp_cfg = self.exp_config['experiment']
+        exp_cfg = self.exp_config["experiment"]
 
         # Extract configuration dimensions
-        models = exp_cfg['models']
-        training_schemes = exp_cfg['training_schemes']
-        distribution_types = exp_cfg['distribution_types']
-        kfold_config = exp_cfg['kfold']
+        models = exp_cfg["models"]
+        training_schemes = exp_cfg["training_schemes"]
+        distribution_types = exp_cfg["distribution_types"]
+        kfold_config = exp_cfg["kfold"]
 
         # Generate k-fold indices
-        n_folds = kfold_config['n_folds']
-        if kfold_config['run_all_folds']:
+        n_folds = kfold_config["n_folds"]
+        if kfold_config["run_all_folds"]:
             # All k*(k-1) combinations
             fold_combinations = []
             for test_idx in range(n_folds):
@@ -181,23 +191,22 @@ class ExperimentRunner:
                     for test_idx, val_idx in fold_combinations:
                         exp = ExperimentConfig(
                             experiment_id=f"exp_{experiment_id:04d}",
-                            model_name=model['name'],
-                            model_type=model['type'],
-                            architecture_size=model['architecture_size'],
-                            model_params=model.get('params', {}),
-                            training_scheme=training_scheme['name'],
-                            training_params=training_scheme.get('params', {}),
-                            distribution_type=dist_type['name'],
-                            distribution_params=dist_type.get('params', {}),
+                            model_name=model["name"],
+                            model_type=model["type"],
+                            architecture_size=model["architecture_size"],
+                            model_params=model.get("params", {}),
+                            training_scheme=training_scheme["name"],
+                            training_params=training_scheme.get("params", {}),
+                            distribution_type=dist_type["name"],
+                            distribution_params=dist_type.get("params", {}),
                             fold_idx=experiment_id % len(fold_combinations),
                             test_idx=test_idx,
-                            val_idx=val_idx
+                            val_idx=val_idx,
                         )
 
                         self.experiments.append(exp)
                         self.results[exp.experiment_id] = ExperimentResult(
-                            experiment_id=exp.experiment_id,
-                            status='pending'
+                            experiment_id=exp.experiment_id, status="pending"
                         )
 
                         experiment_id += 1
@@ -207,23 +216,23 @@ class ExperimentRunner:
     def save_state(self):
         """Save experiment state to file for resumption."""
         state = {
-            'experiment_name': self.experiment_name,
-            'config_path': str(self.config_path),
-            'experiments': [asdict(exp) for exp in self.experiments],
-            'results': {k: asdict(v) for k, v in self.results.items()},
-            'last_updated': datetime.now().isoformat()
+            "experiment_name": self.experiment_name,
+            "config_path": str(self.config_path),
+            "experiments": [asdict(exp) for exp in self.experiments],
+            "results": {k: asdict(v) for k, v in self.results.items()},
+            "last_updated": datetime.now().isoformat(),
         }
 
-        with open(self.state_file, 'w') as f:
+        with open(self.state_file, "w") as f:
             json.dump(state, f, indent=2)
 
     def load_state(self):
         """Load experiment state from file."""
-        with open(self.state_file, 'r') as f:
+        with open(self.state_file, "r") as f:
             state = json.load(f)
 
-        self.experiments = [ExperimentConfig(**exp) for exp in state['experiments']]
-        self.results = {k: ExperimentResult(**v) for k, v in state['results'].items()}
+        self.experiments = [ExperimentConfig(**exp) for exp in state["experiments"]]
+        self.results = {k: ExperimentResult(**v) for k, v in state["results"].items()}
 
     def run_experiment(self, exp: ExperimentConfig) -> ExperimentResult:
         """
@@ -236,11 +245,13 @@ class ExperimentRunner:
             ExperimentResult with metrics
         """
         result = self.results[exp.experiment_id]
-        result.status = 'running'
+        result.status = "running"
         result.start_time = datetime.now().isoformat()
 
         self.logger.info(f"\n{'=' * 80}")
-        self.logger.info(f"Starting {exp.experiment_id}: {exp.model_name} + {exp.training_scheme} + {exp.distribution_type}")
+        self.logger.info(
+            f"Starting {exp.experiment_id}: {exp.model_name} + {exp.training_scheme} + {exp.distribution_type}"
+        )
         self.logger.info(f"Fold: test_idx={exp.test_idx}, val_idx={exp.val_idx}")
         self.logger.info(f"{'=' * 80}\n")
 
@@ -251,7 +262,9 @@ class ExperimentRunner:
             config = self.create_config(exp)
 
             # Load data and create datasets using TimeSeriesDataPipeline
-            train_dataset, val_dataset, test_dataset = self.load_data(config, exp)
+            train_dataset, val_dataset, test_dataset, pipeline = self.load_data(
+                config, exp
+            )
 
             # Create model
             model = self.create_model(config, exp)
@@ -261,7 +274,9 @@ class ExperimentRunner:
                 for x_sample, _ in train_dataset.take(1):
                     _ = model(x_sample, training=False)
                     break
-                result.num_parameters = model.count_params() if hasattr(model, 'count_params') else None
+                result.num_parameters = (
+                    model.count_params() if hasattr(model, "count_params") else None
+                )
             except Exception as e:
                 self.logger.warning(f"Could not count parameters: {str(e)}")
                 result.num_parameters = None
@@ -270,10 +285,7 @@ class ExperimentRunner:
             trainer = self.create_trainer(model, config, exp)
 
             # Train model
-            trainer.train(
-                train_dataset=train_dataset,
-                val_dataset=val_dataset
-            )
+            trainer.train(train_dataset=train_dataset, val_dataset=val_dataset)
 
             # Evaluate on datasets
             def evaluate_dataset(dataset):
@@ -289,8 +301,8 @@ class ExperimentRunner:
                     num_batches += 1
 
                 return {
-                    'loss': total_loss / num_batches if num_batches > 0 else 0.0,
-                    'mae': total_mae / num_batches if num_batches > 0 else 0.0
+                    "loss": total_loss / num_batches if num_batches > 0 else 0.0,
+                    "mae": total_mae / num_batches if num_batches > 0 else 0.0,
                 }
 
             # Evaluate final model on all datasets
@@ -299,60 +311,129 @@ class ExperimentRunner:
             test_metrics = evaluate_dataset(test_dataset)
 
             # Save results
-            result.train_loss = float(train_metrics['loss'])
-            result.val_loss = float(val_metrics['loss'])
-            result.test_loss = float(test_metrics['loss'])
-            result.train_mae = float(train_metrics['mae'])
-            result.val_mae = float(val_metrics['mae'])
-            result.test_mae = float(test_metrics['mae'])
+            result.train_loss = float(train_metrics["loss"])
+            result.val_loss = float(val_metrics["loss"])
+            result.test_loss = float(test_metrics["loss"])
+            result.train_mae = float(train_metrics["mae"])
+            result.val_mae = float(val_metrics["mae"])
+            result.test_mae = float(test_metrics["mae"])
 
             # Distributional metrics (if applicable)
-            if exp.distribution_type == 'distributional':
+            if exp.distribution_type == "distributional":
                 dist_metrics = evaluate_distributional_model(
                     model, test_dataset, config.model.quantiles
                 )
-                result.crps = dist_metrics['crps']
-                result.calibration_error = dist_metrics['avg_calibration_error']
-                result.sharpness = dist_metrics.get('sharpness_90', 0.0)
+                result.crps = dist_metrics["crps"]
+                result.calibration_error = dist_metrics["avg_calibration_error"]
+                result.sharpness = dist_metrics.get("sharpness_90", 0.0)
 
             # Save checkpoint
-            checkpoint_dir = self.output_dir / 'checkpoints' / exp.experiment_id
+            checkpoint_dir = self.output_dir / "checkpoints" / exp.experiment_id
             checkpoint_dir.mkdir(parents=True, exist_ok=True)
-            model.save_weights(str(checkpoint_dir / 'best_model'))
-            result.checkpoint_path = str(checkpoint_dir / 'best_model')
+            model.save_weights(str(checkpoint_dir / "best_model"))
+            result.checkpoint_path = str(checkpoint_dir / "best_model")
 
             # Generate prediction visualizations
             try:
-                self.logger.info(f"Generating visualizations for {exp.experiment_id}...")
-                viz_output_dir = self.output_dir / 'visualizations'
+                self.logger.info(
+                    f"Generating visualizations for {exp.experiment_id}..."
+                )
+                viz_output_dir = self.output_dir / "visualizations"
+
+                # Create denormalization function
+                def denormalize_fn(data):
+                    """Denormalize predictions back to original scale."""
+
+                    # Handle both pipeline types
+                    if hasattr(pipeline, "feature_mean"):
+                        # Regular TimeSeriesDataPipeline
+                        if (
+                            pipeline.feature_mean is None
+                            or pipeline.feature_std is None
+                        ):
+                            return data
+                        feature_mean = pipeline.feature_mean
+                        feature_std = pipeline.feature_std
+                    elif hasattr(pipeline, "normalization_stats"):
+                        # MultiGranularityDataPipeline - use base granularity stats
+                        if not pipeline.normalization_stats:
+                            return data
+                        stats = pipeline.normalization_stats[pipeline.base_granularity]
+                        feature_mean = stats["mean"]
+                        feature_std = stats["std"]
+                    else:
+                        return data
+
+                    # Handle different shapes
+                    original_shape = data.shape
+                    data_flat = data.reshape(-1, data.shape[-1])
+                    denormalized = data_flat * feature_std + feature_mean
+                    return denormalized.reshape(original_shape)
+
+                # Prepare model configuration for report
+                model_config = {
+                    "model_type": exp.model_type,
+                    "architecture_size": exp.architecture_size,
+                    "use_distributional": config.model.use_distributional,
+                    "quantiles": config.model.quantiles
+                    if config.model.use_distributional
+                    else None,
+                    **exp.model_params,
+                }
+
+                # Prepare training configuration for report
+                training_config = {
+                    "training_scheme": exp.training_scheme,
+                    "epochs": config.training.epochs,
+                    "batch_size": config.training.batch_size,
+                    "learning_rate": config.training.learning_rate,
+                    **exp.training_params,
+                }
+
                 viz_result = analyze_predictions(
                     model=model,
                     test_dataset=test_dataset,
                     experiment_name=exp.experiment_id,
                     output_dir=str(viz_output_dir),
                     feature_names=config.data.target_columns,
-                    save_html_report=True
+                    denormalize_fn=denormalize_fn,
+                    save_html_report=True,
+                    model_config=model_config,
+                    training_config=training_config,
+                    timestamps_data=pipeline.test_timestamps
+                    if hasattr(pipeline, "test_timestamps")
+                    else None,
                 )
-                self.logger.info(f"✓ Visualizations saved to {viz_result['output_dir']}")
-                if 'html_report' in viz_result:
+                self.logger.info(
+                    f"✓ Visualizations saved to {viz_result['output_dir']}"
+                )
+                if "html_report" in viz_result:
                     self.logger.info(f"✓ Model card: {viz_result['html_report']}")
             except Exception as viz_error:
                 self.logger.warning(f"Failed to generate visualizations: {viz_error}")
+                import traceback
 
-            result.status = 'completed'
+                self.logger.warning(traceback.format_exc())
+
+            result.status = "completed"
             result.duration_seconds = time.time() - start_time
             result.end_time = datetime.now().isoformat()
 
-            self.logger.info(f"✓ Completed {exp.experiment_id} in {result.duration_seconds:.1f}s")
-            self.logger.info(f"  Test Loss: {result.test_loss:.6f}, Test MAE: {result.test_mae:.6f}")
+            self.logger.info(
+                f"✓ Completed {exp.experiment_id} in {result.duration_seconds:.1f}s"
+            )
+            self.logger.info(
+                f"  Test Loss: {result.test_loss:.6f}, Test MAE: {result.test_mae:.6f}"
+            )
 
         except Exception as e:
-            result.status = 'failed'
+            result.status = "failed"
             result.error_message = str(e)
             result.end_time = datetime.now().isoformat()
 
             self.logger.error(f"✗ Failed {exp.experiment_id}: {str(e)}")
             import traceback
+
             self.logger.error(traceback.format_exc())
 
         # Save state after each experiment
@@ -362,69 +443,73 @@ class ExperimentRunner:
 
     def create_config(self, exp: ExperimentConfig) -> Config:
         """Create Config object from experiment configuration."""
-        exp_cfg = self.exp_config['experiment']
+        exp_cfg = self.exp_config["experiment"]
 
         # Create config components
-        data_cfg = exp_cfg['data']
+        data_cfg = exp_cfg["data"]
         data_config_kwargs = {
-            'product': data_cfg['product'],
-            'forecast_horizon': data_cfg['forecast_horizon'],
-            'target_columns': data_cfg['target_columns']
+            "product": data_cfg["product"],
+            "forecast_horizon": data_cfg["forecast_horizon"],
+            "target_columns": data_cfg["target_columns"],
         }
 
         # Handle multi-granularity vs single granularity
-        if data_cfg.get('use_multi_granularity', False):
-            data_config_kwargs['use_multi_granularity'] = True
-            data_config_kwargs['granularities'] = data_cfg['granularities']
-            data_config_kwargs['steps_per_granularity'] = data_cfg['steps_per_granularity']
+        if data_cfg.get("use_multi_granularity", False):
+            data_config_kwargs["use_multi_granularity"] = True
+            data_config_kwargs["granularities"] = data_cfg["granularities"]
+            data_config_kwargs["steps_per_granularity"] = data_cfg[
+                "steps_per_granularity"
+            ]
         else:
-            data_config_kwargs['sequence_length'] = data_cfg['sequence_length']
+            data_config_kwargs["sequence_length"] = data_cfg["sequence_length"]
 
         data_config = DataConfig(**data_config_kwargs)
 
         #  Model config should only have general params, not model-specific ones
         model_config_kwargs = {
-            'model_type': exp.model_type,
-            'use_distributional': (exp.distribution_type == 'distributional'),
-            'quantiles': exp.distribution_params.get('quantiles', [0.5]),
-            'crossing_penalty_weight': exp.distribution_params.get('crossing_penalty_weight', 0.1)
+            "model_type": exp.model_type,
+            "use_distributional": (exp.distribution_type == "distributional"),
+            "quantiles": exp.distribution_params.get("quantiles", [0.5]),
+            "crossing_penalty_weight": exp.distribution_params.get(
+                "crossing_penalty_weight", 0.1
+            ),
         }
 
         # Add only general model params that ModelConfig accepts
-        if 'hidden_units' in exp.model_params:
-            model_config_kwargs['hidden_units'] = exp.model_params['hidden_units']
-        if 'dropout' in exp.model_params:
-            model_config_kwargs['dropout'] = exp.model_params['dropout']
-        if 'activation' in exp.model_params:
-            model_config_kwargs['activation'] = exp.model_params['activation']
-        if 'attention_dim' in exp.model_params:
-            model_config_kwargs['attention_dim'] = exp.model_params['attention_dim']
+        if "hidden_units" in exp.model_params:
+            model_config_kwargs["hidden_units"] = exp.model_params["hidden_units"]
+        if "dropout" in exp.model_params:
+            model_config_kwargs["dropout"] = exp.model_params["dropout"]
+        if "activation" in exp.model_params:
+            model_config_kwargs["activation"] = exp.model_params["activation"]
+        if "attention_dim" in exp.model_params:
+            model_config_kwargs["attention_dim"] = exp.model_params["attention_dim"]
 
         model_config = ModelConfig(**model_config_kwargs)
 
         training_kwargs = {
-            'epochs': exp_cfg['training']['epochs'],
-            'learning_rate': exp_cfg['training']['learning_rate'],
-            'batch_size': exp_cfg['data']['batch_size'],
-            'patience': exp_cfg['training'].get('early_stopping_patience', 10),
-            'training_scheme': exp.training_scheme
+            "epochs": exp_cfg["training"]["epochs"],
+            "learning_rate": exp_cfg["training"]["learning_rate"],
+            "batch_size": exp_cfg["data"]["batch_size"],
+            "patience": exp_cfg["training"].get("early_stopping_patience", 10),
+            "training_scheme": exp.training_scheme,
         }
 
         # Add GRAD-specific parameters if applicable
-        if exp.training_scheme == 'grad' and 'superbatch_size' in exp.training_params:
-            training_kwargs['superbatch_size'] = exp.training_params['superbatch_size']
+        if exp.training_scheme == "grad" and "superbatch_size" in exp.training_params:
+            training_kwargs["superbatch_size"] = exp.training_params["superbatch_size"]
 
         # Add PER-specific parameters if applicable
-        if exp.training_scheme == 'per':
-            training_kwargs['per_alpha'] = exp.training_params.get('alpha', 0.6)
-            training_kwargs['per_beta'] = exp.training_params.get('beta', 0.4)
-            training_kwargs['per_epsilon'] = exp.training_params.get('epsilon', 1e-6)
+        if exp.training_scheme == "per":
+            training_kwargs["per_alpha"] = exp.training_params.get("alpha", 0.6)
+            training_kwargs["per_beta"] = exp.training_params.get("beta", 0.4)
+            training_kwargs["per_epsilon"] = exp.training_params.get("epsilon", 1e-6)
 
         training_config = TrainingConfig(**training_kwargs)
 
-        log_dir = self.output_dir / 'logs' / exp.experiment_id
-        checkpoint_dir = self.output_dir / 'checkpoints' / exp.experiment_id
-        result_dir = self.output_dir / 'results' / exp.experiment_id
+        log_dir = self.output_dir / "logs" / exp.experiment_id
+        checkpoint_dir = self.output_dir / "checkpoints" / exp.experiment_id
+        result_dir = self.output_dir / "results" / exp.experiment_id
 
         # Create directories
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -432,9 +517,7 @@ class ExperimentRunner:
         result_dir.mkdir(parents=True, exist_ok=True)
 
         logging_config = LoggingConfig(
-            log_dir=log_dir,
-            checkpoint_dir=checkpoint_dir,
-            result_dir=result_dir
+            log_dir=log_dir, checkpoint_dir=checkpoint_dir, result_dir=result_dir
         )
 
         return Config(
@@ -442,7 +525,7 @@ class ExperimentRunner:
             model=model_config,
             training=training_config,
             logging=logging_config,
-            experiment_name=f"{self.experiment_name}_{exp.experiment_id}"
+            experiment_name=f"{self.experiment_name}_{exp.experiment_id}",
         )
 
     def load_data(self, config: Config, exp: ExperimentConfig):
@@ -450,12 +533,13 @@ class ExperimentRunner:
         # Select pipeline based on configuration
         if config.data.use_multi_granularity:
             from multi_granularity_pipeline import MultiGranularityDataPipeline
+
             pipeline = MultiGranularityDataPipeline(config)
         else:
             pipeline = TimeSeriesDataPipeline(config)
 
         train_dataset, val_dataset, test_dataset = pipeline.build_datasets()
-        return train_dataset, val_dataset, test_dataset
+        return train_dataset, val_dataset, test_dataset, pipeline
 
     def create_model(self, config: Config, exp: ExperimentConfig):
         """Create model based on experiment configuration."""
@@ -464,51 +548,68 @@ class ExperimentRunner:
 
         if config.model.use_distributional:
             # Distributional models
-            if model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
+            if model_type in ["ATTENTION", "ATTN", "ATTNSP"]:
                 model = create_distributional_model(
-                    model_type='attention',
-                    config=config,
-                    output_dim=output_dim,
-                    quantiles=config.model.quantiles
-                )
-            elif model_type in ['MULTIHEADATTENTION', 'MHA', 'MHATTN']:
-                model = create_distributional_model(
-                    model_type='multihead',
+                    model_type="attention",
                     config=config,
                     output_dim=output_dim,
                     quantiles=config.model.quantiles,
-                    num_heads=exp.model_params.get('num_heads', 4)
                 )
-            elif model_type == 'INFORMER':
+            elif model_type in ["MULTIHEADATTENTION", "MHA", "MHATTN"]:
+                model = create_distributional_model(
+                    model_type="multihead",
+                    config=config,
+                    output_dim=output_dim,
+                    quantiles=config.model.quantiles,
+                    num_heads=exp.model_params.get("num_heads", 4),
+                )
+            elif model_type == "INFORMER":
                 # Pass Informer-specific params
-                informer_params = {k: v for k, v in exp.model_params.items()
-                                 if k in ['d_model', 'n_heads', 'e_layers', 'd_layers', 'd_ff', 'factor', 'distil']}
+                informer_params = {
+                    k: v
+                    for k, v in exp.model_params.items()
+                    if k
+                    in [
+                        "d_model",
+                        "n_heads",
+                        "e_layers",
+                        "d_layers",
+                        "d_ff",
+                        "factor",
+                        "distil",
+                    ]
+                }
                 model = create_distributional_model(
-                    model_type='informer',
+                    model_type="informer",
                     config=config,
                     output_dim=output_dim,
                     quantiles=config.model.quantiles,
-                    **informer_params
+                    **informer_params,
                 )
-            elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
+            elif model_type in ["TRANSFORMERDECODER", "DECODER", "TFMDECODER"]:
                 model = create_distributional_model(
-                    model_type='decoder',
+                    model_type="decoder",
                     config=config,
                     output_dim=output_dim,
-                    quantiles=config.model.quantiles
+                    quantiles=config.model.quantiles,
                 )
-            elif model_type in ['MULTIGRANULARITYATTENTION', 'MULTIGRAN', 'MGATTENTION']:
+            elif model_type in [
+                "MULTIGRANULARITYATTENTION",
+                "MULTIGRAN",
+                "MGATTENTION",
+            ]:
                 # Multi-granularity attention with built-in distributional support
                 from models.multi_granularity_attention import MultiGranularityAttention
+
                 model = MultiGranularityAttention(
                     granularities=config.data.granularities,
-                    attention_dim=exp.model_params.get('attention_dim', 128),
-                    hidden_units=exp.model_params.get('hidden_units', [128, 64]),
+                    attention_dim=exp.model_params.get("attention_dim", 128),
+                    hidden_units=exp.model_params.get("hidden_units", [128, 64]),
                     forecast_horizon=config.data.forecast_horizon,
                     output_dim=output_dim,
-                    dropout=exp.model_params.get('dropout', 0.1),
+                    dropout=exp.model_params.get("dropout", 0.1),
                     use_distributional=True,
-                    quantiles=config.model.quantiles
+                    quantiles=config.model.quantiles,
                 )
             else:
                 raise NotImplementedError(
@@ -516,25 +617,37 @@ class ExperimentRunner:
                 )
         else:
             # Standard point-estimate models
-            if model_type == 'MLP':
+            if model_type == "MLP":
                 model = MLP(config, output_dim=output_dim)
-            elif model_type == 'CNN':
+            elif model_type == "CNN":
                 model = CNN(config, output_dim=output_dim)
-            elif model_type == 'RNN':
+            elif model_type == "RNN":
                 model = RNN(config, output_dim=output_dim)
-            elif model_type == 'LSTM':
+            elif model_type == "LSTM":
                 model = LSTM(config, output_dim=output_dim)
-            elif model_type == 'GRU':
+            elif model_type == "GRU":
                 model = GRU(config, output_dim=output_dim)
-            elif model_type in ['ATTENTION', 'ATTN', 'ATTNSP']:
+            elif model_type in ["ATTENTION", "ATTN", "ATTNSP"]:
                 model = Attention(config, output_dim=output_dim)
-            elif model_type in ['MULTIHEADATTENTION', 'MHA', 'MHATTN']:
+            elif model_type in ["MULTIHEADATTENTION", "MHA", "MHATTN"]:
                 model = MultiHeadAttention(config, output_dim=output_dim)
-            elif model_type == 'INFORMER':
-                informer_params = {k: v for k, v in exp.model_params.items()
-                                 if k in ['d_model', 'n_heads', 'e_layers', 'd_layers', 'd_ff', 'factor', 'distil']}
+            elif model_type == "INFORMER":
+                informer_params = {
+                    k: v
+                    for k, v in exp.model_params.items()
+                    if k
+                    in [
+                        "d_model",
+                        "n_heads",
+                        "e_layers",
+                        "d_layers",
+                        "d_ff",
+                        "factor",
+                        "distil",
+                    ]
+                }
                 model = Informer(config, output_dim=output_dim, **informer_params)
-            elif model_type in ['TRANSFORMERDECODER', 'DECODER', 'TFMDECODER']:
+            elif model_type in ["TRANSFORMERDECODER", "DECODER", "TFMDECODER"]:
                 model = TransformerDecoder(config, output_dim=output_dim)
             else:
                 raise ValueError(f"Unknown model type: {model_type}")
@@ -543,12 +656,12 @@ class ExperimentRunner:
 
     def create_trainer(self, model, config: Config, exp: ExperimentConfig):
         """Create trainer based on training scheme."""
-        if exp.training_scheme == 'uniform':
+        if exp.training_scheme == "uniform":
             trainer = Trainer(model, config)
-        elif exp.training_scheme == 'grad':
+        elif exp.training_scheme == "grad":
             # superbatch_size is already in config.training
             trainer = GRADTrainer(model, config, use_grad=True)
-        elif exp.training_scheme == 'per':
+        elif exp.training_scheme == "per":
             # PER parameters are already in config.training
             trainer = PERTrainer(model, config)
         else:
@@ -581,16 +694,20 @@ class ExperimentRunner:
                 if len(benchmark_experiments) >= 6:  # Limit to 6 benchmarks
                     break
 
-        self.logger.info(f"Benchmarking {len(benchmark_experiments)} representative configurations...")
+        self.logger.info(
+            f"Benchmarking {len(benchmark_experiments)} representative configurations..."
+        )
 
         # Run benchmarks
         benchmark_times = {}
         for exp in benchmark_experiments:
-            self.logger.info(f"Benchmarking {exp.model_name} + {exp.distribution_type}...")
+            self.logger.info(
+                f"Benchmarking {exp.model_name} + {exp.distribution_type}..."
+            )
 
             # Temporarily reduce epochs
-            original_epochs = self.exp_config['experiment']['training']['epochs']
-            self.exp_config['experiment']['training']['epochs'] = benchmark_epochs
+            original_epochs = self.exp_config["experiment"]["training"]["epochs"]
+            self.exp_config["experiment"]["training"]["epochs"] = benchmark_epochs
 
             start_time = time.time()
             try:
@@ -598,21 +715,20 @@ class ExperimentRunner:
                 duration = time.time() - start_time
                 benchmark_times[exp.experiment_id] = duration
 
-                self.logger.info(f"  Benchmark time: {duration:.1f}s for {benchmark_epochs} epoch(s)")
+                self.logger.info(
+                    f"  Benchmark time: {duration:.1f}s for {benchmark_epochs} epoch(s)"
+                )
             except Exception as e:
                 self.logger.warning(f"  Benchmark failed: {str(e)}")
                 benchmark_times[exp.experiment_id] = None
 
             # Restore epochs
-            self.exp_config['experiment']['training']['epochs'] = original_epochs
+            self.exp_config["experiment"]["training"]["epochs"] = original_epochs
 
         # Compute estimates
         valid_times = [t for t in benchmark_times.values() if t is not None]
         if not valid_times:
-            return {
-                'status': 'failed',
-                'message': 'All benchmarks failed'
-            }
+            return {"status": "failed", "message": "All benchmarks failed"}
 
         avg_time_per_epoch = np.mean(valid_times) / benchmark_epochs
         total_epochs = original_epochs * len(self.experiments)
@@ -623,30 +739,34 @@ class ExperimentRunner:
         total_days = total_hours / 24
 
         estimates = {
-            'status': 'success',
-            'benchmark_epochs': benchmark_epochs,
-            'num_benchmarks': len(benchmark_experiments),
-            'avg_time_per_epoch_seconds': avg_time_per_epoch,
-            'total_experiments': len(self.experiments),
-            'epochs_per_experiment': original_epochs,
-            'total_epochs': total_epochs,
-            'estimated_total_seconds': estimated_total_seconds,
-            'estimated_total_hours': total_hours,
-            'estimated_total_days': total_days,
-            'estimated_completion': (datetime.now() + timedelta(seconds=estimated_total_seconds)).isoformat(),
-            'benchmark_details': benchmark_times
+            "status": "success",
+            "benchmark_epochs": benchmark_epochs,
+            "num_benchmarks": len(benchmark_experiments),
+            "avg_time_per_epoch_seconds": avg_time_per_epoch,
+            "total_experiments": len(self.experiments),
+            "epochs_per_experiment": original_epochs,
+            "total_epochs": total_epochs,
+            "estimated_total_seconds": estimated_total_seconds,
+            "estimated_total_hours": total_hours,
+            "estimated_total_days": total_days,
+            "estimated_completion": (
+                datetime.now() + timedelta(seconds=estimated_total_seconds)
+            ).isoformat(),
+            "benchmark_details": benchmark_times,
         }
 
         # Log summary
         self.logger.info("\n" + "=" * 80)
         self.logger.info("TIME ESTIMATION SUMMARY")
         self.logger.info("=" * 80)
-        self.logger.info(f"Benchmarked {len(benchmark_experiments)} configurations with {benchmark_epochs} epoch(s)")
+        self.logger.info(
+            f"Benchmarked {len(benchmark_experiments)} configurations with {benchmark_epochs} epoch(s)"
+        )
         self.logger.info(f"Average time per epoch: {avg_time_per_epoch:.1f}s")
         self.logger.info(f"\nTotal experiments: {len(self.experiments)}")
         self.logger.info(f"Epochs per experiment: {original_epochs}")
         self.logger.info(f"Total epochs: {total_epochs}")
-        self.logger.info(f"\nEstimated total time:")
+        self.logger.info("\nEstimated total time:")
         self.logger.info(f"  {estimated_total_seconds:.0f} seconds")
         self.logger.info(f"  {total_hours:.1f} hours")
         self.logger.info(f"  {total_days:.1f} days")
@@ -654,7 +774,7 @@ class ExperimentRunner:
         self.logger.info("=" * 80 + "\n")
 
         # Save estimates
-        with open(self.output_dir / 'time_estimates.json', 'w') as f:
+        with open(self.output_dir / "time_estimates.json", "w") as f:
             json.dump(estimates, f, indent=2)
 
         return estimates
@@ -671,8 +791,11 @@ class ExperimentRunner:
             return
 
         # Get pending experiments
-        pending = [exp for exp in self.experiments
-                  if self.results[exp.experiment_id].status == 'pending']
+        pending = [
+            exp
+            for exp in self.experiments
+            if self.results[exp.experiment_id].status == "pending"
+        ]
 
         if not pending:
             self.logger.info("No pending experiments. All completed!")
@@ -680,20 +803,29 @@ class ExperimentRunner:
             return
 
         self.logger.info(f"Running {len(pending)} pending experiments...")
-        self.logger.info(f"Completed: {len(self.experiments) - len(pending)}/{len(self.experiments)}")
+        self.logger.info(
+            f"Completed: {len(self.experiments) - len(pending)}/{len(self.experiments)}"
+        )
 
         # Run experiments
         for i, exp in enumerate(pending, 1):
-            self.logger.info(f"\nProgress: {i}/{len(pending)} (Total: {len(self.experiments) - len(pending) + i}/{len(self.experiments)})")
+            self.logger.info(
+                f"\nProgress: {i}/{len(pending)} (Total: {len(self.experiments) - len(pending) + i}/{len(self.experiments)})"
+            )
 
             # Estimate time remaining
-            completed_results = [r for r in self.results.values()
-                               if r.status == 'completed' and r.duration_seconds is not None]
+            completed_results = [
+                r
+                for r in self.results.values()
+                if r.status == "completed" and r.duration_seconds is not None
+            ]
             if completed_results:
                 avg_duration = np.mean([r.duration_seconds for r in completed_results])
                 remaining_time = avg_duration * (len(pending) - i + 1)
                 eta = datetime.now() + timedelta(seconds=remaining_time)
-                self.logger.info(f"Estimated time remaining: {remaining_time/3600:.1f} hours (ETA: {eta:%Y-%m-%d %H:%M})")
+                self.logger.info(
+                    f"Estimated time remaining: {remaining_time/3600:.1f} hours (ETA: {eta:%Y-%m-%d %H:%M})"
+                )
 
             self.run_experiment(exp)
 
@@ -708,23 +840,23 @@ class ExperimentRunner:
         """Generate summary of all experiment results."""
         self.logger.info("Generating experiment summary...")
 
-        completed = [r for r in self.results.values() if r.status == 'completed']
-        failed = [r for r in self.results.values() if r.status == 'failed']
+        completed = [r for r in self.results.values() if r.status == "completed"]
+        failed = [r for r in self.results.values() if r.status == "failed"]
 
         summary = {
-            'experiment_name': self.experiment_name,
-            'total_experiments': len(self.experiments),
-            'completed': len(completed),
-            'failed': len(failed),
-            'pending': len(self.experiments) - len(completed) - len(failed),
-            'results': [asdict(r) for r in self.results.values()],
-            'best_models': self.find_best_models(completed),
-            'generated_at': datetime.now().isoformat()
+            "experiment_name": self.experiment_name,
+            "total_experiments": len(self.experiments),
+            "completed": len(completed),
+            "failed": len(failed),
+            "pending": len(self.experiments) - len(completed) - len(failed),
+            "results": [asdict(r) for r in self.results.values()],
+            "best_models": self.find_best_models(completed),
+            "generated_at": datetime.now().isoformat(),
         }
 
         # Save summary
-        summary_file = self.output_dir / 'experiment_summary.json'
-        with open(summary_file, 'w') as f:
+        summary_file = self.output_dir / "experiment_summary.json"
+        with open(summary_file, "w") as f:
             json.dump(summary, f, indent=2)
 
         self.logger.info(f"\n✓ Summary saved to: {summary_file}")
@@ -734,62 +866,78 @@ class ExperimentRunner:
         self.logger.info("BEST MODELS")
         self.logger.info("=" * 80)
 
-        for category, models in summary['best_models'].items():
+        for category, models in summary["best_models"].items():
             self.logger.info(f"\n{category}:")
             for model in models[:3]:  # Top 3
-                self.logger.info(f"  {model['experiment_id']}: Test MAE = {model['test_mae']:.6f}")
+                self.logger.info(
+                    f"  {model['experiment_id']}: Test MAE = {model['test_mae']:.6f}"
+                )
 
-    def find_best_models(self, completed_results: List[ExperimentResult]) -> Dict[str, List[Dict]]:
+    def find_best_models(
+        self, completed_results: List[ExperimentResult]
+    ) -> Dict[str, List[Dict]]:
         """Find best models in different categories."""
         best = {
-            'overall': [],
-            'distributional': [],
-            'point_estimate': [],
-            'small_architecture': [],
-            'large_architecture': []
+            "overall": [],
+            "distributional": [],
+            "point_estimate": [],
+            "small_architecture": [],
+            "large_architecture": [],
         }
 
         for result in completed_results:
-            exp = next(e for e in self.experiments if e.experiment_id == result.experiment_id)
+            exp = next(
+                e for e in self.experiments if e.experiment_id == result.experiment_id
+            )
 
             model_info = {
-                'experiment_id': exp.experiment_id,
-                'model_name': exp.model_name,
-                'training_scheme': exp.training_scheme,
-                'distribution_type': exp.distribution_type,
-                'architecture_size': exp.architecture_size,
-                'test_mae': result.test_mae,
-                'test_loss': result.test_loss,
-                'num_parameters': result.num_parameters
+                "experiment_id": exp.experiment_id,
+                "model_name": exp.model_name,
+                "training_scheme": exp.training_scheme,
+                "distribution_type": exp.distribution_type,
+                "architecture_size": exp.architecture_size,
+                "test_mae": result.test_mae,
+                "test_loss": result.test_loss,
+                "num_parameters": result.num_parameters,
             }
 
-            best['overall'].append(model_info)
+            best["overall"].append(model_info)
 
-            if exp.distribution_type == 'distributional':
-                best['distributional'].append(model_info)
+            if exp.distribution_type == "distributional":
+                best["distributional"].append(model_info)
             else:
-                best['point_estimate'].append(model_info)
+                best["point_estimate"].append(model_info)
 
-            if exp.architecture_size == 'small':
-                best['small_architecture'].append(model_info)
+            if exp.architecture_size == "small":
+                best["small_architecture"].append(model_info)
             else:
-                best['large_architecture'].append(model_info)
+                best["large_architecture"].append(model_info)
 
         # Sort by test MAE
         for category in best:
-            best[category] = sorted(best[category], key=lambda x: x['test_mae'])
+            best[category] = sorted(best[category], key=lambda x: x["test_mae"])
 
         return best
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Run comprehensive model comparison experiments')
-    parser.add_argument('--config', type=str, required=True,
-                       help='Path to experiment YAML configuration')
-    parser.add_argument('--resume', action='store_true',
-                       help='Resume from previous run')
-    parser.add_argument('--dry-run', action='store_true',
-                       help='Only estimate time, do not run experiments')
+    parser = argparse.ArgumentParser(
+        description="Run comprehensive model comparison experiments"
+    )
+    parser.add_argument(
+        "--config",
+        type=str,
+        required=True,
+        help="Path to experiment YAML configuration",
+    )
+    parser.add_argument(
+        "--resume", action="store_true", help="Resume from previous run"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Only estimate time, do not run experiments",
+    )
 
     args = parser.parse_args()
 
@@ -800,5 +948,5 @@ def main():
     runner.run_all(dry_run=args.dry_run)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

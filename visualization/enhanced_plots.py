@@ -13,10 +13,9 @@ Addresses critical visualization requirements:
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Tuple, Union
-import pandas as pd
 
 
 def plot_multistep_with_context(
@@ -29,7 +28,7 @@ def plot_multistep_with_context(
     feature_names: Optional[List[str]] = None,
     sample_idx: int = 0,
     save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (16, 10)
+    figsize: Tuple[int, int] = (16, 10),
 ):
     """
     Plot multi-step prediction with full historical context and distributional bands.
@@ -68,7 +67,7 @@ def plot_multistep_with_context(
     if timestamps is not None:
         # Use actual timestamps
         hist_times = timestamps[:seq_len]
-        future_times = timestamps[seq_len:seq_len + horizon]
+        future_times = timestamps[seq_len : seq_len + horizon]
         use_dates = True
     else:
         # Use step indices
@@ -79,23 +78,46 @@ def plot_multistep_with_context(
     # Plot each feature
     for f_idx, (ax, feat_name) in enumerate(zip(axes, feature_names)):
         # Historical data (input sequence)
-        ax.plot(hist_times, hist[:, f_idx],
-                'o-', color='gray', alpha=0.6, linewidth=2, markersize=3,
-                label='Historical Context')
+        ax.plot(
+            hist_times,
+            hist[:, f_idx],
+            "o-",
+            color="gray",
+            alpha=0.6,
+            linewidth=2,
+            markersize=3,
+            label="Historical Context",
+        )
 
         # Ground truth future
-        ax.plot(future_times, actual[:, f_idx],
-                'o-', color='#2E7D32', linewidth=2.5, markersize=5,
-                label='Actual Future', zorder=10)
+        ax.plot(
+            future_times,
+            actual[:, f_idx],
+            "o-",
+            color="#2E7D32",
+            linewidth=2.5,
+            markersize=5,
+            label="Actual Future",
+            zorder=10,
+        )
 
         # Predicted future (median)
-        ax.plot(future_times, predicted[:, f_idx],
-                's-', color='#1976D2', linewidth=2.5, markersize=5,
-                label='Predicted Future (Median)', zorder=9)
+        ax.plot(
+            future_times,
+            predicted[:, f_idx],
+            "s-",
+            color="#1976D2",
+            linewidth=2.5,
+            markersize=5,
+            label="Predicted Future (Median)",
+            zorder=9,
+        )
 
         # Distributional bands (if available)
         if quantiles_future is not None and quantile_levels is not None:
-            quantiles_sample = quantiles_future[sample_idx, :, f_idx, :]  # (horizon, n_quantiles)
+            quantiles_sample = quantiles_future[
+                sample_idx, :, f_idx, :
+            ]  # (horizon, n_quantiles)
 
             # Find quantile indices for bands
             # Typically: 0.1, 0.25, 0.5, 0.75, 0.9
@@ -105,52 +127,68 @@ def plot_multistep_with_context(
             q10_idx = np.argmin(np.abs(q_levels - 0.1))
             q90_idx = np.argmin(np.abs(q_levels - 0.9))
 
-            ax.fill_between(future_times,
-                           quantiles_sample[:, q10_idx],
-                           quantiles_sample[:, q90_idx],
-                           alpha=0.2, color='#1976D2',
-                           label='80% Confidence Interval')
+            ax.fill_between(
+                future_times,
+                quantiles_sample[:, q10_idx],
+                quantiles_sample[:, q90_idx],
+                alpha=0.2,
+                color="#1976D2",
+                label="80% Confidence Interval",
+            )
 
             # 50% CI (25% - 75%)
             if len(q_levels) >= 5:
                 q25_idx = np.argmin(np.abs(q_levels - 0.25))
                 q75_idx = np.argmin(np.abs(q_levels - 0.75))
 
-                ax.fill_between(future_times,
-                               quantiles_sample[:, q25_idx],
-                               quantiles_sample[:, q75_idx],
-                               alpha=0.3, color='#1976D2',
-                               label='50% Confidence Interval')
+                ax.fill_between(
+                    future_times,
+                    quantiles_sample[:, q25_idx],
+                    quantiles_sample[:, q75_idx],
+                    alpha=0.3,
+                    color="#1976D2",
+                    label="50% Confidence Interval",
+                )
 
         # Mark prediction start point
-        ax.axvline(x=hist_times[-1] if use_dates else seq_len - 0.5,
-                   color='red', linestyle='--', linewidth=2, alpha=0.7,
-                   label='Prediction Start', zorder=8)
+        ax.axvline(
+            x=hist_times[-1] if use_dates else seq_len - 0.5,
+            color="red",
+            linestyle="--",
+            linewidth=2,
+            alpha=0.7,
+            label="Prediction Start",
+            zorder=8,
+        )
 
         # Formatting
-        ax.set_ylabel(f'{feat_name}\n(Real Values)', fontsize=11, fontweight='bold')
+        ax.set_ylabel(f"{feat_name}\n(Real Values)", fontsize=11, fontweight="bold")
         ax.grid(True, alpha=0.3)
-        ax.legend(loc='upper left', fontsize=9)
+        ax.legend(loc="upper left", fontsize=9)
 
         # Format x-axis for dates
         if use_dates and f_idx == n_features - 1:
-            ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d %H:%M'))
-            plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d %H:%M"))
+            plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha="right")
 
     # Overall title
-    horizon_steps = ', '.join([f't+{i+1}' for i in range(horizon)])
+    horizon_steps = ", ".join([f"t+{i+1}" for i in range(horizon)])
     fig.suptitle(
-        f'Multi-Step Forecast with Historical Context\n'
-        f'Sample #{sample_idx} | Horizon: {horizon} steps ({horizon_steps})',
-        fontsize=14, fontweight='bold', y=0.995
+        f"Multi-Step Forecast with Historical Context\n"
+        f"Sample #{sample_idx} | Horizon: {horizon} steps ({horizon_steps})",
+        fontsize=14,
+        fontweight="bold",
+        y=0.995,
     )
 
-    axes[-1].set_xlabel('Time' if use_dates else 'Time Step', fontsize=11, fontweight='bold')
+    axes[-1].set_xlabel(
+        "Time" if use_dates else "Time Step", fontsize=11, fontweight="bold"
+    )
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         plt.close()
     else:
         return fig
@@ -160,7 +198,7 @@ def plot_architecture_diagram(
     model_config: Dict,
     training_config: Dict,
     save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (14, 10)
+    figsize: Tuple[int, int] = (14, 10),
 ) -> Optional[plt.Figure]:
     """
     Create a visual diagram of the multi-granularity neural network architecture.
@@ -175,31 +213,39 @@ def plot_architecture_diagram(
         matplotlib Figure if save_path is None
     """
     fig, ax = plt.subplots(figsize=figsize)
-    ax.axis('off')
+    ax.axis("off")
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 10)
 
     # Extract configuration
-    model_type = model_config.get('model_type', 'MultiGranularityAttention')
-    attention_dim = model_config.get('attention_dim', 128)
-    hidden_units = model_config.get('hidden_units', [128, 64])
-    granularities = training_config.get('granularities', ['5m', '1h', '1d'])
-    steps_per_gran = training_config.get('steps_per_granularity', {})
-    forecast_horizon = model_config.get('forecast_horizon', 5)
-    n_features = len(model_config.get('target_columns', ['close']))
-    quantiles = model_config.get('quantiles', [])
+    model_type = model_config.get("model_type", "MultiGranularityAttention")
+    attention_dim = model_config.get("attention_dim", 128)
+    hidden_units = model_config.get("hidden_units", [128, 64])
+    granularities = training_config.get("granularities", ["5m", "1h", "1d"])
+    steps_per_gran = training_config.get("steps_per_granularity", {})
+    forecast_horizon = model_config.get("forecast_horizon", 5)
+    n_features = len(model_config.get("target_columns", ["close"]))
+    quantiles = model_config.get("quantiles", [])
 
     # Color scheme
-    color_input = '#E3F2FD'
-    color_attention = '#BBDEFB'
-    color_dense = '#90CAF9'
-    color_output = '#64B5F6'
-    edge_color = '#1976D2'
-    text_color = '#424242'
+    color_input = "#E3F2FD"
+    color_attention = "#BBDEFB"
+    color_dense = "#90CAF9"
+    color_output = "#64B5F6"
+    edge_color = "#1976D2"
+    text_color = "#424242"
 
     # Title
-    ax.text(5, 9.5, f'{model_type} Architecture',
-            ha='center', va='top', fontsize=16, fontweight='bold', color='#1976D2')
+    ax.text(
+        5,
+        9.5,
+        f"{model_type} Architecture",
+        ha="center",
+        va="top",
+        fontsize=16,
+        fontweight="bold",
+        color="#1976D2",
+    )
 
     # Layer 1: Multi-Granularity Inputs (bottom, 30% height)
     y_input_base = 1.0
@@ -212,19 +258,55 @@ def plot_architecture_diagram(
         steps = steps_per_gran.get(gran, 12)
 
         # Input box
-        rect = plt.Rectangle((x_center - 0.8, y_input_base), 1.6, 2.5,
-                             facecolor=color_input, edgecolor=edge_color, linewidth=2)
+        rect = plt.Rectangle(
+            (x_center - 0.8, y_input_base),
+            1.6,
+            2.5,
+            facecolor=color_input,
+            edgecolor=edge_color,
+            linewidth=2,
+        )
         ax.add_patch(rect)
 
         # Labels
-        ax.text(x_center, y_input_top - 0.3, f'{gran} Granularity',
-               ha='center', va='center', fontsize=11, fontweight='bold', color=text_color)
-        ax.text(x_center, y_input_top - 0.9, f'Seq Length: {steps}',
-               ha='center', va='center', fontsize=9, color=text_color)
-        ax.text(x_center, y_input_top - 1.4, f'Features: {n_features}',
-               ha='center', va='center', fontsize=9, color=text_color)
-        ax.text(x_center, y_input_top - 1.9, f'Shape: ({steps}, {n_features})',
-               ha='center', va='center', fontsize=8, style='italic', color='#666')
+        ax.text(
+            x_center,
+            y_input_top - 0.3,
+            f"{gran} Granularity",
+            ha="center",
+            va="center",
+            fontsize=11,
+            fontweight="bold",
+            color=text_color,
+        )
+        ax.text(
+            x_center,
+            y_input_top - 0.9,
+            f"Seq Length: {steps}",
+            ha="center",
+            va="center",
+            fontsize=9,
+            color=text_color,
+        )
+        ax.text(
+            x_center,
+            y_input_top - 1.4,
+            f"Features: {n_features}",
+            ha="center",
+            va="center",
+            fontsize=9,
+            color=text_color,
+        )
+        ax.text(
+            x_center,
+            y_input_top - 1.9,
+            f"Shape: ({steps}, {n_features})",
+            ha="center",
+            va="center",
+            fontsize=8,
+            style="italic",
+            color="#666",
+        )
 
         input_boxes.append((x_center, y_input_top))
 
@@ -234,23 +316,54 @@ def plot_architecture_diagram(
     x_attention_center = 5.0
 
     # Attention box
-    rect = plt.Rectangle((x_attention_center - 2.5, y_attention_base), 5.0, 1.5,
-                         facecolor=color_attention, edgecolor=edge_color, linewidth=2)
+    rect = plt.Rectangle(
+        (x_attention_center - 2.5, y_attention_base),
+        5.0,
+        1.5,
+        facecolor=color_attention,
+        edgecolor=edge_color,
+        linewidth=2,
+    )
     ax.add_patch(rect)
 
-    ax.text(x_attention_center, y_attention_top - 0.3, 'Cross-Granularity Attention',
-           ha='center', va='center', fontsize=12, fontweight='bold', color=text_color)
-    ax.text(x_attention_center, y_attention_top - 0.8, f'Attention Dim: {attention_dim}',
-           ha='center', va='center', fontsize=10, color=text_color)
-    ax.text(x_attention_center, y_attention_top - 1.2,
-           f'Fuses {len(granularities)} temporal scales → Unified representation',
-           ha='center', va='center', fontsize=9, style='italic', color='#666')
+    ax.text(
+        x_attention_center,
+        y_attention_top - 0.3,
+        "Cross-Granularity Attention",
+        ha="center",
+        va="center",
+        fontsize=12,
+        fontweight="bold",
+        color=text_color,
+    )
+    ax.text(
+        x_attention_center,
+        y_attention_top - 0.8,
+        f"Attention Dim: {attention_dim}",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=text_color,
+    )
+    ax.text(
+        x_attention_center,
+        y_attention_top - 1.2,
+        f"Fuses {len(granularities)} temporal scales → Unified representation",
+        ha="center",
+        va="center",
+        fontsize=9,
+        style="italic",
+        color="#666",
+    )
 
     # Arrows from inputs to attention
     for x_in, y_in_top in input_boxes:
-        ax.annotate('', xy=(x_attention_center, y_attention_base),
-                   xytext=(x_in, y_in_top),
-                   arrowprops=dict(arrowstyle='->', lw=2, color=edge_color))
+        ax.annotate(
+            "",
+            xy=(x_attention_center, y_attention_base),
+            xytext=(x_in, y_in_top),
+            arrowprops=dict(arrowstyle="->", lw=2, color=edge_color),
+        )
 
     # Layer 3: Dense Layers (middle-upper, 20% height)
     y_dense_base = 6.0
@@ -260,96 +373,231 @@ def plot_architecture_diagram(
     dense_positions = []
     for i, units in enumerate(hidden_units):
         x_offset = x_attention_center - 1.5 + (i * 1.5)
-        rect = plt.Rectangle((x_offset - 0.5, y_dense_base), 1.0, 1.5,
-                             facecolor=color_dense, edgecolor=edge_color, linewidth=2)
+        rect = plt.Rectangle(
+            (x_offset - 0.5, y_dense_base),
+            1.0,
+            1.5,
+            facecolor=color_dense,
+            edgecolor=edge_color,
+            linewidth=2,
+        )
         ax.add_patch(rect)
 
-        ax.text(x_offset, y_dense_top - 0.5, f'Dense',
-               ha='center', va='center', fontsize=10, fontweight='bold', color=text_color)
-        ax.text(x_offset, y_dense_top - 1.0, f'{units} units',
-               ha='center', va='center', fontsize=9, color=text_color)
+        ax.text(
+            x_offset,
+            y_dense_top - 0.5,
+            "Dense",
+            ha="center",
+            va="center",
+            fontsize=10,
+            fontweight="bold",
+            color=text_color,
+        )
+        ax.text(
+            x_offset,
+            y_dense_top - 1.0,
+            f"{units} units",
+            ha="center",
+            va="center",
+            fontsize=9,
+            color=text_color,
+        )
 
         dense_positions.append((x_offset, y_dense_base, y_dense_top))
 
     # Arrow from attention to first dense layer
     if dense_positions:
-        ax.annotate('', xy=(dense_positions[0][0], dense_positions[0][1]),
-                   xytext=(x_attention_center, y_attention_top),
-                   arrowprops=dict(arrowstyle='->', lw=2, color=edge_color))
+        ax.annotate(
+            "",
+            xy=(dense_positions[0][0], dense_positions[0][1]),
+            xytext=(x_attention_center, y_attention_top),
+            arrowprops=dict(arrowstyle="->", lw=2, color=edge_color),
+        )
 
         # Arrows between dense layers
         for i in range(len(dense_positions) - 1):
             x_from, _, y_from_top = dense_positions[i]
             x_to, y_to_base, _ = dense_positions[i + 1]
-            ax.annotate('', xy=(x_to, y_to_base + 0.75),
-                       xytext=(x_from, y_from_top - 0.75),
-                       arrowprops=dict(arrowstyle='->', lw=2, color=edge_color))
+            ax.annotate(
+                "",
+                xy=(x_to, y_to_base + 0.75),
+                xytext=(x_from, y_from_top - 0.75),
+                arrowprops=dict(arrowstyle="->", lw=2, color=edge_color),
+            )
 
     # Layer 4: Output (top, 20% height)
     y_output_base = 8.0
     y_output_top = 9.0
 
     # Output box
-    rect = plt.Rectangle((x_attention_center - 2.0, y_output_base), 4.0, 1.0,
-                         facecolor=color_output, edgecolor=edge_color, linewidth=3)
+    rect = plt.Rectangle(
+        (x_attention_center - 2.0, y_output_base),
+        4.0,
+        1.0,
+        facecolor=color_output,
+        edgecolor=edge_color,
+        linewidth=3,
+    )
     ax.add_patch(rect)
 
     if len(quantiles) > 0:
-        ax.text(x_attention_center, y_output_top - 0.3, 'Distributional Output',
-               ha='center', va='center', fontsize=11, fontweight='bold', color=text_color)
-        ax.text(x_attention_center, y_output_top - 0.7,
-               f'Shape: ({forecast_horizon}, {n_features}, {len(quantiles)} quantiles)',
-               ha='center', va='center', fontsize=9, style='italic', color='#666')
+        ax.text(
+            x_attention_center,
+            y_output_top - 0.3,
+            "Distributional Output",
+            ha="center",
+            va="center",
+            fontsize=11,
+            fontweight="bold",
+            color=text_color,
+        )
+        ax.text(
+            x_attention_center,
+            y_output_top - 0.7,
+            f"Shape: ({forecast_horizon}, {n_features}, {len(quantiles)} quantiles)",
+            ha="center",
+            va="center",
+            fontsize=9,
+            style="italic",
+            color="#666",
+        )
     else:
-        ax.text(x_attention_center, y_output_top - 0.3, 'Point Estimate Output',
-               ha='center', va='center', fontsize=11, fontweight='bold', color=text_color)
-        ax.text(x_attention_center, y_output_top - 0.7,
-               f'Shape: ({forecast_horizon}, {n_features})',
-               ha='center', va='center', fontsize=9, style='italic', color='#666')
+        ax.text(
+            x_attention_center,
+            y_output_top - 0.3,
+            "Point Estimate Output",
+            ha="center",
+            va="center",
+            fontsize=11,
+            fontweight="bold",
+            color=text_color,
+        )
+        ax.text(
+            x_attention_center,
+            y_output_top - 0.7,
+            f"Shape: ({forecast_horizon}, {n_features})",
+            ha="center",
+            va="center",
+            fontsize=9,
+            style="italic",
+            color="#666",
+        )
 
     # Arrow from last dense layer to output
     if dense_positions:
         x_last, _, y_last_top = dense_positions[-1]
-        ax.annotate('', xy=(x_attention_center, y_output_base),
-                   xytext=(x_last, y_last_top),
-                   arrowprops=dict(arrowstyle='->', lw=2, color=edge_color))
+        ax.annotate(
+            "",
+            xy=(x_attention_center, y_output_base),
+            xytext=(x_last, y_last_top),
+            arrowprops=dict(arrowstyle="->", lw=2, color=edge_color),
+        )
 
     # Add legend/notes
     notes_x = 0.5
     notes_y = 7.5
-    ax.text(notes_x, notes_y, 'Architecture Notes:',
-           ha='left', va='top', fontsize=10, fontweight='bold', color='#1976D2')
-    ax.text(notes_x, notes_y - 0.5, f'• Attention dim ({attention_dim}) >> input length',
-           ha='left', va='top', fontsize=8, color=text_color)
-    ax.text(notes_x, notes_y - 1.0, f'  allows rich feature interactions',
-           ha='left', va='top', fontsize=8, color='#666')
-    ax.text(notes_x, notes_y - 1.5, f'• Single attention layer fuses',
-           ha='left', va='top', fontsize=8, color=text_color)
-    ax.text(notes_x, notes_y - 2.0, f'  {len(granularities)} granularities simultaneously',
-           ha='left', va='top', fontsize=8, color='#666')
-    ax.text(notes_x, notes_y - 2.5, f'• Total params: {model_config.get("total_parameters", "N/A"):,}',
-           ha='left', va='top', fontsize=8, color=text_color)
+    ax.text(
+        notes_x,
+        notes_y,
+        "Architecture Notes:",
+        ha="left",
+        va="top",
+        fontsize=10,
+        fontweight="bold",
+        color="#1976D2",
+    )
+    ax.text(
+        notes_x,
+        notes_y - 0.5,
+        f"• Attention dim ({attention_dim}) >> input length",
+        ha="left",
+        va="top",
+        fontsize=8,
+        color=text_color,
+    )
+    ax.text(
+        notes_x,
+        notes_y - 1.0,
+        "  allows rich feature interactions",
+        ha="left",
+        va="top",
+        fontsize=8,
+        color="#666",
+    )
+    ax.text(
+        notes_x,
+        notes_y - 1.5,
+        "• Single attention layer fuses",
+        ha="left",
+        va="top",
+        fontsize=8,
+        color=text_color,
+    )
+    ax.text(
+        notes_x,
+        notes_y - 2.0,
+        f"  {len(granularities)} granularities simultaneously",
+        ha="left",
+        va="top",
+        fontsize=8,
+        color="#666",
+    )
+    total_params = model_config.get("total_parameters", "N/A")
+    param_str = (
+        f"{total_params:,}" if isinstance(total_params, (int, float)) else total_params
+    )
+    ax.text(
+        notes_x,
+        notes_y - 2.5,
+        f"• Total params: {param_str}",
+        ha="left",
+        va="top",
+        fontsize=8,
+        color=text_color,
+    )
 
     # Configuration warnings
-    ax.text(notes_x, notes_y - 3.2, '⚠️ Configuration Review:',
-           ha='left', va='top', fontsize=9, fontweight='bold', color='#D32F2F')
+    ax.text(
+        notes_x,
+        notes_y - 3.2,
+        "⚠️ Configuration Review:",
+        ha="left",
+        va="top",
+        fontsize=9,
+        fontweight="bold",
+        color="#D32F2F",
+    )
 
     # Check for potential issues
     warning_y = notes_y - 3.7
     if steps_per_gran:
         max_steps = max(steps_per_gran.values())
         min_steps = min(steps_per_gran.values())
-        ax.text(notes_x, warning_y, f'• Sequence lengths vary: {min_steps}-{max_steps} steps',
-               ha='left', va='top', fontsize=8, color='#D32F2F')
+        ax.text(
+            notes_x,
+            warning_y,
+            f"• Sequence lengths vary: {min_steps}-{max_steps} steps",
+            ha="left",
+            va="top",
+            fontsize=8,
+            color="#D32F2F",
+        )
         warning_y -= 0.5
-        ax.text(notes_x, warning_y, f'  (Consider impact on pattern capture)',
-               ha='left', va='top', fontsize=7, color='#666')
+        ax.text(
+            notes_x,
+            warning_y,
+            "  (Consider impact on pattern capture)",
+            ha="left",
+            va="top",
+            fontsize=7,
+            color="#666",
+        )
         warning_y -= 0.5
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight', facecolor='white')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight", facecolor="white")
         plt.close()
         return None
     else:
@@ -361,7 +609,7 @@ def create_model_card(
     model_config: Dict,
     training_config: Dict,
     metrics: Dict,
-    output_path: Union[str, Path]
+    output_path: Union[str, Path],
 ):
     """
     Create detailed model card with architecture and training details.
@@ -503,7 +751,7 @@ def create_model_card(
 </html>
     """
 
-    with open(output_path, 'w') as f:
+    with open(output_path, "w") as f:
         f.write(html_content)
 
 
@@ -516,7 +764,7 @@ def plot_multiple_samples_enhanced(
     timestamps_list: Optional[List[np.ndarray]] = None,
     feature_names: Optional[List[str]] = None,
     num_samples: int = 6,
-    save_path: Optional[Union[str, Path]] = None
+    save_path: Optional[Union[str, Path]] = None,
 ):
     """
     Plot multiple samples in a grid for comprehensive overview.
@@ -543,7 +791,7 @@ def plot_multiple_samples_enhanced(
         if timestamps_list is not None and i < len(timestamps_list):
             times = timestamps_list[i]
             hist_times = times[:seq_len]
-            future_times = times[seq_len:seq_len + horizon]
+            future_times = times[seq_len : seq_len + horizon]
         else:
             hist_times = np.arange(seq_len)
             future_times = np.arange(seq_len, seq_len + horizon)
@@ -552,19 +800,38 @@ def plot_multiple_samples_enhanced(
         f_idx = 0
 
         # Historical
-        ax.plot(hist_times, hist[:, f_idx],
-                'o-', color='gray', alpha=0.5, linewidth=1.5, markersize=2,
-                label='History')
+        ax.plot(
+            hist_times,
+            hist[:, f_idx],
+            "o-",
+            color="gray",
+            alpha=0.5,
+            linewidth=1.5,
+            markersize=2,
+            label="History",
+        )
 
         # Actual
-        ax.plot(future_times, actual[:, f_idx],
-                'o-', color='#2E7D32', linewidth=2, markersize=4,
-                label='Actual')
+        ax.plot(
+            future_times,
+            actual[:, f_idx],
+            "o-",
+            color="#2E7D32",
+            linewidth=2,
+            markersize=4,
+            label="Actual",
+        )
 
         # Predicted
-        ax.plot(future_times, predicted[:, f_idx],
-                's-', color='#1976D2', linewidth=2, markersize=4,
-                label='Predicted')
+        ax.plot(
+            future_times,
+            predicted[:, f_idx],
+            "s-",
+            color="#1976D2",
+            linewidth=2,
+            markersize=4,
+            label="Predicted",
+        )
 
         # Uncertainty bands
         if quantiles_future is not None and quantile_levels is not None:
@@ -574,33 +841,46 @@ def plot_multiple_samples_enhanced(
             q10_idx = np.argmin(np.abs(q_levels - 0.1))
             q90_idx = np.argmin(np.abs(q_levels - 0.9))
 
-            ax.fill_between(future_times,
-                           quantiles_sample[:, q10_idx],
-                           quantiles_sample[:, q90_idx],
-                           alpha=0.2, color='#1976D2')
+            ax.fill_between(
+                future_times,
+                quantiles_sample[:, q10_idx],
+                quantiles_sample[:, q90_idx],
+                alpha=0.2,
+                color="#1976D2",
+            )
 
         # Mark prediction start
-        ax.axvline(x=hist_times[-1], color='red', linestyle='--', alpha=0.7)
+        ax.axvline(x=hist_times[-1], color="red", linestyle="--", alpha=0.7)
 
         # Labels
-        ax.set_title(f'Sample #{i}', fontweight='bold')
+        ax.set_title(f"Sample #{i}", fontweight="bold")
         ax.grid(True, alpha=0.3)
         if i == 0:
-            ax.legend(loc='upper left', fontsize=9)
+            ax.legend(loc="upper left", fontsize=9)
 
         # Compute MAE for this sample
         mae = np.mean(np.abs(actual[:, f_idx] - predicted[:, f_idx]))
-        ax.text(0.98, 0.98, f'MAE: {mae:.4f}',
-                transform=ax.transAxes, ha='right', va='top',
-                bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5))
+        ax.text(
+            0.98,
+            0.98,
+            f"MAE: {mae:.4f}",
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
+        )
 
-    fig.suptitle('Multi-Step Predictions: Multiple Samples Overview',
-                 fontsize=16, fontweight='bold', y=0.995)
+    fig.suptitle(
+        "Multi-Step Predictions: Multiple Samples Overview",
+        fontsize=16,
+        fontweight="bold",
+        y=0.995,
+    )
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         plt.close()
     else:
         return fig
