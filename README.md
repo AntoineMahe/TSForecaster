@@ -139,7 +139,9 @@ TSForecaster/
 
 ## Documentation
 
-- **docs/*.md**: User guides and reference
+- **[docs/REFERENCES.md](./docs/REFERENCES.md)**: Academic papers and citations
+- **[docs/ALGORITHM_SOURCES.md](./docs/ALGORITHM_SOURCES.md)**: Detailed algorithm attributions
+- **[docs/references.bib](./docs/references.bib)**: BibTeX entries for academic use
 - **[visualization/README.md](./visualization/README.md)**: Visualization documentation
 - **[CHANGELOG.md](./CHANGELOG.md)**: Version history
 - **[experiments/README.md](./experiments/README.md)**: Experiment framework
@@ -241,16 +243,22 @@ If you use this framework in your research, please cite:
 
 ## Acknowledgments
 
-- Based on [Deep-Model-Identification-Toolbox](https://github.com/forgi86/Deep-Model-Identification-Toolbox)
-- TensorFlow 1.x → 2.x migration
-- Database integration via timeseriesdb package
+This project began as a TensorFlow 2.x port of [Deep-Model-Identification-Toolbox](https://github.com/AntoineMahe/Deep-Model-Identification-Toolbox), created with assistance from Claude (Anthropic's AI assistant). The original toolbox provided foundational architectures and training schemes, which were migrated from TensorFlow 1.x to 2.x and extended with:
+
+- Distributional forecasting (quantile regression)
+- Advanced transformer models (Informer, Decoder)
+- Multi-granularity attention mechanisms
+- Enhanced experiment framework and visualization
+- PostgreSQL integration via [timeseriesdb](https://github.com/AntoineMahe/timeseriesdb) package
+
+**Note**: The quantile regression implementation is distinct from distributional reinforcement learning (Bellemare et al.) - that remains a future research direction.
 
 ---
 
 ## Contact
 
 - **Issues**: [GitHub Issues](https://github.com/AntoineMahe/TSForecaster/issues)
-- **Documentation**: See [CLAUDE.md](./CLAUDE.md)
+- **Documentation**: See [docs/](./docs/)
 - **Email**: antoine.mahe.89@proton.me
 
 ---
