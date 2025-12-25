@@ -1,0 +1,39 @@
+# Synthetic Data for Testing and Development
+# No data files required - generates synthetic time-series on the fly
+
+data:
+  source_type: synthetic
+  product: medium  # Difficulty: easy, medium, hard
+
+  # Synthetic data generates these features automatically
+  features:
+    - feature_0
+    - feature_1
+    - feature_2
+    - feature_3
+    - feature_4
+
+  target_columns:
+    - feature_0
+
+  sequence_length: 12
+  forecast_horizon: 1
+
+  # Synthetic data parameters
+  num_timesteps: 10000  # How many samples to generate
+  difficulty: medium    # Pattern complexity
+
+  use_kfold: false
+
+model:
+  model_type: TransformerDecoder
+  hidden_units: [256, 128]
+  dropout_rate: 0.2
+  num_heads: 4
+  num_layers: 3
+
+training:
+  epochs: 50
+  batch_size: 32
+  learning_rate: 0.001
+  training_scheme: uniform

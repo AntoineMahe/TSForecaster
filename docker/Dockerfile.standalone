@@ -1,0 +1,58 @@
+# Standalone Dockerfile for TSForecaster without PostgreSQL dependencies
+# Use this when you want to run TSForecaster with your own data files (CSV, HDF5, etc.)
+# and don't need the timeseriesdb PostgreSQL integration
+
+FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3
+
+WORKDIR /app
+
+# Install essential system dependencies (no PostgreSQL)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements and remove PostgreSQL-related dependencies
+COPY requirements.txt /tmp/requirements.txt
+
+# Filter out PostgreSQL-specific dependencies and install
+RUN grep -v "psycopg\|sqlalchemy\|timeseriesdb" /tmp/requirements.txt > /tmp/requirements-standalone.txt && \
+    pip install --no-cache-dir -r /tmp/requirements-standalone.txt && \
+    rm /tmp/requirements.txt /tmp/requirements-standalone.txt
+
+# Install core dependencies (without database)
+RUN pip install --no-cache-dir \
+    tensorflow>=2.15.0 \
+    keras>=3.0.0 \
+    numpy>=1.24.0 \
+    pandas>=2.0.0 \
+    scikit-learn>=1.3.0 \
+    h5py>=3.10.0 \
+    tables>=3.9.0 \
+    matplotlib>=3.7.0 \
+    seaborn>=0.13.0 \
+    pytest>=7.4.0 \
+    pytest-cov>=4.1.0 \
+    pyyaml>=6.0.0 \
+    tqdm>=4.66.0 \
+    python-dotenv>=1.0.0
+
+# Create directories with correct permissions
+RUN mkdir -p /app/logs /app/checkpoints /app/results /app/data && \
+    chown -R ubuntu:ubuntu /app
+
+# Copy application code
+COPY . .
+
+# Ensure ubuntu user owns all app files
+RUN chown -R ubuntu:ubuntu /app
+
+# Set environment variables
+ENV PYTHONUNBUFFERED=1 \
+    TF_CPP_MIN_LOG_LEVEL=2 \
+    TSFORECASTER_STANDALONE=1
+
+# Switch to non-root user (ubuntu)
+USER ubuntu
+
+# Default command
+CMD ["python", "--version"]

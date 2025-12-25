@@ -1,0 +1,43 @@
+# GRAD Training with Informer Model
+# Gradient-based sampling for long-sequence forecasting
+
+data:
+  source_type: csv
+  data_dir: /app/data/csv
+  product: long_timeseries
+
+  features:
+    - feature_0
+    - feature_1
+    - feature_2
+    - feature_3
+    - feature_4
+
+  target_columns:
+    - feature_0
+
+  # Long-sequence forecasting
+  sequence_length: 96   # 96 timesteps input
+  forecast_horizon: 24  # 24 timesteps output
+
+  use_kfold: false
+
+model:
+  model_type: Informer
+  hidden_units: [512, 256]
+  dropout_rate: 0.1
+  num_heads: 8
+  num_encoder_layers: 3
+  num_decoder_layers: 2
+
+training:
+  epochs: 150
+  batch_size: 64
+  learning_rate: 0.0001
+
+  # GRAD (Gradient-Based Sampling)
+  training_scheme: grad
+  superbatch_size: 256  # Large batch for gradient computation (4x batch_size)
+  # Algorithm: Sample superbatch → compute per-sample gradients →
+  # resample batch_size samples based on gradient magnitudes →
+  # apply importance weights

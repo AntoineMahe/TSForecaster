@@ -65,6 +65,77 @@ docker compose exec tsforecastertraining python3 train.py \
 
 ---
 
+## Using Your Own Data
+
+**TSForecaster is designed to work with your own time-series data!** No PostgreSQL required.
+
+### Quick Start with CSV Data
+
+```bash
+# 1. Prepare your data (see example_data/csv/ for format)
+mkdir -p user_data/csv
+cp /path/to/your/timeseries.csv user_data/csv/
+
+# 2. Configure environment
+cp .env.example .env
+# Edit .env: Set USER_DATA_PATH=./user_data
+
+# 3. Start TSForecaster (standalone mode)
+docker compose -f docker-compose.user-data.yaml up -d
+
+# 4. Train a model
+docker exec tsforecaster_training python train.py \
+  --source-type csv \
+  --data-dir /app/data/csv \
+  --product timeseries \
+  --model LSTM \
+  --epochs 50
+```
+
+### Supported Data Formats
+
+- **CSV**: Standard comma-separated values with time column
+- **HDF5**: Binary format for large datasets
+- **Synthetic**: Built-in test data generation
+- **PostgreSQL**: Optional, via timeseriesdb package
+
+### Data Requirements
+
+Your CSV file needs:
+1. **Time column**: `time` or `timestamp` (first column)
+2. **Feature columns**: Numeric data (e.g., `open`, `high`, `low`, `close`, `volume`)
+3. **Chronological order**: Sorted by time
+4. **Regular intervals**: Consistent time steps
+
+**Example CSV format:**
+```csv
+time,open,high,low,close,volume
+2024-01-01 00:00:00,42150.50,42200.00,42100.00,42180.25,125.5
+2024-01-01 00:05:00,42180.25,42250.00,42150.00,42220.75,98.3
+```
+
+### Validation Tool
+
+Validate your data before training:
+
+```bash
+docker exec tsforecaster_training python tools/validate_data.py \
+  --source-type csv \
+  --data-dir /app/data/csv \
+  --product mydata
+```
+
+### Complete Guide
+
+See **[USER_DATA_GUIDE.md](./USER_DATA_GUIDE.md)** for:
+- Detailed format requirements
+- Docker volume mounting
+- Configuration examples
+- Troubleshooting
+- Advanced customization
+
+---
+
 ## Features
 
 ### 🎯 Models
@@ -139,6 +210,12 @@ TSForecaster/
 
 ## Documentation
 
+### User Guides
+- **[USER_DATA_GUIDE.md](./USER_DATA_GUIDE.md)**: Complete guide to using your own data
+- **[example_configs/README.md](./example_configs/README.md)**: Configuration file examples
+- **[example_data/csv/README.md](./example_data/csv/README.md)**: Data format examples
+
+### Technical Documentation
 - **[docs/REFERENCES.md](./docs/REFERENCES.md)**: Academic papers and citations
 - **[docs/ALGORITHM_SOURCES.md](./docs/ALGORITHM_SOURCES.md)**: Detailed algorithm attributions
 - **[docs/references.bib](./docs/references.bib)**: BibTeX entries for academic use
