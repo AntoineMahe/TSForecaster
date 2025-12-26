@@ -17,9 +17,9 @@ Reference: Deep-Model-Identification-Toolbox/networks/samplers.py (GRADSampler)
 
 import tensorflow as tf
 import numpy as np
-import logging
-from typing import Tuple, Optional
+from typing import Tuple
 from trainer import Trainer
+from utils.profiling import PhaseProfiler
 
 
 class GRADTrainer(Trainer):
@@ -53,16 +53,32 @@ class GRADTrainer(Trainer):
                 raise ValueError("GRAD training requires superbatch_size parameter")
 
             # Choose between gradient-based and loss-based sampling
-            self.grad_use_loss_based = getattr(config.training, 'grad_use_loss_based', True)
+            self.grad_use_loss_based = getattr(
+                config.training, "grad_use_loss_based", True
+            )
 
-            sampling_method = "loss-based (fast)" if self.grad_use_loss_based else "gradient-based (slow)"
-            self.logger.info(f"GRAD enabled - superbatch_size={self.superbatch_size}, method={sampling_method}")
+            sampling_method = (
+                "loss-based (fast)"
+                if self.grad_use_loss_based
+                else "gradient-based (slow)"
+            )
+            self.logger.info(
+                f"GRAD enabled - superbatch_size={self.superbatch_size}, method={sampling_method}"
+            )
 
             # Ensure superbatch is larger than batch
             if self.superbatch_size <= config.training.batch_size:
                 raise ValueError(
                     f"superbatch_size ({self.superbatch_size}) must be > "
                     f"batch_size ({config.training.batch_size})"
+                )
+
+            # Time profiling using enhanced profiling system
+            profiling_enabled = getattr(config.training, "enable_profiling", False)
+            self.profiler = PhaseProfiler(enabled=profiling_enabled)
+            if profiling_enabled:
+                self.logger.info(
+                    "Time profiling ENABLED - using PhaseProfiler for performance tracking"
                 )
 
     def compute_sample_gradients(self, x, y: tf.Tensor) -> tf.Tensor:
@@ -115,8 +131,12 @@ class GRADTrainer(Trainer):
                     for h in tf.range(horizon):
                         preds_h = pred_i[:, h, :, :]  # (1, features, n_quantiles)
                         targets_h = y_i[:, h, :]  # (1, features)
-                        loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                             crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                        loss_h = quantile_loss(
+                            targets_h,
+                            preds_h,
+                            self.model.dist_head.quantiles,
+                            crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                        )
                         losses_per_horizon.append(loss_h)
 
                     loss_i = tf.reduce_mean(tf.stack(losses_per_horizon))
@@ -167,7 +187,6 @@ class GRADTrainer(Trainer):
             # For distributional models: predictions = (batch, horizon, features, n_quantiles)
             from models.distributional.quantile import quantile_loss
 
-            batch_size = tf.shape(predictions)[0]
             horizon = tf.shape(predictions)[1]
 
             # Compute per-sample losses efficiently
@@ -180,8 +199,12 @@ class GRADTrainer(Trainer):
 
                 # Compute quantile loss for each sample
                 # quantile_loss returns per-sample losses when given batched inputs
-                loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                     crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                loss_h = quantile_loss(
+                    targets_h,
+                    preds_h,
+                    self.model.dist_head.quantiles,
+                    crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                )
                 sample_losses.append(loss_h)
 
             # Average across horizon: (batch,)
@@ -198,7 +221,7 @@ class GRADTrainer(Trainer):
         superbatch_x,
         superbatch_y: tf.Tensor,
         priorities: tf.Tensor,
-        batch_size: int
+        batch_size: int,
     ):
         """
         Sample a batch from superbatch using priority-based probabilities.
@@ -218,16 +241,16 @@ class GRADTrainer(Trainer):
 
         # Sample indices based on gradient probabilities
         indices = np.random.choice(
-            self.superbatch_size,
-            size=batch_size,
-            replace=False,
-            p=probs
+            self.superbatch_size, size=batch_size, replace=False, p=probs
         )
 
         # Extract batch
         if isinstance(superbatch_x, dict):
             # Multi-granularity: gather from each granularity
-            batch_x = {gran: tf.gather(tensor, indices) for gran, tensor in superbatch_x.items()}
+            batch_x = {
+                gran: tf.gather(tensor, indices)
+                for gran, tensor in superbatch_x.items()
+            }
         else:
             batch_x = tf.gather(superbatch_x, indices)
 
@@ -241,10 +264,7 @@ class GRADTrainer(Trainer):
         return batch_x, batch_y, tf.constant(weights, dtype=tf.float32)
 
     def train_step_grad(
-        self,
-        x: tf.Tensor,
-        y: tf.Tensor,
-        weights: tf.Tensor
+        self, x: tf.Tensor, y: tf.Tensor, weights: tf.Tensor
     ) -> tf.Tensor:
         """
         Training step with importance sampling weights.
@@ -267,23 +287,30 @@ class GRADTrainer(Trainer):
                 from models.distributional.quantile import quantile_loss
 
                 horizon = tf.shape(predictions)[1]
-                batch_size = tf.shape(predictions)[0]
 
                 # Compute per-sample losses for each horizon
                 per_sample_losses_per_horizon = []
                 for h in tf.range(horizon):
                     preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                     targets_h = y[:, h, :]  # (batch, features)
-                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                         crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                    loss_h = quantile_loss(
+                        targets_h,
+                        preds_h,
+                        self.model.dist_head.quantiles,
+                        crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                    )
                     per_sample_losses_per_horizon.append(loss_h)
 
                 # Average across horizons: (batch,)
-                sample_losses = tf.reduce_mean(tf.stack(per_sample_losses_per_horizon, axis=1), axis=1)
+                sample_losses = tf.reduce_mean(
+                    tf.stack(per_sample_losses_per_horizon, axis=1), axis=1
+                )
 
                 # Use median for MAE metric
                 # Convert ListWrapper to Tensor for arithmetic operations
-                quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
+                quantiles = tf.constant(
+                    self.model.dist_head.quantiles, dtype=tf.float32
+                )
                 median_idx = tf.argmin(tf.abs(quantiles - 0.5))
                 median_preds = predictions[:, :, :, median_idx]
             else:
@@ -346,20 +373,28 @@ class GRADTrainer(Trainer):
                     for gran in superbatch_x_list[0].keys():
                         superbatch_x[gran] = tf.concat(
                             [batch[gran] for batch in superbatch_x_list[:num_batches]],
-                            axis=0
-                        )[:self.superbatch_size]  # Trim to exact size
+                            axis=0,
+                        )[: self.superbatch_size]  # Trim to exact size
                 else:
-                    superbatch_x = tf.concat(superbatch_x_list[:num_batches], axis=0)[:self.superbatch_size]
+                    superbatch_x = tf.concat(superbatch_x_list[:num_batches], axis=0)[
+                        : self.superbatch_size
+                    ]
 
-                superbatch_y = tf.concat(superbatch_y_list[:num_batches], axis=0)[:self.superbatch_size]
+                superbatch_y = tf.concat(superbatch_y_list[:num_batches], axis=0)[
+                    : self.superbatch_size
+                ]
 
                 # Compute priorities for superbatch (gradient-based or loss-based)
                 if self.grad_use_loss_based:
                     # FAST: Single forward pass to get per-sample losses
-                    priorities = self.compute_sample_priorities_loss_based(superbatch_x, superbatch_y)
+                    priorities = self.compute_sample_priorities_loss_based(
+                        superbatch_x, superbatch_y
+                    )
                 else:
                     # SLOW: Individual forward+backward passes to get per-sample gradients
-                    priorities = self.compute_sample_gradients(superbatch_x, superbatch_y)
+                    priorities = self.compute_sample_gradients(
+                        superbatch_x, superbatch_y
+                    )
 
                 # Sample regular batch based on priorities
                 batch_x, batch_y, weights = self.sample_batch_from_superbatch(
@@ -387,6 +422,48 @@ class GRADTrainer(Trainer):
 
         return avg_loss, avg_mae
 
+    def _save_profiling_report(self, final: bool = False, epoch: int = None):
+        """
+        Save profiling report to JSON file.
+
+        Args:
+            final: Whether this is the final report (end of training)
+            epoch: Current epoch number (for periodic saves)
+        """
+        from pathlib import Path
+        import time as time_module
+
+        # Save JSON report
+        profiling_dir = Path(self.config.logging.checkpoint_dir) / "profiling"
+        profiling_dir.mkdir(parents=True, exist_ok=True)
+
+        timestamp = time_module.strftime("%Y%m%d_%H%M%S")
+
+        if final:
+            filename = f"profiling_final_{timestamp}.json"
+        elif epoch is not None:
+            filename = f"profiling_epoch{epoch:03d}.json"
+        else:
+            filename = f"profiling_{timestamp}.json"
+
+        report_path = profiling_dir / filename
+
+        metadata = {
+            "superbatch_size": self.superbatch_size,
+            "batch_size": self.config.training.batch_size,
+            "epochs_completed": epoch
+            if epoch is not None
+            else self.config.training.epochs,
+            "epochs_total": self.config.training.epochs,
+            "grad_use_loss_based": self.grad_use_loss_based,
+            "final": final,
+        }
+
+        self.profiler.save_report(str(report_path), metadata=metadata)
+
+        if not final:
+            self.logger.info(f"  Profiling checkpoint saved: {report_path.name}")
+
     def train(self, train_dataset: tf.data.Dataset, val_dataset: tf.data.Dataset):
         """
         Train model with GRAD or standard training.
@@ -407,15 +484,21 @@ class GRADTrainer(Trainer):
         self.logger.info("=" * 70)
 
         for epoch in range(self.config.training.epochs):
-            epoch_start = tf.timestamp()
+            with self.profiler.profile("epoch_total"):
+                # Train one epoch with GRAD
+                with self.profiler.profile("training"):
+                    train_loss, train_mae = self.train_epoch_grad(train_dataset)
 
-            # Train one epoch with GRAD
-            train_loss, train_mae = self.train_epoch_grad(train_dataset)
+                # Validate
+                with self.profiler.profile("validation"):
+                    val_loss, val_mae = self.validate(val_dataset)
 
-            # Validate
-            val_loss, val_mae = self.validate(val_dataset)
-
-            epoch_time = tf.timestamp() - epoch_start
+            # Get epoch time for logging
+            epoch_time = (
+                self.profiler.stats.get("epoch_total", [0])[-1]
+                if self.profiler.stats
+                else 0
+            )
 
             self.logger.info(
                 f"Epoch {epoch + 1}/{self.config.training.epochs} ({epoch_time:.1f}s) - "
@@ -424,24 +507,41 @@ class GRADTrainer(Trainer):
             )
 
             # Checkpointing
-            val_loss_value = float(val_loss.numpy()) if hasattr(val_loss, 'numpy') else float(val_loss)
+            val_loss_value = (
+                float(val_loss.numpy())
+                if hasattr(val_loss, "numpy")
+                else float(val_loss)
+            )
             best_val_loss_value = float(self.best_val_loss.numpy())
 
             if val_loss_value < best_val_loss_value:
                 self.best_val_loss.assign(val_loss_value)
                 checkpoint_path = self.checkpoint_manager.save()
-                self.logger.info(f"  New best model! Saved checkpoint: {checkpoint_path}")
+                self.logger.info(
+                    f"  New best model! Saved checkpoint: {checkpoint_path}"
+                )
 
             # TensorBoard logging
             with self.train_writer.as_default():
-                tf.summary.scalar('loss', train_loss, step=epoch)
-                tf.summary.scalar('mae', train_mae, step=epoch)
+                tf.summary.scalar("loss", train_loss, step=epoch)
+                tf.summary.scalar("mae", train_mae, step=epoch)
 
             with self.val_writer.as_default():
-                tf.summary.scalar('loss', val_loss, step=epoch)
-                tf.summary.scalar('mae', val_mae, step=epoch)
+                tf.summary.scalar("loss", val_loss, step=epoch)
+                tf.summary.scalar("mae", val_mae, step=epoch)
+
+            # Periodic profiling save (every 5 epochs) for early stopping safety
+            if self.profiler.enabled and (epoch + 1) % 5 == 0:
+                self._save_profiling_report(final=False, epoch=epoch + 1)
 
         self.logger.info("=" * 70)
         self.logger.info("GRAD Training Complete!")
-        self.logger.info(f"Best validation loss: {float(self.best_val_loss.numpy()):.4f}")
+        self.logger.info(
+            f"Best validation loss: {float(self.best_val_loss.numpy()):.4f}"
+        )
         self.logger.info("=" * 70)
+
+        # Save and print profiling report (final)
+        if self.profiler.enabled:
+            self._save_profiling_report(final=True)
+            self.profiler.print_summary()

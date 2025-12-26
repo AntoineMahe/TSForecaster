@@ -93,6 +93,7 @@ def analyze_predictions(
     save_html_report=True,
     model_config=None,
     training_config=None,
+    data_config=None,
     timestamps_data=None,
     input_sequence_length=None,
     data_statistics=None,
@@ -155,6 +156,22 @@ def analyze_predictions(
     logger.info(
         f"Raw predictions: actual shape={actual.shape}, predicted shape={predicted.shape}"
     )
+
+    # Adjust timestamps to match actual prediction count
+    # Windowing reduces data, so timestamps may have more elements than predictions
+    if timestamps_data is not None:
+        n_predictions = actual.shape[0]
+        if len(timestamps_data) > n_predictions:
+            # Slice from the end to match the prediction targets
+            # (windowing removes sequence_length samples from the beginning)
+            timestamps_data = timestamps_data[-n_predictions:]
+            logger.info(
+                f"Adjusted timestamps to match prediction count: {len(timestamps_data)}"
+            )
+        elif len(timestamps_data) < n_predictions:
+            logger.warning(
+                f"Timestamps ({len(timestamps_data)}) < predictions ({n_predictions}). Timestamps may be incomplete."
+            )
 
     # Detect if distributional model (has quantile dimension)
     # Distributional: (samples, horizon, features, n_quantiles)
@@ -289,15 +306,20 @@ def analyze_predictions(
             feature_names=feature_names,
             save_path=output_dir / "single_step_predictions.png",
             show=False,
+            timestamps=timestamps_data,
         )
 
-        plot_prediction_intervals(
-            actual,
-            predicted,
-            feature_names=feature_names,
-            save_path=output_dir / "prediction_intervals.png",
-            show=False,
-        )
+        # Only show prediction intervals for distributional models
+        # Point estimate models don't output uncertainty, so empirical intervals are meaningless
+        if is_distributional and quantiles_data is not None:
+            plot_prediction_intervals(
+                actual,
+                predicted,
+                feature_names=feature_names,
+                save_path=output_dir / "prediction_intervals.png",
+                show=False,
+                timestamps=timestamps_data,
+            )
 
     # Always generate error analysis
     plot_error_analysis(
@@ -306,6 +328,7 @@ def analyze_predictions(
         feature_names=feature_names,
         save_path=output_dir / "error_analysis.png",
         show=False,
+        timestamps=timestamps_data,
     )
 
     # Distributional-specific plots
@@ -435,18 +458,47 @@ def analyze_predictions(
         if stored_coverage_stats is not None:
             result["coverage_stats"] = stored_coverage_stats
 
-    # Generate architecture diagram if config provided
+    # Generate architecture diagram with CORRECT information
     architecture_diagram_path = None
-    if model_config is not None and training_config is not None:
-        logger.info("Generating architecture diagram...")
+    if model is not None and model_config is not None:
+        logger.info("Generating model architecture diagram...")
         architecture_diagram_path = output_dir / "architecture_diagram.png"
+
+        # Get actual granularities from data_config, not hardcoded defaults
+        actual_granularities = (
+            data_config.get("granularities", ["1m", "1h", "1d"])
+            if data_config
+            else model_config.get("granularities", ["1m", "1h", "1d"])
+        )
+        actual_steps = (
+            data_config.get("steps_per_granularity", {}) if data_config else {}
+        )
+
+        # Create enhanced config for diagram with actual data
+        diagram_model_config = {**model_config, "granularities": actual_granularities}
+        diagram_training_config = (
+            {
+                **training_config,
+                "granularities": actual_granularities,
+                "steps_per_granularity": actual_steps,
+            }
+            if training_config
+            else {}
+        )
+
+        # Use the visual diagram function with correct data
+        from visualization.enhanced_plots import plot_architecture_diagram
+
         plot_architecture_diagram(
-            model_config=model_config,
-            training_config=training_config,
+            model_config=diagram_model_config,
+            training_config=diagram_training_config,
             save_path=architecture_diagram_path,
         )
+
         result["plots"]["architecture"] = architecture_diagram_path
-        logger.info(f"✓ Architecture diagram saved to {architecture_diagram_path}")
+        logger.info(
+            f"✓ Model architecture diagram saved to {architecture_diagram_path}"
+        )
 
     # Generate detailed model card if config provided
     if model_config is not None and training_config is not None:
@@ -454,10 +506,22 @@ def analyze_predictions(
 
         logger.info("Generating detailed model card...")
         model_card_path = output_dir / f"{experiment_name}_model_card.html"
+
+        # Calculate total trainable parameters if model is available
+        if model is not None:
+            total_params = sum([np.prod(v.shape) for v in model.trainable_variables])
+            model_config_with_params = {
+                **model_config,
+                "total_parameters": int(total_params),
+            }
+        else:
+            model_config_with_params = model_config
+
         create_model_card(
             experiment_id=experiment_name,
-            model_config=model_config,
+            model_config=model_config_with_params,
             training_config=training_config,
+            data_config=data_config,
             metrics=metrics,
             output_path=model_card_path,
         )
@@ -494,6 +558,8 @@ def analyze_predictions(
             metadata=report_metadata,
             model_config=model_config,
             training_config=training_config,
+            data_config=data_config,
+            timestamps_data=timestamps_data,
         )
         result["html_report"] = report_path
 
@@ -509,6 +575,8 @@ def generate_report(
     metadata=None,
     model_config=None,
     training_config=None,
+    data_config=None,
+    timestamps_data=None,
 ):
     """
     Generate HTML report for prediction analysis.
@@ -539,4 +607,6 @@ def generate_report(
         metadata=metadata,
         model_config=model_config,
         training_config=training_config,
+        data_config=data_config,
+        timestamps_data=timestamps_data,
     )

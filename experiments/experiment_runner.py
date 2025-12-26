@@ -73,6 +73,11 @@ class ExperimentConfig:
     fold_idx: Optional[int] = None
     test_idx: Optional[int] = None
     val_idx: Optional[int] = None
+    forecast_horizon: Optional[int] = None  # Per-model forecast horizon
+    sequence_length: Optional[int] = None  # Per-model sequence length
+    kfold_actually_used: bool = (
+        False  # Track if K-fold was actually used during training
+    )
 
 
 @dataclass
@@ -195,13 +200,24 @@ class ExperimentRunner:
                             model_type=model["type"],
                             architecture_size=model["architecture_size"],
                             model_params=model.get("params", {}),
-                            training_scheme=training_scheme["name"],
+                            training_scheme=training_scheme.get(
+                                "type", training_scheme["name"]
+                            ),  # Use type if present, fallback to name
                             training_params=training_scheme.get("params", {}),
                             distribution_type=dist_type["name"],
+                            forecast_horizon=model.get(
+                                "forecast_horizon"
+                            ),  # Per-model horizon
+                            sequence_length=model.get(
+                                "sequence_length"
+                            ),  # Per-model seq length
                             distribution_params=dist_type.get("params", {}),
                             fold_idx=experiment_id % len(fold_combinations),
                             test_idx=test_idx,
                             val_idx=val_idx,
+                            kfold_actually_used=kfold_config.get(
+                                "enabled", False
+                            ),  # Track if K-fold is actually enabled
                         )
 
                         self.experiments.append(exp)
@@ -390,6 +406,32 @@ class ExperimentRunner:
                     **exp.training_params,
                 }
 
+                # Prepare data configuration for report
+                data_config_for_viz = {
+                    "product": config.data.product,
+                    "forecast_horizon": exp.forecast_horizon
+                    or config.data.forecast_horizon,
+                    "target_columns": config.data.target_columns,
+                    "use_multi_granularity": config.data.use_multi_granularity,
+                    "granularities": config.data.granularities
+                    if config.data.use_multi_granularity
+                    else None,
+                    "steps_per_granularity": config.data.steps_per_granularity
+                    if config.data.use_multi_granularity
+                    else None,
+                    "use_stratified_sampling": config.data.use_stratified_sampling,
+                    "stratified_years": config.data.stratified_years
+                    if config.data.use_stratified_sampling
+                    else None,
+                    "stratified_periods": config.data.stratified_periods
+                    if config.data.use_stratified_sampling
+                    else None,
+                    "use_kfold": config.data.use_kfold,
+                    "train_ratio": config.data.train_ratio,
+                    "val_ratio": config.data.val_ratio,
+                    "test_ratio": config.data.test_ratio,
+                }
+
                 viz_result = analyze_predictions(
                     model=model,
                     test_dataset=test_dataset,
@@ -400,6 +442,7 @@ class ExperimentRunner:
                     save_html_report=True,
                     model_config=model_config,
                     training_config=training_config,
+                    data_config=data_config_for_viz,
                     timestamps_data=pipeline.test_timestamps
                     if hasattr(pipeline, "test_timestamps")
                     else None,
@@ -449,7 +492,10 @@ class ExperimentRunner:
         data_cfg = exp_cfg["data"]
         data_config_kwargs = {
             "product": data_cfg["product"],
-            "forecast_horizon": data_cfg["forecast_horizon"],
+            # Use per-model forecast_horizon if set, otherwise fallback to data config
+            "forecast_horizon": exp.forecast_horizon
+            if exp.forecast_horizon is not None
+            else data_cfg.get("forecast_horizon", 1),
             "target_columns": data_cfg["target_columns"],
         }
 
@@ -460,8 +506,55 @@ class ExperimentRunner:
             data_config_kwargs["steps_per_granularity"] = data_cfg[
                 "steps_per_granularity"
             ]
+            # Runtime granularity computation settings
+            if "compute_runtime_granularities" in data_cfg:
+                data_config_kwargs["compute_runtime_granularities"] = data_cfg[
+                    "compute_runtime_granularities"
+                ]
+            if "base_granularity_for_computation" in data_cfg:
+                data_config_kwargs["base_granularity_for_computation"] = data_cfg[
+                    "base_granularity_for_computation"
+                ]
+            # Stratified time sampling settings
+            if "use_stratified_sampling" in data_cfg:
+                data_config_kwargs["use_stratified_sampling"] = data_cfg[
+                    "use_stratified_sampling"
+                ]
+            if "stratified_years" in data_cfg:
+                data_config_kwargs["stratified_years"] = data_cfg["stratified_years"]
+            if "stratified_periods" in data_cfg:
+                data_config_kwargs["stratified_periods"] = data_cfg[
+                    "stratified_periods"
+                ]
+            if "stratified_strategy" in data_cfg:
+                data_config_kwargs["stratified_strategy"] = data_cfg[
+                    "stratified_strategy"
+                ]
+            # Use per-model sequence_length if set, otherwise use default for multi-granularity
+            # (multi-granularity uses steps_per_granularity instead)
         else:
-            data_config_kwargs["sequence_length"] = data_cfg["sequence_length"]
+            # Use per-model sequence_length if set, otherwise fallback to data config
+            data_config_kwargs["sequence_length"] = (
+                exp.sequence_length
+                if exp.sequence_length is not None
+                else data_cfg.get("sequence_length", 12)
+            )
+
+        # K-Fold Cross-Validation settings (applies to both multi-gran and single-gran)
+        if "kfold" in exp_cfg and exp_cfg["kfold"].get("enabled", False):
+            data_config_kwargs["use_kfold"] = True
+            data_config_kwargs["n_folds"] = exp_cfg["kfold"].get("n_folds", 3)
+            # Use fold indices from experiment state if available, otherwise use defaults
+            data_config_kwargs["test_idx"] = (
+                exp.test_idx
+                if hasattr(exp, "test_idx") and exp.test_idx is not None
+                else 2
+            )
+            data_config_kwargs["val_idx"] = (
+                exp.val_idx
+                if hasattr(exp, "val_idx") and exp.val_idx is not None
+                else 1
+            )
 
         data_config = DataConfig(**data_config_kwargs)
 
@@ -495,9 +588,20 @@ class ExperimentRunner:
             "training_scheme": exp.training_scheme,
         }
 
+        # Add profiling configuration if present
+        if "progress" in exp_cfg and "enable_profiling" in exp_cfg["progress"]:
+            training_kwargs["enable_profiling"] = exp_cfg["progress"][
+                "enable_profiling"
+            ]
+
         # Add GRAD-specific parameters if applicable
         if exp.training_scheme == "grad" and "superbatch_size" in exp.training_params:
             training_kwargs["superbatch_size"] = exp.training_params["superbatch_size"]
+            # Add grad_use_loss_based if specified
+            if "grad_use_loss_based" in exp.training_params:
+                training_kwargs["grad_use_loss_based"] = exp.training_params[
+                    "grad_use_loss_based"
+                ]
 
         # Add PER-specific parameters if applicable
         if exp.training_scheme == "per":
@@ -649,6 +753,23 @@ class ExperimentRunner:
                 model = Informer(config, output_dim=output_dim, **informer_params)
             elif model_type in ["TRANSFORMERDECODER", "DECODER", "TFMDECODER"]:
                 model = TransformerDecoder(config, output_dim=output_dim)
+            elif model_type in [
+                "MULTIGRANULARITYATTENTION",
+                "MULTIGRAN",
+                "MGATTENTION",
+            ]:
+                # Multi-granularity attention for point estimates
+                from models.multi_granularity_attention import MultiGranularityAttention
+
+                model = MultiGranularityAttention(
+                    granularities=config.data.granularities,
+                    attention_dim=exp.model_params.get("attention_dim", 128),
+                    hidden_units=exp.model_params.get("hidden_units", [128, 64]),
+                    forecast_horizon=config.data.forecast_horizon,
+                    output_dim=output_dim,
+                    dropout=exp.model_params.get("dropout", 0.1),
+                    use_distributional=False,  # Point estimate mode
+                )
             else:
                 raise ValueError(f"Unknown model type: {model_type}")
 

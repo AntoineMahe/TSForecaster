@@ -4,7 +4,6 @@ Configuration management for TSForecaster training.
 Combines environment variables (.env) with command-line arguments.
 """
 
-import os
 import argparse
 import json
 from dataclasses import dataclass, field, asdict
@@ -19,13 +18,16 @@ logger = logging.getLogger(__name__)
 @dataclass
 class DataConfig:
     """Data-related configuration."""
+
     product: str  # e.g., 'btc_eur_5m' (postgres) or 'easy' (synthetic)
     sequence_length: int = 12  # Input window size
     forecast_horizon: int = 1  # Number of steps to predict
     train_ratio: float = 0.7
     val_ratio: float = 0.2
     test_ratio: float = 0.1
-    features: List[str] = field(default_factory=lambda: ['open', 'high', 'low', 'close', 'volume'])
+    features: List[str] = field(
+        default_factory=lambda: ["open", "high", "low", "close", "volume"]
+    )
 
     # Target column(s) configuration - multivariate support
     target_columns: Optional[List[str]] = None  # None = predict all features (default)
@@ -39,7 +41,7 @@ class DataConfig:
     run_all_folds: bool = False  # Run all fold combinations (exhaustive k-fold CV)
 
     # Data source configuration
-    source_type: str = 'postgres'  # 'postgres', 'synthetic', 'csv', 'hdf5'
+    source_type: str = "postgres"  # 'postgres', 'synthetic', 'csv', 'hdf5'
     data_dir: Optional[str] = None  # For CSV/HDF5 source
     num_timesteps: int = 10000  # For synthetic source
     use_pandas: bool = True  # For HDF5 source: use pandas.read_hdf() vs h5py
@@ -47,7 +49,27 @@ class DataConfig:
     # Multi-granularity configuration
     use_multi_granularity: bool = False  # Enable multi-granularity inputs
     granularities: Optional[List[str]] = None  # e.g., ['5m', '15m', '1h']
-    steps_per_granularity: Optional[Dict[str, int]] = None  # e.g., {'5m': 10, '15m': 10, '1h': 10}
+    steps_per_granularity: Optional[
+        Dict[str, int]
+    ] = None  # e.g., {'5m': 10, '15m': 10, '1h': 10}
+
+    # Runtime granularity computation
+    compute_runtime_granularities: bool = (
+        False  # Compute coarser granularities from base at runtime
+    )
+    base_granularity_for_computation: Optional[
+        str
+    ] = None  # Base granularity (default: inferred from product name)
+
+    # Stratified time sampling (for reducing dataset size while preserving diversity)
+    use_stratified_sampling: bool = (
+        False  # Enable stratified sampling across time periods
+    )
+    stratified_years: float = 3.0  # Total years to sample
+    stratified_periods: int = 3  # Number of periods (beginning/middle/end)
+    stratified_strategy: str = (
+        "distributed"  # Sampling strategy: 'distributed', 'recent', 'edges'
+    )
 
     def get_target_indices(self) -> List[int]:
         """
@@ -77,10 +99,11 @@ class DataConfig:
 @dataclass
 class ModelConfig:
     """Model architecture configuration."""
+
     model_type: str  # e.g., 'MLP', 'LSTM', 'CNN'
     hidden_units: List[int] = field(default_factory=lambda: [64, 32])
     dropout: float = 0.1
-    activation: str = 'relu'
+    activation: str = "relu"
 
     # LSTM/GRU specific
     lstm_units: Optional[List[int]] = None  # LSTM/GRU hidden state sizes
@@ -90,30 +113,39 @@ class ModelConfig:
     conv_filters: Optional[List[int]] = None  # CNN filter counts [32, 64, 128] default
     kernel_size: int = 3
     pool_size: int = 2
-    kernel_sizes: Optional[List[int]] = None  # MHCNN: multiple kernel sizes [3,4,5,6] default
+    kernel_sizes: Optional[
+        List[int]
+    ] = None  # MHCNN: multiple kernel sizes [3,4,5,6] default
 
     # Attention specific
     attention_dim: int = 64
 
     # Distributional forecasting
     use_distributional: bool = False  # Enable distributional forecasting
-    distribution_type: str = 'quantile'  # 'quantile', 'categorical', 'mdn', 'evidential'
-    quantiles: List[float] = field(default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])  # For quantile regression
-    crossing_penalty_weight: float = 0.1  # Penalty weight for quantile crossing (0 = disabled)
+    distribution_type: str = (
+        "quantile"  # 'quantile', 'categorical', 'mdn', 'evidential'
+    )
+    quantiles: List[float] = field(
+        default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
+    )  # For quantile regression
+    crossing_penalty_weight: float = (
+        0.1  # Penalty weight for quantile crossing (0 = disabled)
+    )
 
 
 @dataclass
 class TrainingConfig:
     """Training loop configuration."""
+
     batch_size: int = 32
     epochs: int = 100
     learning_rate: float = 0.001
-    optimizer: str = 'adam'
-    loss: str = 'mse'
+    optimizer: str = "adam"
+    loss: str = "mse"
     patience: int = 10  # Early stopping patience
 
     # Advanced training schemes
-    training_scheme: str = 'uniform'  # 'uniform', 'per', 'grad', 'coteaching'
+    training_scheme: str = "uniform"  # 'uniform', 'per', 'grad', 'coteaching'
 
     # PER (Prioritized Experience Replay) parameters
     per_alpha: Optional[float] = None
@@ -123,7 +155,9 @@ class TrainingConfig:
 
     # GRAD (Gradient-based) parameters
     superbatch_size: Optional[int] = None
-    grad_use_loss_based: bool = True  # True: fast loss-based, False: slow gradient-based
+    grad_use_loss_based: bool = (
+        True  # True: fast loss-based, False: slow gradient-based
+    )
 
     # Co-teaching parameters
     tau: Optional[float] = None
@@ -137,15 +171,17 @@ class TrainingConfig:
     enable_checkpointing: bool = True  # Enable checkpoint saving
     checkpoint_frequency: int = 5  # Save checkpoint every N epochs
     enable_tensorboard: bool = True  # Enable TensorBoard logging
+    enable_profiling: bool = False  # Enable PhaseProfiler for timing analysis
 
 
 @dataclass
 class LoggingConfig:
     """Logging and checkpointing configuration."""
-    log_dir: Path = field(default_factory=lambda: Path('./logs'))
-    checkpoint_dir: Path = field(default_factory=lambda: Path('./checkpoints'))
-    result_dir: Path = field(default_factory=lambda: Path('./results'))
-    tensorboard_dir: Path = field(default_factory=lambda: Path('./logs/tensorboard'))
+
+    log_dir: Path = field(default_factory=lambda: Path("./logs"))
+    checkpoint_dir: Path = field(default_factory=lambda: Path("./checkpoints"))
+    result_dir: Path = field(default_factory=lambda: Path("./results"))
+    tensorboard_dir: Path = field(default_factory=lambda: Path("./logs/tensorboard"))
     log_frequency: int = 10  # Log every N batches
     save_best_only: bool = True
 
@@ -153,6 +189,7 @@ class LoggingConfig:
 @dataclass
 class Config:
     """Complete configuration for TSForecaster training."""
+
     data: DataConfig
     model: ModelConfig
     training: TrainingConfig
@@ -172,7 +209,7 @@ class Config:
 
     def _generate_experiment_name(self) -> str:
         """Generate experiment name from config."""
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return f"{self.model.model_type}_{self.data.product}_{timestamp}"
 
     def _create_directories(self):
@@ -181,7 +218,7 @@ class Config:
             self.logging.log_dir,
             self.logging.checkpoint_dir,
             self.logging.result_dir,
-            self.logging.tensorboard_dir
+            self.logging.tensorboard_dir,
         ]:
             dir_path.mkdir(parents=True, exist_ok=True)
 
@@ -190,33 +227,31 @@ class Config:
         # Check training scheme requirements
         scheme = self.training.training_scheme.lower()
 
-        if scheme == 'per':
+        if scheme == "per":
             # Requires per_alpha, per_beta
-            required = ['per_alpha', 'per_beta']
+            required = ["per_alpha", "per_beta"]
             missing = [p for p in required if getattr(self.training, p) is None]
             if missing:
-                raise ValueError(
-                    f"PER training scheme requires: {', '.join(missing)}"
-                )
+                raise ValueError(f"PER training scheme requires: {', '.join(missing)}")
             # Set defaults for optional PER parameters
             if self.training.per_epsilon is None:
                 self.training.per_epsilon = 1e-6
             if self.training.per_refresh_rate is None:
-                self.training.per_refresh_rate = 1000  # Default: refresh every 1000 steps
+                self.training.per_refresh_rate = (
+                    1000  # Default: refresh every 1000 steps
+                )
 
-        elif scheme == 'grad':
+        elif scheme == "grad":
             if self.training.superbatch_size is None:
                 raise ValueError(
                     "GRAD training scheme requires superbatch_size parameter"
                 )
 
-        elif scheme == 'coteaching':
+        elif scheme == "coteaching":
             if self.training.tau is None or self.training.k_iter is None:
-                raise ValueError(
-                    "Co-teaching requires tau and k_iter parameters"
-                )
+                raise ValueError("Co-teaching requires tau and k_iter parameters")
 
-        elif scheme not in ['uniform']:
+        elif scheme not in ["uniform"]:
             raise ValueError(
                 f"Unknown training scheme: '{scheme}'. "
                 f"Supported: uniform, per, grad, coteaching"
@@ -225,9 +260,7 @@ class Config:
         # Validate data split ratios
         total_ratio = self.data.train_ratio + self.data.val_ratio + self.data.test_ratio
         if not 0.99 <= total_ratio <= 1.01:
-            raise ValueError(
-                f"Data split ratios must sum to 1.0, got {total_ratio}"
-            )
+            raise ValueError(f"Data split ratios must sum to 1.0, got {total_ratio}")
 
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -238,6 +271,7 @@ class Config:
         Returns:
             Dictionary representation of config
         """
+
         def convert_paths(obj):
             """Recursively convert Path objects to strings."""
             if isinstance(obj, Path):
@@ -262,13 +296,13 @@ class Config:
         filepath = Path(filepath)
         filepath.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             json.dump(self.to_dict(), f, indent=2)
 
         logger.info(f"Configuration saved to: {filepath}")
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Any]) -> 'Config':
+    def from_dict(cls, config_dict: Dict[str, Any]) -> "Config":
         """
         Create Config from dictionary.
 
@@ -280,35 +314,42 @@ class Config:
         Returns:
             Config instance
         """
+
         def convert_to_paths(obj, key):
             """Convert specific string fields back to Path objects."""
-            path_keys = {'log_dir', 'checkpoint_dir', 'result_dir', 'tensorboard_dir', 'data_dir'}
+            path_keys = {
+                "log_dir",
+                "checkpoint_dir",
+                "result_dir",
+                "tensorboard_dir",
+                "data_dir",
+            }
             if key in path_keys and isinstance(obj, str):
                 return Path(obj)
             return obj
 
         # Convert logging paths
-        if 'logging' in config_dict:
-            for key in ['log_dir', 'checkpoint_dir', 'result_dir', 'tensorboard_dir']:
-                if key in config_dict['logging']:
-                    config_dict['logging'][key] = Path(config_dict['logging'][key])
+        if "logging" in config_dict:
+            for key in ["log_dir", "checkpoint_dir", "result_dir", "tensorboard_dir"]:
+                if key in config_dict["logging"]:
+                    config_dict["logging"][key] = Path(config_dict["logging"][key])
 
         # Convert data_dir if present
-        if 'data' in config_dict and 'data_dir' in config_dict['data']:
-            if config_dict['data']['data_dir'] is not None:
-                config_dict['data']['data_dir'] = Path(config_dict['data']['data_dir'])
+        if "data" in config_dict and "data_dir" in config_dict["data"]:
+            if config_dict["data"]["data_dir"] is not None:
+                config_dict["data"]["data_dir"] = Path(config_dict["data"]["data_dir"])
 
         return cls(
-            data=DataConfig(**config_dict['data']),
-            model=ModelConfig(**config_dict['model']),
-            training=TrainingConfig(**config_dict['training']),
-            logging=LoggingConfig(**config_dict['logging']),
-            experiment_name=config_dict.get('experiment_name'),
-            seed=config_dict.get('seed', 42)
+            data=DataConfig(**config_dict["data"]),
+            model=ModelConfig(**config_dict["model"]),
+            training=TrainingConfig(**config_dict["training"]),
+            logging=LoggingConfig(**config_dict["logging"]),
+            experiment_name=config_dict.get("experiment_name"),
+            seed=config_dict.get("seed", 42),
         )
 
     @classmethod
-    def from_json(cls, filepath: Path) -> 'Config':
+    def from_json(cls, filepath: Path) -> "Config":
         """
         Load configuration from JSON file.
 
@@ -320,7 +361,7 @@ class Config:
         """
         filepath = Path(filepath)
 
-        with open(filepath, 'r') as f:
+        with open(filepath, "r") as f:
             config_dict = json.load(f)
 
         logger.info(f"Configuration loaded from: {filepath}")
@@ -330,131 +371,222 @@ class Config:
 def parse_args() -> Config:
     """Parse command-line arguments and create Config object."""
     parser = argparse.ArgumentParser(
-        description='Train time-series forecasting models',
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter
+        description="Train time-series forecasting models",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
 
     # Data arguments
-    data_group = parser.add_argument_group('data', 'Data configuration')
-    data_group.add_argument('--source-type', type=str, default='postgres',
-                           choices=['postgres', 'synthetic', 'csv', 'hdf5', 'h5', 'rss', 'rss_boat'],
-                           help='Data source type')
-    data_group.add_argument('--product', type=str, required=True,
-                           help='Product to train on (e.g., btc_eur_5m or easy/medium/hard for synthetic)')
-    data_group.add_argument('--sequence-length', type=int, default=12,
-                           help='Input sequence length')
-    data_group.add_argument('--forecast-horizon', type=int, default=1,
-                           help='Number of steps to forecast')
-    data_group.add_argument('--train-ratio', type=float, default=0.7)
-    data_group.add_argument('--val-ratio', type=float, default=0.2)
-    data_group.add_argument('--test-ratio', type=float, default=0.1)
-    data_group.add_argument('--target-columns', type=str, nargs='*', default=None,
-                           help='Columns to predict (default: all features). '
-                                'Examples: --target-columns close  OR  '
-                                '--target-columns vel_x vel_y vel_z')
-    data_group.add_argument('--target-column', type=str, default=None,
-                           help='Single column to predict (deprecated, use --target-columns)')
-    data_group.add_argument('--data-dir', type=str, default=None,
-                           help='Directory containing HDF5 data files (required for h5/hdf5 source types)')
-    data_group.add_argument('--features', type=str, nargs='*', default=None,
-                           help='Feature column names (default: [open, high, low, close, volume]). '
-                                'For auto-generated names use: --features auto')
+    data_group = parser.add_argument_group("data", "Data configuration")
+    data_group.add_argument(
+        "--source-type",
+        type=str,
+        default="postgres",
+        choices=["postgres", "synthetic", "csv", "hdf5", "h5", "rss", "rss_boat"],
+        help="Data source type",
+    )
+    data_group.add_argument(
+        "--product",
+        type=str,
+        required=True,
+        help="Product to train on (e.g., btc_eur_5m or easy/medium/hard for synthetic)",
+    )
+    data_group.add_argument(
+        "--sequence-length", type=int, default=12, help="Input sequence length"
+    )
+    data_group.add_argument(
+        "--forecast-horizon", type=int, default=1, help="Number of steps to forecast"
+    )
+    data_group.add_argument("--train-ratio", type=float, default=0.7)
+    data_group.add_argument("--val-ratio", type=float, default=0.2)
+    data_group.add_argument("--test-ratio", type=float, default=0.1)
+    data_group.add_argument(
+        "--target-columns",
+        type=str,
+        nargs="*",
+        default=None,
+        help="Columns to predict (default: all features). "
+        "Examples: --target-columns close  OR  "
+        "--target-columns vel_x vel_y vel_z",
+    )
+    data_group.add_argument(
+        "--target-column",
+        type=str,
+        default=None,
+        help="Single column to predict (deprecated, use --target-columns)",
+    )
+    data_group.add_argument(
+        "--data-dir",
+        type=str,
+        default=None,
+        help="Directory containing HDF5 data files (required for h5/hdf5 source types)",
+    )
+    data_group.add_argument(
+        "--features",
+        type=str,
+        nargs="*",
+        default=None,
+        help="Feature column names (default: [open, high, low, close, volume]). "
+        "For auto-generated names use: --features auto",
+    )
 
     # K-Fold Cross-Validation arguments
-    kfold_group = parser.add_argument_group('kfold', 'K-Fold Cross-Validation')
-    kfold_group.add_argument('--use-kfold', action='store_true', default=False,
-                            help='Enable k-fold cross-validation (overrides ratio-based splitting)')
-    kfold_group.add_argument('--n-folds', type=int, default=5,
-                            help='Number of folds for cross-validation (default: 5)')
-    kfold_group.add_argument('--test-idx', type=int, default=4,
-                            help='Index of test fold (0 to n_folds-1, default: 4)')
-    kfold_group.add_argument('--val-idx', type=int, default=3,
-                            help='Index of validation fold after test removal (0 to n_folds-2, default: 3)')
-    kfold_group.add_argument('--run-all-folds', action='store_true', default=False,
-                            help='Run all fold combinations for exhaustive k-fold CV')
+    kfold_group = parser.add_argument_group("kfold", "K-Fold Cross-Validation")
+    kfold_group.add_argument(
+        "--use-kfold",
+        action="store_true",
+        default=False,
+        help="Enable k-fold cross-validation (overrides ratio-based splitting)",
+    )
+    kfold_group.add_argument(
+        "--n-folds",
+        type=int,
+        default=5,
+        help="Number of folds for cross-validation (default: 5)",
+    )
+    kfold_group.add_argument(
+        "--test-idx",
+        type=int,
+        default=4,
+        help="Index of test fold (0 to n_folds-1, default: 4)",
+    )
+    kfold_group.add_argument(
+        "--val-idx",
+        type=int,
+        default=3,
+        help="Index of validation fold after test removal (0 to n_folds-2, default: 3)",
+    )
+    kfold_group.add_argument(
+        "--run-all-folds",
+        action="store_true",
+        default=False,
+        help="Run all fold combinations for exhaustive k-fold CV",
+    )
 
     # Model arguments
-    model_group = parser.add_argument_group('model', 'Model architecture')
-    model_group.add_argument('--model', type=str, required=True,
-                            help='Model type (MLP, LSTM, CNN, etc.)')
-    model_group.add_argument('--hidden-units', type=int, nargs='+', default=[64, 32])
-    model_group.add_argument('--dropout', type=float, default=0.1)
-    model_group.add_argument('--activation', type=str, default='relu')
+    model_group = parser.add_argument_group("model", "Model architecture")
+    model_group.add_argument(
+        "--model", type=str, required=True, help="Model type (MLP, LSTM, CNN, etc.)"
+    )
+    model_group.add_argument("--hidden-units", type=int, nargs="+", default=[64, 32])
+    model_group.add_argument("--dropout", type=float, default=0.1)
+    model_group.add_argument("--activation", type=str, default="relu")
 
     # Distributional forecasting arguments
-    dist_group = parser.add_argument_group('distributional', 'Distributional forecasting')
-    dist_group.add_argument('--use-distributional', action='store_true', default=False,
-                           help='Enable distributional forecasting (predicts full distribution)')
-    dist_group.add_argument('--distribution-type', type=str, default='quantile',
-                           choices=['quantile', 'categorical', 'mdn', 'evidential'],
-                           help='Type of distribution to learn (default: quantile)')
-    dist_group.add_argument('--quantiles', type=float, nargs='+',
-                           default=[0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95],
-                           help='Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])')
-    dist_group.add_argument('--crossing-penalty-weight', type=float, default=0.1,
-                           help='Penalty weight for quantile crossing (0 = disabled, default: 0.1)')
+    dist_group = parser.add_argument_group(
+        "distributional", "Distributional forecasting"
+    )
+    dist_group.add_argument(
+        "--use-distributional",
+        action="store_true",
+        default=False,
+        help="Enable distributional forecasting (predicts full distribution)",
+    )
+    dist_group.add_argument(
+        "--distribution-type",
+        type=str,
+        default="quantile",
+        choices=["quantile", "categorical", "mdn", "evidential"],
+        help="Type of distribution to learn (default: quantile)",
+    )
+    dist_group.add_argument(
+        "--quantiles",
+        type=float,
+        nargs="+",
+        default=[0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95],
+        help="Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])",
+    )
+    dist_group.add_argument(
+        "--crossing-penalty-weight",
+        type=float,
+        default=0.1,
+        help="Penalty weight for quantile crossing (0 = disabled, default: 0.1)",
+    )
 
     # Training arguments
-    train_group = parser.add_argument_group('training', 'Training configuration')
-    train_group.add_argument('--batch-size', type=int, default=32)
-    train_group.add_argument('--epochs', type=int, default=100)
-    train_group.add_argument('--learning-rate', type=float, default=0.001)
-    train_group.add_argument('--optimizer', type=str, default='adam')
-    train_group.add_argument('--loss', type=str, default='mse')
-    train_group.add_argument('--patience', type=int, default=10)
-    train_group.add_argument('--training-scheme', type=str, default='uniform',
-                            choices=['uniform', 'per', 'grad', 'coteaching'])
+    train_group = parser.add_argument_group("training", "Training configuration")
+    train_group.add_argument("--batch-size", type=int, default=32)
+    train_group.add_argument("--epochs", type=int, default=100)
+    train_group.add_argument("--learning-rate", type=float, default=0.001)
+    train_group.add_argument("--optimizer", type=str, default="adam")
+    train_group.add_argument("--loss", type=str, default="mse")
+    train_group.add_argument("--patience", type=int, default=10)
+    train_group.add_argument(
+        "--training-scheme",
+        type=str,
+        default="uniform",
+        choices=["uniform", "per", "grad", "coteaching"],
+    )
 
     # PER arguments
-    per_group = parser.add_argument_group('per', 'Prioritized Experience Replay')
-    per_group.add_argument('--per-alpha', type=float)
-    per_group.add_argument('--per-beta', type=float)
-    per_group.add_argument('--per-epsilon', type=float, default=1e-7)
-    per_group.add_argument('--per-refresh-rate', type=int)
+    per_group = parser.add_argument_group("per", "Prioritized Experience Replay")
+    per_group.add_argument("--per-alpha", type=float)
+    per_group.add_argument("--per-beta", type=float)
+    per_group.add_argument("--per-epsilon", type=float, default=1e-7)
+    per_group.add_argument("--per-refresh-rate", type=int)
 
     # GRAD arguments
-    grad_group = parser.add_argument_group('grad', 'Gradient-based sampling')
-    grad_group.add_argument('--superbatch-size', type=int)
-    grad_group.add_argument('--grad-use-loss-based', action='store_true', default=True,
-                           help='Use fast loss-based sampling (default) instead of slow gradient-based')
-    grad_group.add_argument('--grad-use-gradient-based', dest='grad_use_loss_based', action='store_false',
-                           help='Use slow gradient-based sampling instead of fast loss-based')
+    grad_group = parser.add_argument_group("grad", "Gradient-based sampling")
+    grad_group.add_argument("--superbatch-size", type=int)
+    grad_group.add_argument(
+        "--grad-use-loss-based",
+        action="store_true",
+        default=True,
+        help="Use fast loss-based sampling (default) instead of slow gradient-based",
+    )
+    grad_group.add_argument(
+        "--grad-use-gradient-based",
+        dest="grad_use_loss_based",
+        action="store_false",
+        help="Use slow gradient-based sampling instead of fast loss-based",
+    )
 
     # Co-teaching arguments
-    coteach_group = parser.add_argument_group('coteaching', 'Co-teaching')
-    coteach_group.add_argument('--tau', type=float)
-    coteach_group.add_argument('--k-iter', type=int)
+    coteach_group = parser.add_argument_group("coteaching", "Co-teaching")
+    coteach_group.add_argument("--tau", type=float)
+    coteach_group.add_argument("--k-iter", type=int)
 
     # Monitoring arguments
-    monitor_group = parser.add_argument_group('monitoring', 'Prometheus monitoring')
-    monitor_group.add_argument('--enable-prometheus', action='store_true', default=True,
-                                help='Enable Prometheus metrics export for monitoring (default: enabled)')
-    monitor_group.add_argument('--disable-prometheus', dest='enable_prometheus', action='store_false',
-                                help='Disable Prometheus metrics export')
-    monitor_group.add_argument('--prometheus-port', type=int, default=8001,
-                                help='Port for Prometheus metrics endpoint (default: 8001)')
+    monitor_group = parser.add_argument_group("monitoring", "Prometheus monitoring")
+    monitor_group.add_argument(
+        "--enable-prometheus",
+        action="store_true",
+        default=True,
+        help="Enable Prometheus metrics export for monitoring (default: enabled)",
+    )
+    monitor_group.add_argument(
+        "--disable-prometheus",
+        dest="enable_prometheus",
+        action="store_false",
+        help="Disable Prometheus metrics export",
+    )
+    monitor_group.add_argument(
+        "--prometheus-port",
+        type=int,
+        default=8001,
+        help="Port for Prometheus metrics endpoint (default: 8001)",
+    )
 
     # Logging arguments
-    log_group = parser.add_argument_group('logging', 'Logging configuration')
-    log_group.add_argument('--log-dir', type=Path, default=Path('./logs'))
-    log_group.add_argument('--checkpoint-dir', type=Path, default=Path('./checkpoints'))
-    log_group.add_argument('--result-dir', type=Path, default=Path('./results'))
-    log_group.add_argument('--experiment-name', type=str)
-    log_group.add_argument('--log-frequency', type=int, default=10)
+    log_group = parser.add_argument_group("logging", "Logging configuration")
+    log_group.add_argument("--log-dir", type=Path, default=Path("./logs"))
+    log_group.add_argument("--checkpoint-dir", type=Path, default=Path("./checkpoints"))
+    log_group.add_argument("--result-dir", type=Path, default=Path("./results"))
+    log_group.add_argument("--experiment-name", type=str)
+    log_group.add_argument("--log-frequency", type=int, default=10)
 
     # Misc arguments
-    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument("--seed", type=int, default=42)
 
     args = parser.parse_args()
 
     # Handle features argument
     if args.features is not None:
-        if args.features == ['auto'] or args.features == 'auto':
+        if args.features == ["auto"] or args.features == "auto":
             features = None  # Will be detected from data
         else:
             features = args.features
     else:
-        features = ['open', 'high', 'low', 'close', 'volume']  # Default crypto features
+        features = ["open", "high", "low", "close", "volume"]  # Default crypto features
 
     # Build Config from args
     config = Config(

@@ -440,7 +440,7 @@ def plot_architecture_diagram(
     )
     ax.add_patch(rect)
 
-    if len(quantiles) > 0:
+    if quantiles is not None and len(quantiles) > 0:
         ax.text(
             x_attention_center,
             y_output_top - 0.3,
@@ -610,6 +610,7 @@ def create_model_card(
     training_config: Dict,
     metrics: Dict,
     output_path: Union[str, Path],
+    data_config: Dict = None,
 ):
     """
     Create detailed model card with architecture and training details.
@@ -620,6 +621,7 @@ def create_model_card(
         training_config: Training parameters
         metrics: Performance metrics
         output_path: Where to save the model card
+        data_config: Dataset configuration (optional)
     """
     html_content = f"""
 <!DOCTYPE html>
@@ -709,6 +711,7 @@ def create_model_card(
             <h2>🎯 Model Overview</h2>
             <p><strong>Model Type:</strong> <code>{model_config.get('model_type', 'N/A')}</code></p>
             <p><strong>Architecture:</strong> <span class="highlight">{model_config.get('architecture_size', 'N/A')}</span></p>
+            {f"<p><strong>Total Parameters:</strong> {model_config.get('total_parameters', 'N/A'):,}</p>" if model_config.get('total_parameters') else ''}
             <p><strong>Distributional:</strong> {'✅ Yes' if model_config.get('use_distributional', False) else '❌ No'}</p>
             {f"<p><strong>Quantiles:</strong> <code>{model_config.get('quantiles', [])}</code></p>" if model_config.get('use_distributional') else ''}
         </div>
@@ -740,6 +743,18 @@ def create_model_card(
             <p><strong>Forecast Horizon:</strong> {model_config.get('forecast_horizon', 'N/A')} steps ahead</p>
             <p><strong>Target Features:</strong> <code>{model_config.get('target_columns', [])}</code></p>
         </div>
+
+        {f'''<div class="section">
+            <h2>📊 Dataset Configuration</h2>
+            <p><strong>Product:</strong> <code>{data_config.get('product', 'N/A')}</code></p>
+            <p><strong>Multi-Granularity:</strong> {'✅ Yes' if data_config.get('use_multi_granularity', False) else '❌ No'}</p>
+            {f"<p><strong>Granularities:</strong> <code>{data_config.get('granularities', [])}</code></p>" if data_config.get('use_multi_granularity') else ''}
+            {f"<p><strong>Steps per Granularity:</strong> <code>{data_config.get('steps_per_granularity', {})}</code></p>" if data_config.get('use_multi_granularity') else ''}
+            <p><strong>Stratified Sampling:</strong> {'✅ Yes' if data_config.get('use_stratified_sampling', False) else '❌ No'}</p>
+            {f"<p><strong>Stratified Years:</strong> {data_config.get('stratified_years', 'N/A')} years from {data_config.get('stratified_periods', 'N/A')} periods</p>" if data_config.get('use_stratified_sampling') else ''}
+            <p><strong>Data Split:</strong> Train {int(data_config.get('train_ratio', 0.7)*100)}% / Val {int(data_config.get('val_ratio', 0.2)*100)}% / Test {int(data_config.get('test_ratio', 0.1)*100)}%</p>
+            {f"<p><strong>Dataset Sizes:</strong> Train: {data_config.get('train_size', 'N/A'):,} / Val: {data_config.get('val_size', 'N/A'):,} / Test: {data_config.get('test_size', 'N/A'):,}</p>" if data_config.get('train_size') else ''}
+        </div>''' if data_config else ''}
 
         <div class="section">
             <p style="color: #666; font-size: 0.9em; margin-top: 40px;">

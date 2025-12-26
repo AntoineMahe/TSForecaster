@@ -13,7 +13,6 @@ import base64
 from io import BytesIO
 from pathlib import Path
 from typing import Dict, List, Optional
-import json
 import logging
 from datetime import datetime
 
@@ -26,9 +25,9 @@ logger = logging.getLogger(__name__)
 def fig_to_base64(fig: plt.Figure) -> str:
     """Convert matplotlib figure to base64 string for HTML embedding."""
     buffer = BytesIO()
-    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight')
+    fig.savefig(buffer, format="png", dpi=150, bbox_inches="tight")
     buffer.seek(0)
-    img_base64 = base64.b64encode(buffer.read()).decode('utf-8')
+    img_base64 = base64.b64encode(buffer.read()).decode("utf-8")
     buffer.close()
     plt.close(fig)
     return img_base64
@@ -41,8 +40,8 @@ def png_file_to_base64(file_path: Path) -> Optional[str]:
         logger.warning(f"PNG file not found: {file_path}")
         return None
 
-    with open(file_path, 'rb') as f:
-        img_base64 = base64.b64encode(f.read()).decode('utf-8')
+    with open(file_path, "rb") as f:
+        img_base64 = base64.b64encode(f.read()).decode("utf-8")
     return img_base64
 
 
@@ -51,7 +50,15 @@ class PredictionReportGenerator:
     Generate comprehensive HTML reports for prediction analysis.
     """
 
-    def __init__(self, experiment_name: str, output_dir: Path, model_config: Dict = None, training_config: Dict = None):
+    def __init__(
+        self,
+        experiment_name: str,
+        output_dir: Path,
+        model_config: Dict = None,
+        training_config: Dict = None,
+        data_config: Dict = None,
+        timestamps_data=None,
+    ):
         """
         Initialize report generator.
 
@@ -60,6 +67,8 @@ class PredictionReportGenerator:
             output_dir: Directory to save the report
             model_config: Model architecture configuration (optional)
             training_config: Training parameters (optional)
+            data_config: Dataset configuration (optional)
+            timestamps_data: Timestamp data for plots (optional)
         """
         self.experiment_name = experiment_name
         self.output_dir = Path(output_dir)
@@ -70,6 +79,8 @@ class PredictionReportGenerator:
         self.metadata = {}  # Store experiment metadata
         self.model_config = model_config or {}  # Store model config
         self.training_config = training_config or {}  # Store training config
+        self.data_config = data_config or {}  # Store data config
+        self.timestamps_data = timestamps_data  # Store timestamps
 
         logger.info(f"Initialized report generator for {experiment_name}")
 
@@ -110,7 +121,7 @@ class PredictionReportGenerator:
 
         html_content = self._build_html()
 
-        with open(save_path, 'w') as f:
+        with open(save_path, "w") as f:
             f.write(html_content)
 
         logger.info(f"Generated HTML report: {save_path}")
@@ -339,21 +350,21 @@ class PredictionReportGenerator:
     def _build_model_card_section(self) -> str:
         """Build model card summary section."""
         # Extract model and training info from metadata
-        model_type = self.metadata.get('model_type', 'N/A')
-        is_distributional = self.metadata.get('is_distributional', False)
-        n_quantiles = self.metadata.get('n_quantiles', 'N/A')
+        model_type = self.metadata.get("model_type", "N/A")
+        is_distributional = self.metadata.get("is_distributional", False)
+        n_quantiles = self.metadata.get("n_quantiles", "N/A")
 
         # Get quantile levels from model_config if available
         quantile_levels = None
-        if hasattr(self, 'model_config') and self.model_config:
-            quantile_levels = self.model_config.get('quantiles', None)
+        if hasattr(self, "model_config") and self.model_config:
+            quantile_levels = self.model_config.get("quantiles", None)
 
         distributional_badge = ""
         quantile_info = ""
         if is_distributional:
-            distributional_badge = f'<span class="badge" style="background:#4CAF50;">✅ Distributional Forecasting</span>'
+            distributional_badge = '<span class="badge" style="background:#4CAF50;">✅ Distributional Forecasting</span>'
             if quantile_levels:
-                quantile_str = ', '.join(str(q) for q in quantile_levels)
+                quantile_str = ", ".join(str(q) for q in quantile_levels)
                 quantile_info = f"""
                 <div class="metadata-item">
                     <strong>Quantile Levels</strong>
@@ -361,7 +372,9 @@ class PredictionReportGenerator:
                 </div>
                 """
         else:
-            distributional_badge = '<span class="badge" style="background:#999;">📈 Point Estimate</span>'
+            distributional_badge = (
+                '<span class="badge" style="background:#999;">📈 Point Estimate</span>'
+            )
 
         return f"""
         <div class="content">
@@ -392,34 +405,37 @@ class PredictionReportGenerator:
 
         # Embed diagram as base64
         import base64
-        with open(architecture_path, 'rb') as f:
+
+        with open(architecture_path, "rb") as f:
             img_data = base64.b64encode(f.read()).decode()
 
         # Extract architecture details from metadata or figures
-        model_config = getattr(self, 'model_config', self.metadata)
-        training_config = getattr(self, 'training_config', self.metadata)
+        model_config = getattr(self, "model_config", self.metadata)
+        _training_config = getattr(self, "training_config", self.metadata)
 
         # Build architecture details table
         arch_details = []
 
         # Model architecture
-        if 'model_type' in model_config:
-            arch_details.append(('Model Type', model_config['model_type']))
-        if 'attention_dim' in model_config:
-            arch_details.append(('Attention Dimension', model_config['attention_dim']))
-        if 'hidden_units' in model_config:
-            units_str = ' → '.join(str(u) for u in model_config['hidden_units'])
-            arch_details.append(('Hidden Units', units_str))
-        if 'dropout' in model_config:
-            arch_details.append(('Dropout Rate', f"{model_config['dropout']:.2f}"))
-        if 'total_parameters' in model_config:
-            arch_details.append(('Total Parameters', f"{model_config['total_parameters']:,}"))
+        if "model_type" in model_config:
+            arch_details.append(("Model Type", model_config["model_type"]))
+        if "attention_dim" in model_config:
+            arch_details.append(("Attention Dimension", model_config["attention_dim"]))
+        if "hidden_units" in model_config:
+            units_str = " → ".join(str(u) for u in model_config["hidden_units"])
+            arch_details.append(("Hidden Units", units_str))
+        if "dropout" in model_config:
+            arch_details.append(("Dropout Rate", f"{model_config['dropout']:.2f}"))
+        if "total_parameters" in model_config:
+            arch_details.append(
+                ("Total Parameters", f"{model_config['total_parameters']:,}")
+            )
 
         # Distributional info
-        if 'use_distributional' in model_config and model_config['use_distributional']:
-            quantiles = model_config.get('quantiles', [])
-            quantile_str = ', '.join(str(q) for q in quantiles)
-            arch_details.append(('Quantile Levels', quantile_str))
+        if "use_distributional" in model_config and model_config["use_distributional"]:
+            quantiles = model_config.get("quantiles", [])
+            quantile_str = ", ".join(str(q) for q in quantiles)
+            arch_details.append(("Quantile Levels", quantile_str))
 
         # Build HTML for details
         details_html = ""
@@ -453,46 +469,96 @@ class PredictionReportGenerator:
 
     def _build_data_configuration_section(self) -> str:
         """Build data configuration section."""
-        # Extract data configuration from metadata
-        training_config = getattr(self, 'training_config', self.metadata)
+        # Use self.data_config if available, fallback to training_config/metadata
+        data_cfg = getattr(self, "data_config", {})
+        training_cfg = getattr(self, "training_config", {})
 
         data_details = []
 
-        # Training scheme (IMPORTANT!)
-        training_scheme = training_config.get('training_scheme', 'uniform')
-        scheme_display = {
-            'uniform': '🎯 Uniform (Standard random sampling)',
-            'per': '⭐ PER (Prioritized Experience Replay)',
-            'grad': '📊 GRAD (Gradient-Based Sampling)'
-        }.get(training_scheme.lower(), f'🔧 {training_scheme.upper()}')
-        data_details.append(('Training Scheme', scheme_display))
+        # Product
+        if data_cfg.get("product"):
+            data_details.append(("Product", data_cfg["product"]))
 
-        # Granularities
-        if 'granularities' in training_config:
-            gran_str = ', '.join(training_config['granularities'])
-            data_details.append(('Granularities', gran_str))
-
-        # Steps per granularity
-        if 'steps_per_granularity' in training_config:
-            steps = training_config['steps_per_granularity']
-            steps_str = ', '.join(f"{k}: {v}" for k, v in steps.items())
-            data_details.append(('Sequence Lengths', steps_str))
+        # Target columns
+        if data_cfg.get("target_columns"):
+            targets = data_cfg["target_columns"]
+            if isinstance(targets, list):
+                data_details.append(("Target Features", ", ".join(targets)))
+            else:
+                data_details.append(("Target Features", targets))
 
         # Forecast horizon
-        if 'forecast_horizon' in training_config:
-            data_details.append(('Forecast Horizon', training_config['forecast_horizon']))
+        if data_cfg.get("forecast_horizon") or training_cfg.get("forecast_horizon"):
+            horizon = data_cfg.get("forecast_horizon") or training_cfg.get(
+                "forecast_horizon"
+            )
+            data_details.append(("Forecast Horizon", f"{horizon} steps"))
+
+        # Multi-granularity
+        if data_cfg.get("use_multi_granularity"):
+            data_details.append(("Multi-Granularity", "✅ Yes"))
+            if data_cfg.get("granularities"):
+                gran_str = ", ".join(data_cfg["granularities"])
+                data_details.append(("Granularities", gran_str))
+            if data_cfg.get("steps_per_granularity"):
+                steps = data_cfg["steps_per_granularity"]
+                steps_str = ", ".join(f"{k}: {v} steps" for k, v in steps.items())
+                data_details.append(("Sequence Lengths", steps_str))
+
+        # Stratified sampling
+        if data_cfg.get("use_stratified_sampling"):
+            data_details.append(("Stratified Sampling", "✅ Yes"))
+            if data_cfg.get("stratified_years") and data_cfg.get("stratified_periods"):
+                data_details.append(
+                    (
+                        "Sampling Strategy",
+                        f"{data_cfg['stratified_years']} years from {data_cfg['stratified_periods']} periods",
+                    )
+                )
+
+        # Data split
+        if (
+            data_cfg.get("train_ratio")
+            and data_cfg.get("val_ratio")
+            and data_cfg.get("test_ratio")
+        ):
+            split_str = f"Train {int(data_cfg['train_ratio']*100)}% / Val {int(data_cfg['val_ratio']*100)}% / Test {int(data_cfg['test_ratio']*100)}%"
+            data_details.append(("Data Split", split_str))
+
+        # Dataset sizes (actual sample counts)
+        if (
+            data_cfg.get("train_size")
+            and data_cfg.get("val_size")
+            and data_cfg.get("test_size")
+        ):
+            total = (
+                data_cfg["train_size"] + data_cfg["val_size"] + data_cfg["test_size"]
+            )
+            size_str = f"Train: {data_cfg['train_size']:,} / Val: {data_cfg['val_size']:,} / Test: {data_cfg['test_size']:,} (Total: {total:,})"
+            data_details.append(("Dataset Sizes", size_str))
+
+        # Training scheme (IMPORTANT!)
+        training_scheme = training_cfg.get("training_scheme", "uniform")
+        scheme_display = {
+            "uniform": "🎯 Uniform (Standard random sampling)",
+            "per": "⭐ PER (Prioritized Experience Replay)",
+            "grad": "📊 GRAD (Gradient-Based Sampling)",
+        }.get(training_scheme.lower(), f"🔧 {training_scheme.upper()}")
+        data_details.append(("Training Scheme", scheme_display))
 
         # Batch size
-        if 'batch_size' in training_config:
-            data_details.append(('Batch Size', training_config['batch_size']))
+        if training_cfg.get("batch_size"):
+            data_details.append(("Batch Size", training_cfg["batch_size"]))
 
         # Learning rate
-        if 'learning_rate' in training_config:
-            data_details.append(('Learning Rate', f"{training_config['learning_rate']:.6f}"))
+        if training_cfg.get("learning_rate"):
+            data_details.append(
+                ("Learning Rate", f"{training_cfg['learning_rate']:.6f}")
+            )
 
         # Epochs
-        if 'epochs' in training_config:
-            data_details.append(('Training Epochs', training_config['epochs']))
+        if training_cfg.get("epochs"):
+            data_details.append(("Training Epochs", training_cfg["epochs"]))
 
         if not data_details:
             return ""
@@ -509,14 +575,13 @@ class PredictionReportGenerator:
 
         return f"""
         <div class="content">
-            <h2>📊 Data Configuration</h2>
+            <h2>📊 Dataset & Training Configuration</h2>
             <div class="metadata-grid">
                 {details_html}
             </div>
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
                 ℹ️ Multi-granularity forecasting uses different temporal resolutions simultaneously.
-                Each granularity has its own sequence length, capturing patterns at different time scales
-                (e.g., 5-minute bars for short-term, 1-hour for medium-term, 1-day for long-term trends).
+                Each granularity has its own sequence length, capturing patterns at different time scales.
             </p>
         </div>
         """
@@ -524,8 +589,8 @@ class PredictionReportGenerator:
     def _build_quantile_calibration_section(self) -> str:
         """Build quantile calibration section showing coverage statistics."""
         # Check if this is a distributional model with coverage stats
-        coverage_stats = self.metadata.get('coverage_stats', {})
-        is_distributional = self.metadata.get('is_distributional', False)
+        coverage_stats = self.metadata.get("coverage_stats", {})
+        is_distributional = self.metadata.get("is_distributional", False)
 
         if not is_distributional or not coverage_stats:
             return ""
@@ -548,24 +613,30 @@ class PredictionReportGenerator:
         """
 
         # Add rows for each confidence level
-        confidence_levels = ['50', '80', '90']
+        confidence_levels = ["50", "80", "90"]
         for level in confidence_levels:
-            expected = coverage_stats.get(f'expected_{level}', 0)
-            observed = coverage_stats.get(f'observed_{level}', 0)
-            error = coverage_stats.get(f'coverage_error_{level}', 0)
-            is_calibrated = coverage_stats.get(f'is_calibrated_{level}', False)
+            expected = coverage_stats.get(f"expected_{level}", 0)
+            observed = coverage_stats.get(f"observed_{level}", 0)
+            error = coverage_stats.get(f"coverage_error_{level}", 0)
+            is_calibrated = coverage_stats.get(f"is_calibrated_{level}", False)
 
             # Color code based on calibration quality
             if is_calibrated:
                 status_badge = '<span style="background: #4CAF50; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✓ Calibrated</span>'
-                row_color = '#E8F5E9'
+                row_color = "#E8F5E9"
             else:
                 status_badge = '<span style="background: #F44336; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✗ Miscalibrated</span>'
-                row_color = '#FFEBEE'
+                row_color = "#FFEBEE"
 
             # Format error with sign
             error_str = f"+{error*100:.1f}%" if error > 0 else f"{error*100:.1f}%"
-            error_color = "#F44336" if abs(error) > 0.1 else "#FF9800" if abs(error) > 0.05 else "#4CAF50"
+            error_color = (
+                "#F44336"
+                if abs(error) > 0.1
+                else "#FF9800"
+                if abs(error) > 0.05
+                else "#4CAF50"
+            )
 
             calibration_html += f"""
                     <tr style="background: {row_color};">
@@ -611,7 +682,7 @@ class PredictionReportGenerator:
     def _build_data_statistics_section(self) -> str:
         """Build data statistics section showing dataset size and date ranges."""
         # Extract data statistics from metadata
-        data_stats = self.metadata.get('data_statistics', {})
+        data_stats = self.metadata.get("data_statistics", {})
 
         if not data_stats:
             return ""
@@ -620,21 +691,21 @@ class PredictionReportGenerator:
         stats_html = ""
 
         # Sample counts
-        if 'train_samples' in data_stats:
+        if "train_samples" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Training Samples</strong>
                 <span>{data_stats['train_samples']:,}</span>
             </div>
             """
-        if 'val_samples' in data_stats:
+        if "val_samples" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Validation Samples</strong>
                 <span>{data_stats['val_samples']:,}</span>
             </div>
             """
-        if 'test_samples' in data_stats:
+        if "test_samples" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Test Samples</strong>
@@ -643,9 +714,13 @@ class PredictionReportGenerator:
             """
 
         # Total samples
-        total = sum([data_stats.get('train_samples', 0),
-                     data_stats.get('val_samples', 0),
-                     data_stats.get('test_samples', 0)])
+        total = sum(
+            [
+                data_stats.get("train_samples", 0),
+                data_stats.get("val_samples", 0),
+                data_stats.get("test_samples", 0),
+            ]
+        )
         if total > 0:
             stats_html += f"""
             <div class="metadata-item">
@@ -655,7 +730,7 @@ class PredictionReportGenerator:
             """
 
         # Date ranges
-        if 'date_range_start' in data_stats and 'date_range_end' in data_stats:
+        if "date_range_start" in data_stats and "date_range_end" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Data Period Start</strong>
@@ -670,8 +745,9 @@ class PredictionReportGenerator:
             # Calculate duration
             try:
                 from datetime import datetime
-                start = datetime.fromisoformat(data_stats['date_range_start'])
-                end = datetime.fromisoformat(data_stats['date_range_end'])
+
+                start = datetime.fromisoformat(data_stats["date_range_start"])
+                end = datetime.fromisoformat(data_stats["date_range_end"])
                 duration_days = (end - start).days
                 stats_html += f"""
                 <div class="metadata-item">
@@ -679,11 +755,11 @@ class PredictionReportGenerator:
                     <span>{duration_days} days ({duration_days / 365.25:.1f} years)</span>
                 </div>
                 """
-            except:
+            except Exception:
                 pass
 
         # Product/ticker
-        if 'product' in data_stats:
+        if "product" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Product/Ticker</strong>
@@ -703,16 +779,16 @@ class PredictionReportGenerator:
                 warnings_html += '<p style="color: #F57C00;">⚠️ Moderate data: Consider collecting more samples for better generalization.</p>'
 
         # Check for date range variety
-        if 'date_range_start' in data_stats and 'date_range_end' in data_stats:
+        if "date_range_start" in data_stats and "date_range_end" in data_stats:
             try:
-                start = datetime.fromisoformat(data_stats['date_range_start'])
-                end = datetime.fromisoformat(data_stats['date_range_end'])
+                start = datetime.fromisoformat(data_stats["date_range_start"])
+                end = datetime.fromisoformat(data_stats["date_range_end"])
                 duration_days = (end - start).days
                 if duration_days < 30:
                     warnings_html += '<p style="color: #D32F2F; font-weight: bold;">⚠️ Short time period: Less than 30 days may lack market variety (bull/bear cycles, volatility regimes).</p>'
                 elif duration_days < 90:
                     warnings_html += '<p style="color: #F57C00;">⚠️ Limited time coverage: Consider expanding to multiple months for better variety.</p>'
-            except:
+            except Exception:
                 pass
 
         # Add data volume summary at top
@@ -754,7 +830,7 @@ class PredictionReportGenerator:
         metadata_items = ""
         for key, value in self.metadata.items():
             # Format key nicely
-            display_key = key.replace('_', ' ').title()
+            display_key = key.replace("_", " ").title()
             metadata_items += f"""
             <div class="metadata-item">
                 <strong>{display_key}</strong>
@@ -781,7 +857,7 @@ class PredictionReportGenerator:
         feature_metrics = {}
 
         for key, value in self.metrics.items():
-            if key.startswith('overall_'):
+            if key.startswith("overall_"):
                 overall_metrics[key] = value
             else:
                 feature_metrics[key] = value
@@ -789,7 +865,7 @@ class PredictionReportGenerator:
         # Build overall metrics table
         overall_rows = ""
         for key, value in overall_metrics.items():
-            metric_name = key.replace('overall_', '').upper()
+            metric_name = key.replace("overall_", "").upper()
             overall_rows += f"""
             <tr>
                 <td>{metric_name}</td>
@@ -807,7 +883,8 @@ class PredictionReportGenerator:
             </tr>
             """
 
-        overall_table = f"""
+        overall_table = (
+            f"""
         <table class="metrics-table">
             <thead>
                 <tr>
@@ -819,9 +896,13 @@ class PredictionReportGenerator:
                 {overall_rows}
             </tbody>
         </table>
-        """ if overall_rows else ""
+        """
+            if overall_rows
+            else ""
+        )
 
-        feature_table = f"""
+        feature_table = (
+            f"""
         <table class="metrics-table">
             <thead>
                 <tr>
@@ -833,7 +914,10 @@ class PredictionReportGenerator:
                 {feature_rows}
             </tbody>
         </table>
-        """ if feature_rows else ""
+        """
+            if feature_rows
+            else ""
+        )
 
         return f"""
         <div class="content">
@@ -851,7 +935,7 @@ class PredictionReportGenerator:
         figures_html = ""
         for name, img_base64 in self.figures.items():
             # Format name nicely
-            display_name = name.replace('_', ' ').title()
+            display_name = name.replace("_", " ").title()
             figures_html += f"""
             <div class="figure-container">
                 <div class="figure-title">{display_name}</div>
@@ -885,7 +969,9 @@ def generate_prediction_report(
     metadata: Optional[Dict] = None,
     model_config: Optional[Dict] = None,
     training_config: Optional[Dict] = None,
-    include_plots: Optional[List[str]] = None
+    data_config: Optional[Dict] = None,
+    timestamps_data=None,
+    include_plots: Optional[List[str]] = None,
 ) -> str:
     """
     Quick function to generate a complete prediction report.
@@ -912,20 +998,28 @@ def generate_prediction_report(
         plot_error_analysis,
         plot_horizon_performance,
         plot_prediction_intervals,
-        compute_prediction_metrics
+        compute_prediction_metrics,
     )
 
     # Default plots
     if include_plots is None:
         if len(actual.shape) == 3 and actual.shape[1] > 1:
             # Multi-step prediction
-            include_plots = ['multi_step', 'error_analysis', 'horizon_performance']
+            include_plots = ["multi_step", "error_analysis", "horizon_performance"]
         else:
             # Single-step prediction
-            include_plots = ['single_step', 'error_analysis', 'confidence_intervals']
+            # NOTE: No confidence_intervals for point estimate models - they don't output uncertainty
+            include_plots = ["single_step", "error_analysis"]
 
-    # Initialize report generator with model/training config
-    report = PredictionReportGenerator(experiment_name, output_dir, model_config, training_config)
+    # Initialize report generator with model/training/data config and timestamps
+    report = PredictionReportGenerator(
+        experiment_name,
+        output_dir,
+        model_config,
+        training_config,
+        data_config,
+        timestamps_data,
+    )
 
     # Add metadata
     if metadata:
@@ -938,58 +1032,54 @@ def generate_prediction_report(
     logger.info(f"Generating {len(include_plots)} plots for report...")
 
     # Generate and add figures
-    if 'single_step' in include_plots:
+    if "single_step" in include_plots:
         fig = plot_single_step_predictions(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
-            show=False
+            show=False,
+            timestamps=timestamps_data,
         )
         if fig:
-            report.add_figure('single_step_predictions', fig)
+            report.add_figure("single_step_predictions", fig)
 
-    if 'multi_step' in include_plots and len(actual.shape) == 3:
+    if "multi_step" in include_plots and len(actual.shape) == 3:
         fig = plot_multi_step_trajectories(
-            actual, predicted,
-            feature_names=feature_names,
-            num_examples=6,
-            show=False
+            actual, predicted, feature_names=feature_names, num_examples=6, show=False
         )
         if fig:
-            report.add_figure('multi_step_trajectories', fig)
+            report.add_figure("multi_step_trajectories", fig)
 
-    if 'error_analysis' in include_plots:
+    if "error_analysis" in include_plots:
         fig = plot_error_analysis(
-            actual, predicted,
+            actual,
+            predicted,
             feature_names=feature_names,
-            show=False
+            show=False,
+            timestamps=timestamps_data,
         )
         if fig:
-            report.add_figure('error_analysis', fig)
+            report.add_figure("error_analysis", fig)
 
-    if 'horizon_performance' in include_plots and len(actual.shape) == 3:
+    if "horizon_performance" in include_plots and len(actual.shape) == 3:
         fig = plot_horizon_performance(
-            actual, predicted,
-            feature_names=feature_names,
-            show=False
+            actual, predicted, feature_names=feature_names, show=False
         )
         if fig:
-            report.add_figure('horizon_performance', fig)
+            report.add_figure("horizon_performance", fig)
 
-    if 'confidence_intervals' in include_plots:
+    if "confidence_intervals" in include_plots:
         fig = plot_prediction_intervals(
-            actual, predicted,
-            feature_names=feature_names,
-            confidence=0.95,
-            show=False
+            actual, predicted, feature_names=feature_names, confidence=0.95, show=False
         )
         if fig:
-            report.add_figure('prediction_intervals', fig)
+            report.add_figure("prediction_intervals", fig)
 
     # Check for enhanced visualization PNG files and add them
     enhanced_plots = {
-        'enhanced_context': 'enhanced_prediction_with_context.png',
-        'multi_sample_overview': 'multi_sample_overview.png',
-        'distributional_fan_chart': 'distributional_fan_chart.png'
+        "enhanced_context": "enhanced_prediction_with_context.png",
+        "multi_sample_overview": "multi_sample_overview.png",
+        "distributional_fan_chart": "distributional_fan_chart.png",
     }
 
     for plot_name, filename in enhanced_plots.items():
@@ -1001,7 +1091,7 @@ def generate_prediction_report(
     # Check for model card and add link if available
     model_card_path = output_dir / f"{experiment_name}_model_card.html"
     if model_card_path.exists():
-        report.add_metadata({'model_card_path': str(model_card_path)})
+        report.add_metadata({"model_card_path": str(model_card_path)})
 
     # Generate HTML report
     report_path = report.generate_html()
