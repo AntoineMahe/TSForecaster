@@ -752,7 +752,11 @@ def create_model_card(
             {f"<p><strong>Steps per Granularity:</strong> <code>{data_config.get('steps_per_granularity', {})}</code></p>" if data_config.get('use_multi_granularity') else ''}
             <p><strong>Stratified Sampling:</strong> {'✅ Yes' if data_config.get('use_stratified_sampling', False) else '❌ No'}</p>
             {f"<p><strong>Stratified Years:</strong> {data_config.get('stratified_years', 'N/A')} years from {data_config.get('stratified_periods', 'N/A')} periods</p>" if data_config.get('use_stratified_sampling') else ''}
-            <p><strong>Data Split:</strong> Train {int(data_config.get('train_ratio', 0.7)*100)}% / Val {int(data_config.get('val_ratio', 0.2)*100)}% / Test {int(data_config.get('test_ratio', 0.1)*100)}%</p>
+            <p><strong>Data Split:</strong> {
+                f"K-Fold CV ({data_config.get('n_folds', 'N/A')}-fold, test_idx={data_config.get('test_idx', 'N/A')}, val_idx={data_config.get('val_idx', 'N/A')})"
+                if data_config.get('use_kfold', False)
+                else f"Train {int(data_config.get('train_ratio', 0.7)*100)}% / Val {int(data_config.get('val_ratio', 0.2)*100)}% / Test {int(data_config.get('test_ratio', 0.1)*100)}%"
+            }</p>
             {f"<p><strong>Dataset Sizes:</strong> Train: {data_config.get('train_size', 'N/A'):,} / Val: {data_config.get('val_size', 'N/A'):,} / Test: {data_config.get('test_size', 'N/A'):,}</p>" if data_config.get('train_size') else ''}
         </div>''' if data_config else ''}
 

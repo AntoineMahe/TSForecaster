@@ -48,10 +48,14 @@ from .distributional_plots import (
 
 from .enhanced_plots import plot_architecture_diagram
 
-# Import old visualize.py functions for backward compatibility
+# Standard library imports
 import sys
 from pathlib import Path
 
+# Third-party imports
+import numpy as np
+
+# Import old visualize.py functions for backward compatibility
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from visualize import plot_predictions, plot_loss_landscape, quick_analysis  # noqa: E402
 
@@ -81,6 +85,90 @@ __all__ = [
     "analyze_predictions",
     "generate_report",
 ]
+
+
+def validate_and_fix_timestamps(
+    timestamps, data_length, logger, context="visualization"
+):
+    """
+    Validate and fix timestamps to ensure they match data length.
+
+    This function is critical for preventing shape mismatch errors in visualizations.
+
+    Args:
+        timestamps: Array of timestamps or None
+        data_length: Expected length of data
+        logger: Logger instance
+        context: Context string for error messages
+
+    Returns:
+        Valid timestamps array or None if validation fails
+    """
+    if timestamps is None:
+        return None
+
+    try:
+        timestamps = np.asarray(timestamps)
+
+        # Check shape
+        if len(timestamps.shape) != 1:
+            logger.warning(
+                f"{context}: Timestamps must be 1D, got shape {timestamps.shape}. "
+                "Disabling timestamps."
+            )
+            return None
+
+        # Check length match
+        if len(timestamps) == data_length:
+            return timestamps
+        elif len(timestamps) > data_length:
+            # Slice from end (windowing removes samples from beginning)
+            timestamps_fixed = timestamps[-data_length:]
+            logger.info(
+                f"{context}: Adjusted timestamps from {len(timestamps)} to {data_length} "
+                "(trimmed excess from beginning)"
+            )
+            return timestamps_fixed
+        else:
+            # Not enough timestamps
+            logger.warning(
+                f"{context}: Timestamps ({len(timestamps)}) < data ({data_length}). "
+                "Disabling timestamps."
+            )
+            return None
+
+    except Exception as e:
+        logger.warning(
+            f"{context}: Failed to validate timestamps: {e}. Disabling timestamps."
+        )
+        return None
+
+
+def safe_plot(plot_func, plot_name, logger, *args, **kwargs):
+    """
+    Safely execute a plotting function with error handling.
+
+    Args:
+        plot_func: Function to call
+        plot_name: Name of the plot for error messages
+        logger: Logger instance
+        *args, **kwargs: Arguments to pass to plot_func
+
+    Returns:
+        tuple: (success: bool, result: Any, error_msg: str or None)
+    """
+    try:
+        result = plot_func(*args, **kwargs)
+        logger.info(f"✓ Generated {plot_name}")
+        return True, result, None
+    except Exception as e:
+        import traceback
+
+        error_msg = f"Failed to generate {plot_name}: {str(e)}"
+        traceback_str = traceback.format_exc()
+        logger.error(f"✗ {error_msg}")
+        logger.debug(f"Traceback:\n{traceback_str}")
+        return False, None, error_msg
 
 
 def analyze_predictions(
@@ -157,21 +245,13 @@ def analyze_predictions(
         f"Raw predictions: actual shape={actual.shape}, predicted shape={predicted.shape}"
     )
 
-    # Adjust timestamps to match actual prediction count
-    # Windowing reduces data, so timestamps may have more elements than predictions
-    if timestamps_data is not None:
-        n_predictions = actual.shape[0]
-        if len(timestamps_data) > n_predictions:
-            # Slice from the end to match the prediction targets
-            # (windowing removes sequence_length samples from the beginning)
-            timestamps_data = timestamps_data[-n_predictions:]
-            logger.info(
-                f"Adjusted timestamps to match prediction count: {len(timestamps_data)}"
-            )
-        elif len(timestamps_data) < n_predictions:
-            logger.warning(
-                f"Timestamps ({len(timestamps_data)}) < predictions ({n_predictions}). Timestamps may be incomplete."
-            )
+    # Validate and adjust timestamps to match actual prediction count
+    timestamps_data = validate_and_fix_timestamps(
+        timestamps_data,
+        data_length=actual.shape[0],
+        logger=logger,
+        context="analyze_predictions",
+    )
 
     # Detect if distributional model (has quantile dimension)
     # Distributional: (samples, horizon, features, n_quantiles)
@@ -228,7 +308,11 @@ def analyze_predictions(
         f"Visualization: actual shape={actual.shape}, predicted shape={predicted.shape}, is_multi_step={is_multi_step}, is_distributional={is_distributional}"
     )
 
-    # Generate plots
+    # Track which plots were successfully generated
+    successful_plots = []
+    failed_plots = []
+
+    # Generate plots with error handling
     if is_multi_step:
         # Enhanced multi-step prediction with historical context
         from visualization.enhanced_plots import (
@@ -371,6 +455,7 @@ def analyze_predictions(
                 else quantiles_data,
                 quantile_levels=quantile_levels,
                 feature_names=feature_names,
+                time_index=timestamps_data,
                 save_path=output_dir / "distributional_fan_chart.png",
             )
 
@@ -398,8 +483,19 @@ def analyze_predictions(
                 actual_flat, quantiles_flat, quantile_levels
             )
         else:
+            # Single-step: squeeze horizon dimension if present
+            # From (samples, 1, features) -> (samples, features)
+            # From (samples, 1, features, quantiles) -> (samples, features, quantiles)
+            actual_squeezed = (
+                actual.squeeze(axis=1) if len(actual.shape) == 3 else actual
+            )
+            quantiles_squeezed = (
+                quantiles_data.squeeze(axis=1)
+                if len(quantiles_data.shape) == 4
+                else quantiles_data
+            )
             coverage_stats = compute_coverage_statistics(
-                actual, quantiles_data, quantile_levels
+                actual_squeezed, quantiles_squeezed, quantile_levels
             )
 
         logger.info("Coverage Statistics:")
@@ -475,7 +571,21 @@ def analyze_predictions(
         )
 
         # Create enhanced config for diagram with actual data
-        diagram_model_config = {**model_config, "granularities": actual_granularities}
+        # CRITICAL: forecast_horizon and target_columns are in data_config, not model_config
+        diagram_model_config = {
+            **model_config,
+            "granularities": actual_granularities,
+            "forecast_horizon": (
+                data_config.get("forecast_horizon", 5)
+                if data_config
+                else model_config.get("forecast_horizon", 5)
+            ),
+            "target_columns": (
+                data_config.get("target_columns", ["close"])
+                if data_config
+                else model_config.get("target_columns", ["close"])
+            ),
+        }
         diagram_training_config = (
             {
                 **training_config,

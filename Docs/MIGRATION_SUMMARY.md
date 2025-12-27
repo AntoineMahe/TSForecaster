@@ -28,7 +28,7 @@ Successfully migrated Forcast project from local database code to using the shar
   - Copies both timeseriesdb and Forcast directories
   - Installs timeseriesdb in editable mode
   - Installs other dependencies explicitly
-  
+
 - **docker-compose.yaml**: Updated for timeseriesdb integration
   - Changed build context to parent directory
   - Updated network to `timeseriesdb_timeseriesdb_network`
@@ -41,7 +41,7 @@ Successfully migrated Forcast project from local database code to using the shar
   - Updated database section with timeseriesdb usage examples
   - Marked Phase 1 infrastructure as complete ✅
   - Updated key commands and references
-  
+
 - **.env.example**: Updated to reference timeseriesdb instead of pytrading
 
 ## Testing
@@ -72,7 +72,7 @@ from database.dbmanager import DBManager, get_training_data, get_available_produ
 # Basic usage
 with DBManager() as db:
     df = db.select('btc_eur_5m', start, end)
-    
+
 # Get training splits
 with DBManager() as db:
     train, val, test = get_training_data(

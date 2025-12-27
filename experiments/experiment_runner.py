@@ -427,6 +427,9 @@ class ExperimentRunner:
                     if config.data.use_stratified_sampling
                     else None,
                     "use_kfold": config.data.use_kfold,
+                    "n_folds": config.data.n_folds if config.data.use_kfold else None,
+                    "test_idx": exp.test_idx if hasattr(exp, "test_idx") else None,
+                    "val_idx": exp.val_idx if hasattr(exp, "val_idx") else None,
                     "train_ratio": config.data.train_ratio,
                     "val_ratio": config.data.val_ratio,
                     "test_ratio": config.data.test_ratio,

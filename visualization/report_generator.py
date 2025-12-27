@@ -516,8 +516,11 @@ class PredictionReportGenerator:
                     )
                 )
 
-        # Data split
-        if (
+        # Data split - check for K-fold first, then standard split
+        if data_cfg.get("use_kfold", False):
+            split_str = f"K-Fold CV ({data_cfg.get('n_folds', 'N/A')}-fold, test_idx={data_cfg.get('test_idx', 'N/A')}, val_idx={data_cfg.get('val_idx', 'N/A')})"
+            data_details.append(("Data Split", split_str))
+        elif (
             data_cfg.get("train_ratio")
             and data_cfg.get("val_ratio")
             and data_cfg.get("test_ratio")

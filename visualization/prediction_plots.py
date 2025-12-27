@@ -314,6 +314,9 @@ def plot_error_analysis(
     Returns:
         matplotlib Figure object
     """
+    # Check if data is multi-step (will be flattened)
+    is_multi_step = len(actual.shape) > 2
+
     # Flatten to 2D if needed
     actual_flat = (
         actual.reshape(-1, actual.shape[-1]) if len(actual.shape) > 2 else actual
@@ -323,6 +326,15 @@ def plot_error_analysis(
         if len(predicted.shape) > 2
         else predicted
     )
+
+    # If multi-step, timestamps don't match flattened data length, so disable them
+    # (flattening creates samples*horizon rows, but timestamps only has samples)
+    if is_multi_step and timestamps is not None:
+        logger.warning(
+            "Multi-step predictions detected: disabling timestamps for error analysis "
+            "(flattened data has different length than timestamp array)"
+        )
+        timestamps = None
 
     if len(actual_flat.shape) == 1:
         actual_flat = actual_flat.reshape(-1, 1)
