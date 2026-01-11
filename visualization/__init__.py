@@ -35,6 +35,8 @@ from .prediction_plots import (
     plot_horizon_performance,
     plot_prediction_intervals,
     compute_prediction_metrics,
+    generate_autoregressive_predictions,
+    plot_autoregressive_predictions,
 )
 
 from .report_generator import PredictionReportGenerator, generate_prediction_report
@@ -84,6 +86,11 @@ __all__ = [
     # Main interface functions
     "analyze_predictions",
     "generate_report",
+    # Helper functions for regenerate scripts
+    "create_denormalization_function",
+    "prepare_model_config",
+    "prepare_training_config",
+    "prepare_data_config",
 ]
 
 
@@ -315,10 +322,7 @@ def analyze_predictions(
     # Generate plots with error handling
     if is_multi_step:
         # Enhanced multi-step prediction with historical context
-        from visualization.enhanced_plots import (
-            plot_multistep_with_context,
-            plot_multiple_samples_enhanced,
-        )
+        from visualization.enhanced_plots import plot_multistep_with_context
 
         # Infer quantile levels if distributional
         quantile_levels = None
@@ -353,28 +357,6 @@ def analyze_predictions(
                 timestamps_data for _ in range(min(6, inputs.shape[0]))
             ]
 
-        plot_multiple_samples_enhanced(
-            input_sequence=inputs,
-            actual_future=actual,
-            predicted_future=predicted,
-            quantiles_future=quantiles_data,
-            quantile_levels=quantile_levels,
-            timestamps_list=timestamps_list_for_samples,
-            feature_names=feature_names,
-            num_samples=6,
-            save_path=output_dir / "multi_sample_overview.png",
-        )
-
-        # Keep original trajectory plot for compatibility
-        plot_multi_step_trajectories(
-            actual,
-            predicted,
-            feature_names=feature_names,
-            num_examples=6,
-            save_path=output_dir / "multi_step_predictions.png",
-            show=False,
-        )
-
         plot_horizon_performance(
             actual,
             predicted,
@@ -404,6 +386,72 @@ def analyze_predictions(
                 show=False,
                 timestamps=timestamps_data,
             )
+
+    # ALWAYS generate 10-step autoregressive predictions for ALL experiments
+    # This allows comparing how horizon=1, 3, and 5 models perform when iteratively predicting
+    logger.info("Generating 10-step autoregressive predictions for model comparison...")
+
+    # Get initial data for autoregressive predictions
+    # Extract first batch from test_dataset (TF dataset yields (X, y) tuples)
+    for x_batch, y_batch in test_dataset.take(1):
+        # Take first 10 samples from the batch
+        if isinstance(x_batch, dict):
+            # Multi-granularity case: x_batch is {' 1m': tensor, '1h': tensor, ...}
+            initial_batch = {k: v[:10] for k, v in x_batch.items()}
+            # Use finest granularity (1m) for ground truth - has most timesteps
+            # Sort by sequence length descending to get the one with most steps
+            base_gran = max(x_batch.keys(), key=lambda k: x_batch[k].shape[1])
+            test_data_array = x_batch[base_gran][:10]
+        else:
+            # Single granularity case: x_batch is a tensor
+            initial_batch = x_batch[:10]
+            test_data_array = x_batch[:10]
+
+    # Generate autoregressive predictions (10 steps)
+    autoreg_preds = generate_autoregressive_predictions(
+        model=model,
+        initial_data=initial_batch,
+        n_steps=10,
+        target_indices=None,  # All features
+    )
+
+    # Create ground truth by shifting the sequence
+    # Ground truth = next 10 timesteps after the input sequence
+    import tensorflow as tf
+
+    if isinstance(test_data_array, (tf.Tensor, tf.Variable)):
+        test_data_array = test_data_array.numpy()
+
+    # Extract last 10 timesteps as "future ground truth"
+    ground_truth = test_data_array[:, -10:, :]  # Last 10 timesteps
+    input_history = test_data_array[:, :-10, :]  # Everything before that
+
+    # Denormalize autoregressive predictions if denormalize function provided
+    if denormalize_fn is not None:
+        autoreg_preds_denorm = denormalize_fn(autoreg_preds)
+        ground_truth_denorm = denormalize_fn(ground_truth)
+        input_history_denorm = denormalize_fn(input_history)
+    else:
+        autoreg_preds_denorm = autoreg_preds
+        ground_truth_denorm = ground_truth
+        input_history_denorm = input_history
+
+    # Plot autoregressive predictions with 2-subplot layout
+    model_name = (
+        model_config.get("model_name", experiment_name)
+        if model_config
+        else experiment_name
+    )
+    plot_autoregressive_predictions(
+        autoregressive_preds=autoreg_preds_denorm,
+        ground_truth=ground_truth_denorm,
+        input_history=input_history_denorm,
+        feature_names=feature_names,
+        n_examples=1,
+        timestamps=timestamps_data if timestamps_data is not None else None,
+        save_path=output_dir / "autoregressive_10step.png",
+        title=f"Autoregressive Multi-Step Predictions (10-step horizon) - {model_name}",
+    )
 
     # Always generate error analysis
     plot_error_analysis(
@@ -534,13 +582,14 @@ def analyze_predictions(
         "plots": {"error_analysis": output_dir / "error_analysis.png"},
     }
 
+    # ALWAYS include autoregressive plot (for comparing different horizons)
+    result["plots"]["autoregressive"] = output_dir / "autoregressive_10step.png"
+
     if is_multi_step:
-        result["plots"]["multi_step"] = output_dir / "multi_step_predictions.png"
         result["plots"]["horizon"] = output_dir / "horizon_performance.png"
         result["plots"]["enhanced_context"] = (
             output_dir / "enhanced_prediction_with_context.png"
         )
-        result["plots"]["multi_sample"] = output_dir / "multi_sample_overview.png"
     else:
         result["plots"]["single_step"] = output_dir / "single_step_predictions.png"
         result["plots"]["intervals"] = output_dir / "prediction_intervals.png"
@@ -720,3 +769,233 @@ def generate_report(
         data_config=data_config,
         timestamps_data=timestamps_data,
     )
+
+
+# ============================================================================
+# Helper Functions for Regenerate Scripts
+# ============================================================================
+
+
+def create_denormalization_function(pipeline):
+    """
+    Create a denormalization function from a data pipeline.
+
+    Args:
+        pipeline: Data pipeline with normalization parameters
+
+    Returns:
+        Function that denormalizes data
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    # Get normalization params from pipeline
+    # Case 1: Multi-granularity pipeline with denormalize method and normalization_stats
+    if (
+        hasattr(pipeline, "denormalize")
+        and hasattr(pipeline, "normalization_stats")
+        and hasattr(pipeline, "base_granularity")
+    ):
+        logger.info(
+            f"Denormalization: Using pipeline.denormalize() method from {type(pipeline).__name__}"
+        )
+        logger.info(
+            f"Denormalization: normalization_stats keys={list(pipeline.normalization_stats.keys())}"
+        )
+
+        # Get base granularity for denormalization (typically the finest granularity used for outputs)
+        base_gran = pipeline.base_granularity
+        if base_gran not in pipeline.normalization_stats:
+            # Fallback to first available granularity
+            base_gran = list(pipeline.normalization_stats.keys())[0]
+
+        logger.info(
+            f"Denormalization: Using base_granularity='{base_gran}' for denormalization"
+        )
+
+        # Create wrapper that denormalizes all features at once
+        def denormalize_multi_gran(data):
+            """Denormalize multi-feature data using base granularity stats."""
+            import numpy as np
+
+            # Get normalization stats for base granularity
+            stats = pipeline.normalization_stats[base_gran]
+            mean = np.array(stats["mean"])
+            std = np.array(stats["std"])
+
+            # Denormalize: data * std + mean (broadcast across appropriate dimensions)
+            # Supports shapes: (samples, features), (samples, horizon, features), (samples, seq, features), etc.
+            result = data * std + mean
+
+            logger.debug(
+                f"Denormalized (multi-gran): input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+            )
+            return result
+
+        return denormalize_multi_gran
+    # Case 2: Single-granularity pipeline with normalizer object
+    elif hasattr(pipeline, "normalizer") and pipeline.normalizer is not None:
+        mean = pipeline.normalizer.mean
+        std = pipeline.normalizer.std
+        logger.info(
+            f"Denormalization: Using pipeline.normalizer - mean shape={mean.shape}, std shape={std.shape}"
+        )
+        logger.info(
+            f"Denormalization: mean sample values={mean[:min(3, len(mean))]}, std sample values={std[:min(3, len(std))]}"
+        )
+
+        def denormalize(data):
+            """Denormalize data using mean and std."""
+            import numpy as np
+
+            result = data * std + mean
+            logger.debug(
+                f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+            )
+            return result
+
+        return denormalize
+    # Case 3: Pipeline with direct mean/std attributes
+    elif hasattr(pipeline, "mean") and hasattr(pipeline, "std"):
+        mean = pipeline.mean
+        std = pipeline.std
+        logger.info(
+            f"Denormalization: Using pipeline.mean/std - mean shape={mean.shape}, std shape={std.shape}"
+        )
+        logger.info(
+            f"Denormalization: mean sample values={mean[:min(3, len(mean))]}, std sample values={std[:min(3, len(std))]}"
+        )
+
+        def denormalize(data):
+            """Denormalize data using mean and std."""
+            import numpy as np
+
+            result = data * std + mean
+            logger.debug(
+                f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+            )
+            return result
+
+        return denormalize
+    else:
+        # No normalization params - return identity function
+        logger.warning(
+            "⚠️ NO NORMALIZATION PARAMS FOUND - returning identity function (no denormalization will occur)!"
+        )
+        logger.warning(f"Pipeline type: {type(pipeline)}")
+        logger.warning(
+            f"Pipeline has denormalize method: {hasattr(pipeline, 'denormalize')}"
+        )
+        logger.warning(f"Pipeline has normalizer: {hasattr(pipeline, 'normalizer')}")
+        logger.warning(
+            f"Pipeline has mean/std: {hasattr(pipeline, 'mean')}/{hasattr(pipeline, 'std')}"
+        )
+        return lambda x: x
+
+
+def prepare_model_config(exp, config, include_extended_fields=False):
+    """
+    Prepare model configuration dictionary for visualization.
+
+    Args:
+        exp: Experiment object with model info
+        config: Config object
+        include_extended_fields: Whether to include extended fields
+
+    Returns:
+        Dictionary with model configuration
+    """
+    model_cfg = {
+        "type": exp.model_type,
+        "architecture_size": exp.architecture_size,
+        "params": exp.model_params if hasattr(exp, "model_params") else {},
+    }
+
+    if include_extended_fields:
+        if hasattr(config, "model"):
+            model_cfg["distributional"] = getattr(
+                config.model, "use_distributional", False
+            )
+            model_cfg["quantiles"] = getattr(config.model, "quantiles", None)
+
+    return model_cfg
+
+
+def prepare_training_config(exp, config):
+    """
+    Prepare training configuration dictionary for visualization.
+
+    Args:
+        exp: Experiment object with training info
+        config: Config object
+
+    Returns:
+        Dictionary with training configuration
+    """
+    training_cfg = {
+        "training_scheme": exp.training_scheme,  # FIXED: use 'training_scheme' not 'scheme'
+        "params": exp.training_params if hasattr(exp, "training_params") else {},
+    }
+
+    if hasattr(config, "training"):
+        training_cfg["epochs"] = getattr(config.training, "epochs", None)
+        training_cfg["batch_size"] = getattr(config.training, "batch_size", None)
+        training_cfg["learning_rate"] = getattr(config.training, "learning_rate", None)
+
+    return training_cfg
+
+
+def prepare_data_config(exp, config, include_dataset_sizes=False, dataset_sizes=None):
+    """
+    Prepare data configuration dictionary for visualization.
+
+    Args:
+        exp: Experiment object
+        config: Config object
+        include_dataset_sizes: Whether to include dataset sizes
+        dataset_sizes: Dict with train/val/test sizes
+
+    Returns:
+        Dictionary with data configuration
+    """
+    data_cfg = {}
+
+    if hasattr(config, "data"):
+        data_cfg["product"] = getattr(config.data, "product", None)
+        data_cfg["forecast_horizon"] = getattr(config.data, "forecast_horizon", 1)
+        data_cfg["sequence_length"] = getattr(config.data, "sequence_length", None)
+        data_cfg["target_columns"] = getattr(config.data, "target_columns", [])
+        data_cfg["use_multi_granularity"] = getattr(
+            config.data, "use_multi_granularity", False
+        )
+
+        if data_cfg["use_multi_granularity"]:
+            data_cfg["granularities"] = getattr(config.data, "granularities", [])
+            data_cfg["steps_per_granularity"] = getattr(
+                config.data, "steps_per_granularity", {}
+            )
+
+        data_cfg["use_stratified_sampling"] = getattr(
+            config.data, "use_stratified_sampling", False
+        )
+        if data_cfg["use_stratified_sampling"]:
+            data_cfg["stratified_years"] = getattr(
+                config.data, "stratified_years", None
+            )
+            data_cfg["stratified_periods"] = getattr(
+                config.data, "stratified_periods", None
+            )
+
+        data_cfg["use_kfold"] = getattr(config.data, "use_kfold", False)
+        if data_cfg["use_kfold"]:
+            data_cfg["n_folds"] = getattr(config.data, "n_folds", None)
+            if hasattr(exp, "test_idx"):
+                data_cfg["test_idx"] = exp.test_idx
+            if hasattr(exp, "val_idx"):
+                data_cfg["val_idx"] = exp.val_idx
+
+    if include_dataset_sizes and dataset_sizes:
+        data_cfg["dataset_sizes"] = dataset_sizes
+
+    return data_cfg

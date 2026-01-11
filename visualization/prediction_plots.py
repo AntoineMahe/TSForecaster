@@ -17,6 +17,14 @@ from pathlib import Path
 from typing import Optional, List, Dict
 import logging
 
+from .plot_utils import (
+    detect_volume_feature,
+    create_2subplot_figure,
+    generate_feature_colors,
+    create_top_subplot_label,
+    format_datetime_axis,
+)
+
 logger = logging.getLogger(__name__)
 
 # Set matplotlib style
@@ -804,3 +812,325 @@ def compute_prediction_metrics(
         metrics[f"{name}_mape"] = mape
 
     return metrics
+
+
+def generate_autoregressive_predictions(
+    model,
+    initial_data: dict,
+    n_steps: int = 10,
+    target_indices: Optional[List[int]] = None,
+) -> tuple:
+    """
+    Generate autoregressive multi-step predictions.
+
+    Uses model's own predictions iteratively:
+    1. Predict step 1 from initial data
+    2. Append prediction, remove oldest timestep
+    3. Predict step 2 from updated data
+    4. Repeat for n_steps
+
+    This simulates real-world deployment where future ground truth is unavailable.
+
+    Args:
+        model: Trained model (must have predict() method)
+        initial_data: Dictionary of input data by granularity
+                     {' 1m': (batch, seq, features), ...}
+        n_steps: Number of steps to predict autoregressively (default: 10)
+        target_indices: Indices of target features (None = all features)
+
+    Returns:
+        tuple: (autoregressive_predictions, ground_truth)
+               Both have shape: (batch, n_steps, n_features)
+    """
+
+    logger.info(f"Generating {n_steps}-step autoregressive predictions...")
+
+    # Determine if multi-granularity or single input
+    is_multi_gran = isinstance(initial_data, dict) and len(initial_data) > 1
+
+    if is_multi_gran:
+        # Get base granularity (finest) for predictions
+        base_gran = sorted(initial_data.keys())[0]
+        batch_size = initial_data[base_gran].shape[0]
+        n_features = initial_data[base_gran].shape[-1]
+    else:
+        # Single input
+        if isinstance(initial_data, dict):
+            initial_data = list(initial_data.values())[0]
+        batch_size = initial_data.shape[0]
+        n_features = initial_data.shape[-1]
+
+    # Target indices default to all features
+    if target_indices is None:
+        target_indices = list(range(n_features))
+    n_targets = len(target_indices)
+
+    # Initialize output
+    autoregressive_preds = np.zeros((batch_size, n_steps, n_targets))
+
+    # Copy initial data (we'll modify it) - convert TF tensors to numpy
+    import tensorflow as tf
+
+    if is_multi_gran:
+        current_data = {}
+        for k, v in initial_data.items():
+            if isinstance(v, (tf.Tensor, tf.Variable)):
+                current_data[k] = v.numpy().copy()
+            else:
+                current_data[k] = np.array(v).copy()
+    else:
+        if isinstance(initial_data, (tf.Tensor, tf.Variable)):
+            current_data = initial_data.numpy().copy()
+        else:
+            current_data = np.array(initial_data).copy()
+
+    # Autoregressive loop
+    for step in range(n_steps):
+        # Predict next step
+        if is_multi_gran:
+            pred = model.predict(current_data, verbose=0)
+        else:
+            pred = model.predict(current_data, verbose=0)
+
+        # Handle distributional models (extract median)
+        if len(pred.shape) == 4:  # (batch, horizon, features, quantiles)
+            median_idx = pred.shape[-1] // 2
+            pred = pred[:, :, :, median_idx]  # Extract median quantile
+
+        # Extract first step prediction
+        if len(pred.shape) == 3:  # (batch, horizon, features)
+            pred_step = pred[:, 0, :]  # First horizon step
+        else:  # (batch, features)
+            pred_step = pred
+
+        # Extract target features
+        pred_targets = pred_step[:, target_indices]
+
+        # Store prediction
+        autoregressive_preds[:, step, :] = pred_targets
+
+        # Update input data for next prediction
+        # Shift window: remove oldest, append prediction
+        if is_multi_gran:
+            # For multi-granularity, update base granularity
+            base_data = current_data[base_gran]  # (batch, seq, features)
+
+            # Create new timestep with prediction + other features
+            new_timestep = base_data[:, -1, :].copy()  # Copy last timestep
+            new_timestep[:, target_indices] = pred_targets  # Update targets
+
+            # Shift: [1:] removes first timestep, append adds new
+            current_data[base_gran] = np.concatenate(
+                [base_data[:, 1:, :], new_timestep[:, np.newaxis, :]], axis=1
+            )
+
+            # For other granularities, we'd need resampling logic
+            # For now, keep them as-is (approximation)
+        else:
+            # Single input case
+            new_timestep = current_data[:, -1, :].copy()
+            new_timestep[:, target_indices] = pred_targets
+            current_data = np.concatenate(
+                [current_data[:, 1:, :], new_timestep[:, np.newaxis, :]], axis=1
+            )
+
+    logger.info(f"Generated autoregressive predictions: {autoregressive_preds.shape}")
+
+    return autoregressive_preds
+
+
+def plot_autoregressive_predictions(
+    autoregressive_preds: np.ndarray,
+    ground_truth: np.ndarray,
+    input_history: Optional[np.ndarray] = None,
+    feature_names: Optional[List[str]] = None,
+    n_examples: int = 1,
+    timestamps: Optional[np.ndarray] = None,
+    save_path: Optional[Path] = None,
+    title: str = "Autoregressive Multi-Step Predictions (10-step horizon)",
+) -> Optional[plt.Figure]:
+    """
+    Plot autoregressive prediction trajectories with input history context.
+
+    Shows how model performs when using its own predictions iteratively,
+    simulating real-world deployment scenario. Displays input history,
+    prediction start marker, and iterative predictions.
+
+    Args:
+        autoregressive_preds: Autoregressive predictions (batch, n_steps, n_features)
+        ground_truth: Ground truth values (batch, n_steps, n_features)
+        input_history: Input sequence used to start predictions (batch, seq_len, n_features)
+        feature_names: Feature names
+        n_examples: Number of trajectory examples to show (default: 1 for single consolidated view)
+        timestamps: Optional timestamps for x-axis
+        save_path: Path to save figure
+        title: Plot title
+
+    Returns:
+        matplotlib Figure if save_path is None
+    """
+    n_steps = autoregressive_preds.shape[1]
+    n_features = autoregressive_preds.shape[2]
+
+    if feature_names is None:
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+
+    # Two-subplot layout: prices on top, volume on bottom (shared x-axis)
+    fig, ax_price, ax_volume = create_2subplot_figure(figsize=(16, 10))
+
+    # Color palette for features
+    colors = generate_feature_colors(n_features)
+
+    # Use first sample
+    sample_idx = 0
+
+    # Compute MAE for this sample
+    mae = np.mean(np.abs(ground_truth[sample_idx] - autoregressive_preds[sample_idx]))
+
+    # Prepare x-axis values
+    if input_history is not None:
+        seq_len = input_history.shape[1]
+        total_len = seq_len + n_steps
+
+        if timestamps is not None and len(timestamps) >= total_len:
+            # Use actual timestamps
+            hist_x = timestamps[:seq_len]
+            pred_x = timestamps[seq_len:total_len]
+            x_label = "Time"
+            use_dates = True
+        else:
+            # Use step indices
+            hist_x = np.arange(0, seq_len)
+            pred_x = np.arange(seq_len, seq_len + n_steps)
+            x_label = "Time Step"
+            use_dates = False
+    else:
+        # No history - just predictions
+        seq_len = 0
+        if timestamps is not None and len(timestamps) >= n_steps:
+            pred_x = timestamps[:n_steps]
+            x_label = "Time"
+            use_dates = True
+        else:
+            pred_x = np.arange(1, n_steps + 1)
+            x_label = "Prediction Step"
+            use_dates = False
+        hist_x = None
+
+    # Detect volume feature (case-insensitive check)
+    volume_idx = detect_volume_feature(feature_names)
+
+    # Plot each feature
+    for feat_idx, (feat_name, color) in enumerate(zip(feature_names, colors)):
+        # Use bottom subplot for volume, top for everything else
+        ax = (
+            ax_volume
+            if (volume_idx is not None and feat_idx == volume_idx)
+            else ax_price
+        )
+
+        # Add labels only for first feature (for legend)
+        history_label = (
+            "Input History" if feat_idx == 0 and input_history is not None else None
+        )
+        actual_label = "Actual" if feat_idx == 0 else None
+        pred_label = "Predicted (Autoregressive)" if feat_idx == 0 else None
+
+        # Plot input history (if available)
+        if input_history is not None:
+            ax.plot(
+                hist_x,
+                input_history[sample_idx, :, feat_idx],
+                color=color,
+                linewidth=2.5,
+                linestyle="-",
+                alpha=0.6,
+                label=history_label,
+            )
+
+        # Plot ground truth for prediction period
+        ax.plot(
+            pred_x,
+            ground_truth[sample_idx, :, feat_idx],
+            color=color,
+            linewidth=2.5,
+            linestyle="-",
+            alpha=0.8,
+            marker="o",
+            markersize=4,
+            label=actual_label,
+        )
+
+        # Plot autoregressive predictions
+        ax.plot(
+            pred_x,
+            autoregressive_preds[sample_idx, :, feat_idx],
+            color=color,
+            linewidth=2.5,
+            linestyle="--",
+            alpha=0.9,
+            marker="s",
+            markersize=4,
+            label=pred_label,
+        )
+
+    # Add vertical line separator between history and predictions
+    if input_history is not None:
+        sep_x = hist_x[-1] if use_dates else seq_len - 0.5
+        ax_price.axvline(
+            x=sep_x, color="red", linestyle="--", linewidth=2, alpha=0.7, zorder=10
+        )
+        if volume_idx is not None:
+            ax_volume.axvline(
+                x=sep_x,
+                color="red",
+                linestyle="--",
+                linewidth=2,
+                alpha=0.7,
+                zorder=10,
+                label="Prediction Start",
+            )
+
+    # Set axis labels with generic names
+    top_label = create_top_subplot_label(feature_names, volume_idx, max_shown=3)
+    ax_price.set_ylabel(top_label, fontsize=12, fontweight="bold")
+    ax_price.set_title(
+        f"Autoregressive Prediction | MAE: {mae:.4f}",
+        fontsize=13,
+        fontweight="bold",
+        pad=15,
+    )
+    ax_price.grid(True, alpha=0.3)
+    ax_price.legend(fontsize=10, loc="upper left", ncol=3)
+
+    if volume_idx is not None:
+        volume_label = feature_names[volume_idx]
+        ax_volume.set_ylabel(volume_label, fontsize=12, fontweight="bold")
+        ax_volume.grid(True, alpha=0.3)
+        # Don't show legend on bottom subplot to avoid duplication
+    else:
+        # If no volume subplot, just label generically
+        ax_volume.set_ylabel("", fontsize=12, fontweight="bold")
+        ax_volume.grid(True, alpha=0.3)
+
+    ax_volume.set_xlabel(x_label, fontsize=12, fontweight="bold")
+
+    # Format dates if using timestamps
+    if use_dates and timestamps is not None:
+        format_datetime_axis(ax_volume, date_format="%Y-%m-%d %H:%M")
+
+    fig.suptitle(
+        title,
+        fontsize=14,
+        fontweight="bold",
+        y=0.995,
+    )
+
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
+        logger.info(f"Saved autoregressive predictions to {save_path}")
+        plt.close()
+    else:
+        return fig

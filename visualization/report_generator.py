@@ -687,6 +687,15 @@ class PredictionReportGenerator:
         # Extract data statistics from metadata
         data_stats = self.metadata.get("data_statistics", {})
 
+        # Also extract from data_config if available
+        if not data_stats and self.data_config.get("dataset_sizes"):
+            dataset_sizes = self.data_config["dataset_sizes"]
+            data_stats = {
+                "train_samples": dataset_sizes.get("train", 0),
+                "val_samples": dataset_sizes.get("val", 0),
+                "test_samples": dataset_sizes.get("test", 0),
+            }
+
         if not data_stats:
             return ""
 
@@ -997,7 +1006,6 @@ def generate_prediction_report(
     """
     from .prediction_plots import (
         plot_single_step_predictions,
-        plot_multi_step_trajectories,
         plot_error_analysis,
         plot_horizon_performance,
         plot_prediction_intervals,
@@ -1008,11 +1016,11 @@ def generate_prediction_report(
     if include_plots is None:
         if len(actual.shape) == 3 and actual.shape[1] > 1:
             # Multi-step prediction
-            include_plots = ["multi_step", "error_analysis", "horizon_performance"]
+            include_plots = ["error_analysis", "horizon_performance", "autoregressive"]
         else:
             # Single-step prediction
-            # NOTE: No confidence_intervals for point estimate models - they don't output uncertainty
-            include_plots = ["single_step", "error_analysis"]
+            # NOTE: Always include autoregressive for comparison across different horizons
+            include_plots = ["single_step", "error_analysis", "autoregressive"]
 
     # Initialize report generator with model/training/data config and timestamps
     report = PredictionReportGenerator(
@@ -1035,6 +1043,9 @@ def generate_prediction_report(
     logger.info(f"Generating {len(include_plots)} plots for report...")
 
     # Generate and add figures
+    # NOTE: Autoregressive plot is now generated in analyze_predictions() and saved to disk
+    # Here we just need to ensure it's included in the HTML report via the static file
+
     if "single_step" in include_plots:
         fig = plot_single_step_predictions(
             actual,
@@ -1045,13 +1056,6 @@ def generate_prediction_report(
         )
         if fig:
             report.add_figure("single_step_predictions", fig)
-
-    if "multi_step" in include_plots and len(actual.shape) == 3:
-        fig = plot_multi_step_trajectories(
-            actual, predicted, feature_names=feature_names, num_examples=6, show=False
-        )
-        if fig:
-            report.add_figure("multi_step_trajectories", fig)
 
     if "error_analysis" in include_plots:
         fig = plot_error_analysis(
@@ -1081,8 +1085,8 @@ def generate_prediction_report(
     # Check for enhanced visualization PNG files and add them
     enhanced_plots = {
         "enhanced_context": "enhanced_prediction_with_context.png",
-        "multi_sample_overview": "multi_sample_overview.png",
         "distributional_fan_chart": "distributional_fan_chart.png",
+        "autoregressive_10step": "autoregressive_10step.png",
     }
 
     for plot_name, filename in enhanced_plots.items():

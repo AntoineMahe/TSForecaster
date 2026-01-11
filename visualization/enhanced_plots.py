@@ -12,10 +12,17 @@ Addresses critical visualization requirements:
 
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Tuple, Union
+
+from .plot_utils import (
+    detect_volume_feature,
+    create_2subplot_figure,
+    generate_feature_colors,
+    create_top_subplot_label,
+    format_datetime_axis,
+)
 
 
 def plot_multistep_with_context(
@@ -58,10 +65,20 @@ def plot_multistep_with_context(
     if feature_names is None:
         feature_names = [f"Feature {i}" for i in range(n_features)]
 
-    # Create figure
-    fig, axes = plt.subplots(n_features, 1, figsize=figsize, sharex=True)
-    if n_features == 1:
-        axes = [axes]
+    # Detect volume feature for 2-subplot layout (price on top, volume on bottom)
+    volume_idx = detect_volume_feature(feature_names)
+
+    # Create figure with 2-subplot layout if volume detected, otherwise one subplot per feature
+    if volume_idx is not None:
+        # 2-subplot layout: prices on top, volume on bottom
+        fig, ax_price, ax_volume = create_2subplot_figure(figsize=figsize)
+        # Color palette for features
+        colors = generate_feature_colors(n_features)
+    else:
+        # Traditional layout: one subplot per feature
+        fig, axes = plt.subplots(n_features, 1, figsize=figsize, sharex=True)
+        if n_features == 1:
+            axes = [axes]
 
     # Setup x-axis
     if timestamps is not None:
@@ -76,83 +93,102 @@ def plot_multistep_with_context(
         use_dates = False
 
     # Plot each feature
-    for f_idx, (ax, feat_name) in enumerate(zip(axes, feature_names)):
-        # Historical data (input sequence)
-        ax.plot(
-            hist_times,
-            hist[:, f_idx],
-            "o-",
-            color="gray",
-            alpha=0.6,
-            linewidth=2,
-            markersize=3,
-            label="Historical Context",
-        )
+    if volume_idx is not None:
+        # 2-subplot layout: plot all features on appropriate subplots
+        for f_idx, feat_name in enumerate(feature_names):
+            # Choose subplot: volume on bottom, everything else on top
+            ax = ax_volume if f_idx == volume_idx else ax_price
+            color = colors[f_idx]
 
-        # Ground truth future
-        ax.plot(
-            future_times,
-            actual[:, f_idx],
-            "o-",
-            color="#2E7D32",
-            linewidth=2.5,
-            markersize=5,
-            label="Actual Future",
-            zorder=10,
-        )
+            # Add labels only for first feature on each subplot (for legend)
+            if f_idx == 0:  # First feature (typically a price feature)
+                hist_label = "Historical Context"
+                actual_label = "Actual Future"
+                pred_label = "Predicted Future (Median)"
+            elif f_idx == volume_idx:  # Volume feature
+                hist_label = "Historical Context"
+                actual_label = "Actual Future"
+                pred_label = "Predicted Future (Median)"
+            else:
+                hist_label = None
+                actual_label = None
+                pred_label = None
 
-        # Predicted future (median)
-        ax.plot(
-            future_times,
-            predicted[:, f_idx],
-            "s-",
-            color="#1976D2",
-            linewidth=2.5,
-            markersize=5,
-            label="Predicted Future (Median)",
-            zorder=9,
-        )
-
-        # Distributional bands (if available)
-        if quantiles_future is not None and quantile_levels is not None:
-            quantiles_sample = quantiles_future[
-                sample_idx, :, f_idx, :
-            ]  # (horizon, n_quantiles)
-
-            # Find quantile indices for bands
-            # Typically: 0.1, 0.25, 0.5, 0.75, 0.9
-            q_levels = np.array(quantile_levels)
-
-            # 80% CI (10% - 90%)
-            q10_idx = np.argmin(np.abs(q_levels - 0.1))
-            q90_idx = np.argmin(np.abs(q_levels - 0.9))
-
-            ax.fill_between(
-                future_times,
-                quantiles_sample[:, q10_idx],
-                quantiles_sample[:, q90_idx],
-                alpha=0.2,
-                color="#1976D2",
-                label="80% Confidence Interval",
+            # Historical data
+            ax.plot(
+                hist_times,
+                hist[:, f_idx],
+                "-",
+                color=color,
+                alpha=0.6,
+                linewidth=2,
+                label=hist_label,
             )
 
-            # 50% CI (25% - 75%)
-            if len(q_levels) >= 5:
-                q25_idx = np.argmin(np.abs(q_levels - 0.25))
-                q75_idx = np.argmin(np.abs(q_levels - 0.75))
+            # Ground truth future
+            ax.plot(
+                future_times,
+                actual[:, f_idx],
+                "o-",
+                color=color,
+                linewidth=2.5,
+                markersize=5,
+                label=actual_label,
+                zorder=10,
+                alpha=0.8,
+            )
 
+            # Predicted future
+            ax.plot(
+                future_times,
+                predicted[:, f_idx],
+                "s--",
+                color=color,
+                linewidth=2.5,
+                markersize=5,
+                label=pred_label,
+                zorder=9,
+                alpha=0.9,
+            )
+
+            # Distributional bands (only for first feature to avoid clutter)
+            if (
+                quantiles_future is not None
+                and quantile_levels is not None
+                and f_idx == 0
+            ):
+                quantiles_sample = quantiles_future[sample_idx, :, f_idx, :]
+                q_levels = np.array(quantile_levels)
+
+                # 80% CI
+                q10_idx = np.argmin(np.abs(q_levels - 0.1))
+                q90_idx = np.argmin(np.abs(q_levels - 0.9))
                 ax.fill_between(
                     future_times,
-                    quantiles_sample[:, q25_idx],
-                    quantiles_sample[:, q75_idx],
-                    alpha=0.3,
-                    color="#1976D2",
-                    label="50% Confidence Interval",
+                    quantiles_sample[:, q10_idx],
+                    quantiles_sample[:, q90_idx],
+                    alpha=0.2,
+                    color=color,
+                    label="80% CI",
                 )
 
-        # Mark prediction start point
-        ax.axvline(
-            x=hist_times[-1] if use_dates else seq_len - 0.5,
+                # 50% CI
+                if len(q_levels) >= 5:
+                    q25_idx = np.argmin(np.abs(q_levels - 0.25))
+                    q75_idx = np.argmin(np.abs(q_levels - 0.75))
+                    ax.fill_between(
+                        future_times,
+                        quantiles_sample[:, q25_idx],
+                        quantiles_sample[:, q75_idx],
+                        alpha=0.3,
+                        color=color,
+                        label="50% CI",
+                    )
+
+        # Mark prediction start on both subplots
+        sep_x = hist_times[-1] if use_dates else seq_len - 0.5
+        ax_price.axvline(
+            x=sep_x,
             color="red",
             linestyle="--",
             linewidth=2,
@@ -160,16 +196,127 @@ def plot_multistep_with_context(
             label="Prediction Start",
             zorder=8,
         )
+        ax_volume.axvline(
+            x=sep_x, color="red", linestyle="--", linewidth=2, alpha=0.7, zorder=8
+        )
 
-        # Formatting
-        ax.set_ylabel(f"{feat_name}\n(Real Values)", fontsize=11, fontweight="bold")
-        ax.grid(True, alpha=0.3)
-        ax.legend(loc="upper left", fontsize=9)
+        # Formatting for 2-subplot layout
+        top_label = create_top_subplot_label(feature_names, volume_idx, max_shown=3)
+
+        ax_price.set_ylabel(
+            f"{top_label}\n(Real Values)", fontsize=11, fontweight="bold"
+        )
+        ax_price.grid(True, alpha=0.3)
+        ax_price.legend(loc="upper left", fontsize=9, ncol=3)
+
+        volume_label = feature_names[volume_idx]
+        ax_volume.set_ylabel(
+            f"{volume_label}\n(Real Values)", fontsize=11, fontweight="bold"
+        )
+        ax_volume.grid(True, alpha=0.3)
+        ax_volume.set_xlabel(
+            "Time" if use_dates else "Time Step", fontsize=11, fontweight="bold"
+        )
 
         # Format x-axis for dates
-        if use_dates and f_idx == n_features - 1:
-            ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d %H:%M"))
-            plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha="right")
+        if use_dates:
+            format_datetime_axis(ax_volume, date_format="%Y-%m-%d %H:%M")
+
+    else:
+        # Traditional layout: one subplot per feature
+        for f_idx, (ax, feat_name) in enumerate(zip(axes, feature_names)):
+            # Historical data (input sequence)
+            ax.plot(
+                hist_times,
+                hist[:, f_idx],
+                "o-",
+                color="gray",
+                alpha=0.6,
+                linewidth=2,
+                markersize=3,
+                label="Historical Context",
+            )
+
+            # Ground truth future
+            ax.plot(
+                future_times,
+                actual[:, f_idx],
+                "o-",
+                color="#2E7D32",
+                linewidth=2.5,
+                markersize=5,
+                label="Actual Future",
+                zorder=10,
+            )
+
+            # Predicted future (median)
+            ax.plot(
+                future_times,
+                predicted[:, f_idx],
+                "s-",
+                color="#1976D2",
+                linewidth=2.5,
+                markersize=5,
+                label="Predicted Future (Median)",
+                zorder=9,
+            )
+
+            # Distributional bands (if available)
+            if quantiles_future is not None and quantile_levels is not None:
+                quantiles_sample = quantiles_future[
+                    sample_idx, :, f_idx, :
+                ]  # (horizon, n_quantiles)
+
+                # Find quantile indices for bands
+                # Typically: 0.1, 0.25, 0.5, 0.75, 0.9
+                q_levels = np.array(quantile_levels)
+
+                # 80% CI (10% - 90%)
+                q10_idx = np.argmin(np.abs(q_levels - 0.1))
+                q90_idx = np.argmin(np.abs(q_levels - 0.9))
+
+                ax.fill_between(
+                    future_times,
+                    quantiles_sample[:, q10_idx],
+                    quantiles_sample[:, q90_idx],
+                    alpha=0.2,
+                    color="#1976D2",
+                    label="80% Confidence Interval",
+                )
+
+                # 50% CI (25% - 75%)
+                if len(q_levels) >= 5:
+                    q25_idx = np.argmin(np.abs(q_levels - 0.25))
+                    q75_idx = np.argmin(np.abs(q_levels - 0.75))
+
+                    ax.fill_between(
+                        future_times,
+                        quantiles_sample[:, q25_idx],
+                        quantiles_sample[:, q75_idx],
+                        alpha=0.3,
+                        color="#1976D2",
+                        label="50% Confidence Interval",
+                    )
+
+            # Mark prediction start point
+            ax.axvline(
+                x=hist_times[-1] if use_dates else seq_len - 0.5,
+                color="red",
+                linestyle="--",
+                linewidth=2,
+                alpha=0.7,
+                label="Prediction Start",
+                zorder=8,
+            )
+
+            # Formatting
+            ax.set_ylabel(f"{feat_name}\n(Real Values)", fontsize=11, fontweight="bold")
+            ax.grid(True, alpha=0.3)
+            ax.legend(loc="upper left", fontsize=9)
+
+            # Format x-axis for dates
+            if use_dates and f_idx == n_features - 1:
+                format_datetime_axis(ax, date_format="%Y-%m-%d %H:%M")
 
     # Overall title
     horizon_steps = ", ".join([f"t+{i+1}" for i in range(horizon)])
@@ -181,9 +328,11 @@ def plot_multistep_with_context(
         y=0.995,
     )
 
-    axes[-1].set_xlabel(
-        "Time" if use_dates else "Time Step", fontsize=11, fontweight="bold"
-    )
+    # X-axis label (already set for 2-subplot layout, set here for traditional layout)
+    if volume_idx is None:
+        axes[-1].set_xlabel(
+            "Time" if use_dates else "Time Step", fontsize=11, fontweight="bold"
+        )
 
     plt.tight_layout()
 
