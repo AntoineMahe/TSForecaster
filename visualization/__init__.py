@@ -392,39 +392,86 @@ def analyze_predictions(
     logger.info("Generating 10-step autoregressive predictions for model comparison...")
 
     # Get initial data for autoregressive predictions
-    # Extract first batch from test_dataset (TF dataset yields (X, y) tuples)
-    for x_batch, y_batch in test_dataset.take(1):
-        # Take first 10 samples from the batch
-        if isinstance(x_batch, dict):
-            # Multi-granularity case: x_batch is {' 1m': tensor, '1h': tensor, ...}
-            initial_batch = {k: v[:10] for k, v in x_batch.items()}
-            # Use finest granularity (1m) for ground truth - has most timesteps
-            # Sort by sequence length descending to get the one with most steps
-            base_gran = max(x_batch.keys(), key=lambda k: x_batch[k].shape[1])
-            test_data_array = x_batch[base_gran][:10]
-        else:
-            # Single granularity case: x_batch is a tensor
-            initial_batch = x_batch[:10]
-            test_data_array = x_batch[:10]
+    # We need enough consecutive samples to build ground truth for 10-step prediction
+    # Since dataset windows shift by 1 timestep, sample[i]'s prediction of step j
+    # corresponds to sample[i+j-1]'s target (for horizon=1 models)
+    import tensorflow as tf
+
+    n_autoreg_steps = 10
+    n_prediction_samples = 10  # How many starting points to predict from
+    n_samples_needed = (
+        n_prediction_samples + n_autoreg_steps
+    )  # Need extra samples for ground truth
+
+    # Collect samples from dataset
+    all_x_batches = []
+    all_y_batches = []
+    samples_collected = 0
+
+    for x_batch, y_batch in test_dataset:
+        batch_size = y_batch.shape[0] if hasattr(y_batch, "shape") else len(y_batch)
+        all_x_batches.append(x_batch)
+        all_y_batches.append(y_batch)
+        samples_collected += batch_size
+        if samples_collected >= n_samples_needed:
+            break
+
+    # Concatenate batches
+    if isinstance(all_x_batches[0], dict):
+        # Multi-granularity case
+        combined_x = {}
+        for key in all_x_batches[0].keys():
+            combined_x[key] = tf.concat([b[key] for b in all_x_batches], axis=0)[
+                :n_samples_needed
+            ]
+        initial_batch = {k: v[:n_prediction_samples] for k, v in combined_x.items()}
+        base_gran = max(combined_x.keys(), key=lambda k: combined_x[k].shape[1])
+        test_data_array = combined_x[base_gran][:n_prediction_samples]
+    else:
+        # Single granularity case
+        combined_x = tf.concat(all_x_batches, axis=0)[:n_samples_needed]
+        initial_batch = combined_x[:n_prediction_samples]
+        test_data_array = combined_x[:n_prediction_samples]
+
+    combined_y = tf.concat(all_y_batches, axis=0)[:n_samples_needed]
 
     # Generate autoregressive predictions (10 steps)
     autoreg_preds = generate_autoregressive_predictions(
         model=model,
         initial_data=initial_batch,
-        n_steps=10,
+        n_steps=n_autoreg_steps,
         target_indices=None,  # All features
     )
 
-    # Create ground truth by shifting the sequence
-    # Ground truth = next 10 timesteps after the input sequence
-    import tensorflow as tf
+    # Build CORRECT ground truth from consecutive target values
+    # For sample i predicting steps [1..10], ground truth comes from y_batch[i:i+10]
+    # Since windows shift by 1, sample[i+j]'s target is the true future value at step j+1
+    combined_y_np = (
+        combined_y.numpy()
+        if isinstance(combined_y, (tf.Tensor, tf.Variable))
+        else np.array(combined_y)
+    )
 
+    # y_batch shape is (samples, horizon, features) where horizon=1,3,or 5
+    # For ground truth, we need (n_prediction_samples, n_autoreg_steps, features)
+    horizon = combined_y_np.shape[1]
+    n_features = combined_y_np.shape[2]
+
+    ground_truth = np.zeros((n_prediction_samples, n_autoreg_steps, n_features))
+    for i in range(n_prediction_samples):
+        for step in range(n_autoreg_steps):
+            # Sample i's prediction at step 'step' corresponds to the target of sample i+step
+            # Use the first horizon step of that target (step 0)
+            if i + step < len(combined_y_np):
+                ground_truth[i, step, :] = combined_y_np[
+                    i + step, 0, :
+                ]  # First target step
+
+    # Convert test_data_array for input history visualization
     if isinstance(test_data_array, (tf.Tensor, tf.Variable)):
         test_data_array = test_data_array.numpy()
 
-    # Extract last 10 timesteps as "future ground truth"
-    ground_truth = test_data_array[:, -10:, :]  # Last 10 timesteps
-    input_history = test_data_array[:, :-10, :]  # Everything before that
+    input_history = test_data_array  # Full input sequence for visualization context
 
     # Denormalize autoregressive predictions if denormalize function provided
     if denormalize_fn is not None:
@@ -823,6 +870,21 @@ def create_denormalization_function(pipeline):
             stats = pipeline.normalization_stats[base_gran]
             mean = np.array(stats["mean"])
             std = np.array(stats["std"])
+
+            # Handle case where data has fewer features than normalization stats
+            # (e.g., predicting OHLC but normalized with OHLCV)
+            # Determine number of features in data (last dimension)
+            if len(data.shape) >= 2:
+                n_features_data = data.shape[-1]
+                n_features_stats = len(mean)
+
+                if n_features_data < n_features_stats:
+                    logger.info(
+                        f"Data has {n_features_data} features but normalization stats have {n_features_stats}. "
+                        f"Using first {n_features_data} features from stats."
+                    )
+                    mean = mean[:n_features_data]
+                    std = std[:n_features_data]
 
             # Denormalize: data * std + mean (broadcast across appropriate dimensions)
             # Supports shapes: (samples, features), (samples, horizon, features), (samples, seq, features), etc.

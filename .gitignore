@@ -69,6 +69,10 @@ results/*
 !results/.gitkeep
 *.log
 
+# Experiment results (trained models, large visualizations)
+experiments/results/
+test_checkpoints/
+
 # Benchmark results - keep JSON reports and markdown, ignore run artifacts
 benchmark_results/*
 !benchmark_results/*.json

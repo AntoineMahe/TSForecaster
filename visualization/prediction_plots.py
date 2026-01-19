@@ -846,7 +846,8 @@ def generate_autoregressive_predictions(
     logger.info(f"Generating {n_steps}-step autoregressive predictions...")
 
     # Determine if multi-granularity or single input
-    is_multi_gran = isinstance(initial_data, dict) and len(initial_data) > 1
+    # Note: Even with 1 granularity, MultiGranularityAttention models expect dict input
+    is_multi_gran = isinstance(initial_data, dict)
 
     if is_multi_gran:
         # Get base granularity (finest) for predictions
