@@ -325,9 +325,10 @@ class GRADTrainer(Trainer):
         gradients = tape.gradient(weighted_loss, self.model.trainable_variables)
         self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
 
-        # Update metrics (unweighted for fair comparison)
-        self.train_loss_metric.update_state(sample_losses)
-        self.train_mae_metric.update_state(y, median_preds)
+        # Update metrics with importance sampling weights
+        # This ensures logged metrics match what the model is actually optimizing
+        self.train_loss_metric.update_state(sample_losses, sample_weight=weights)
+        self.train_mae_metric.update_state(y, median_preds, sample_weight=weights)
 
         return weighted_loss
 
