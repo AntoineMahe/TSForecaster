@@ -39,7 +39,7 @@ class MultiGranularityAttention(tf.keras.Model):
         dropout: float = 0.1,
         use_distributional: bool = False,
         quantiles: Optional[List[float]] = None,
-        **kwargs
+        **kwargs,
     ):
         """
         Initialize multi-granularity attention model.
@@ -72,36 +72,45 @@ class MultiGranularityAttention(tf.keras.Model):
             self.attention_heads[gran] = AttentionHead(
                 attention_dim=attention_dim,
                 dropout=dropout,
-                name=f'attention_head_{gran}'
+                name=f"attention_head_{gran}",
             )
 
         # Combiner network: processes concatenated attention outputs
         self.combiner_layers = []
         for i, units in enumerate(hidden_units):
             self.combiner_layers.append(
-                tf.keras.layers.Dense(units, activation='relu', name=f'combiner_{i}')
+                tf.keras.layers.Dense(units, activation="relu", name=f"combiner_{i}")
             )
             self.combiner_layers.append(
-                tf.keras.layers.Dropout(dropout, name=f'combiner_dropout_{i}')
+                tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
             )
+
+        # Position embeddings for multi-step forecasting
+        # Each forecast horizon step gets a unique learnable embedding
+        # This allows the model to produce different predictions for different future timesteps
+        self.position_embeddings = self.add_weight(
+            name="position_embeddings",
+            shape=(forecast_horizon, hidden_units[-1]),
+            initializer="glorot_uniform",
+            trainable=True,
+        )
 
         # Output layer
         if use_distributional:
             from models.distributional import QuantileHead
+
             self.output_layer = QuantileHead(
                 n_features=output_dim,
                 quantiles=self.quantiles_list,
-                name='distributional_output'
+                name="distributional_output",
             )
             # For compatibility with trainers that expect dist_head
             self.dist_head = self.output_layer
         else:
-            # Point estimate
-            output_size = forecast_horizon * output_dim
+            # Point estimate - outputs single step prediction
+            # Will be called once per horizon step with position embeddings
             self.output_layer = tf.keras.layers.Dense(
-                output_size,
-                activation=None,
-                name='point_output'
+                output_dim, activation=None, name="point_output"
             )
 
         logger.info(
@@ -143,15 +152,17 @@ class MultiGranularityAttention(tf.keras.Model):
         if self.use_distributional:
             # For multi-step, we need to apply the quantile head to each step
             # Create separate outputs for each horizon step
-            batch_size = tf.shape(x)[0]
 
-            # Repeat features for each horizon step
+            # Add positional encoding for each horizon step to create step-specific inputs
             # x shape: (batch, hidden_dim)
-            # We'll predict all steps at once, then reshape
+            # position_embeddings shape: (forecast_horizon, hidden_dim)
             all_predictions = []
             for h in range(self.forecast_horizon):
+                # Add position embedding to make input step-specific
+                x_h = x + self.position_embeddings[h]  # Broadcast over batch dimension
+
                 # Apply quantile head - outputs (batch, output_dim, n_quantiles)
-                step_pred = self.output_layer(x, training=training)
+                step_pred = self.output_layer(x_h, training=training)
                 all_predictions.append(step_pred)
 
             # Stack along horizon dimension
@@ -160,26 +171,40 @@ class MultiGranularityAttention(tf.keras.Model):
             output = tf.stack(all_predictions, axis=1)
 
         else:
-            # Point estimate - reshape from (batch, horizon * output_dim) to (batch, horizon, output_dim)
-            output = self.output_layer(x, training=training)
-            batch_size = tf.shape(output)[0]
-            output = tf.reshape(output, [batch_size, self.forecast_horizon, self.output_dim])
+            # Point estimate with position embeddings for each horizon step
+            # This ensures different forecast steps produce different predictions
+            all_predictions = []
+            for h in range(self.forecast_horizon):
+                # Add position embedding to make input step-specific
+                x_h = x + self.position_embeddings[h]  # Broadcast over batch dimension
+
+                # Apply output layer - outputs (batch, horizon * output_dim)
+                # But we only want one step, so use a per-step output size
+                step_pred = self.output_layer(
+                    x_h, training=training
+                )  # (batch, output_dim)
+                all_predictions.append(step_pred)
+
+            # Stack along horizon dimension: (batch, horizon, output_dim)
+            output = tf.stack(all_predictions, axis=1)
 
         return output
 
     def get_config(self):
         """Return model configuration for serialization."""
         config = super().get_config()
-        config.update({
-            'granularities': self.granularities,
-            'attention_dim': self.attention_dim,
-            'hidden_units': self.hidden_units,
-            'forecast_horizon': self.forecast_horizon,
-            'output_dim': self.output_dim,
-            'dropout': self.dropout_rate,
-            'use_distributional': self.use_distributional,
-            'quantiles': self.quantiles_list
-        })
+        config.update(
+            {
+                "granularities": self.granularities,
+                "attention_dim": self.attention_dim,
+                "hidden_units": self.hidden_units,
+                "forecast_horizon": self.forecast_horizon,
+                "output_dim": self.output_dim,
+                "dropout": self.dropout_rate,
+                "use_distributional": self.use_distributional,
+                "quantiles": self.quantiles_list,
+            }
+        )
         return config
 
 
@@ -206,30 +231,18 @@ class AttentionHead(tf.keras.layers.Layer):
     def build(self, input_shape):
         """Build layer."""
         # input_shape: (batch, seq_len, features)
-        seq_len, features = input_shape[1], input_shape[2]
 
         # Query, Key, Value projections
-        self.query_dense = tf.keras.layers.Dense(
-            self.attention_dim,
-            name='query'
-        )
-        self.key_dense = tf.keras.layers.Dense(
-            self.attention_dim,
-            name='key'
-        )
-        self.value_dense = tf.keras.layers.Dense(
-            self.attention_dim,
-            name='value'
-        )
+        self.query_dense = tf.keras.layers.Dense(self.attention_dim, name="query")
+        self.key_dense = tf.keras.layers.Dense(self.attention_dim, name="key")
+        self.value_dense = tf.keras.layers.Dense(self.attention_dim, name="value")
 
         # Dropout
         self.dropout = tf.keras.layers.Dropout(self.dropout_rate)
 
         # Output projection
         self.output_dense = tf.keras.layers.Dense(
-            self.attention_dim,
-            activation='relu',
-            name='output'
+            self.attention_dim, activation="relu", name="output"
         )
 
         super().build(input_shape)
@@ -247,7 +260,7 @@ class AttentionHead(tf.keras.layers.Layer):
         """
         # Project to Q, K, V
         Q = self.query_dense(inputs)  # (batch, seq_len, attention_dim)
-        K = self.key_dense(inputs)    # (batch, seq_len, attention_dim)
+        K = self.key_dense(inputs)  # (batch, seq_len, attention_dim)
         V = self.value_dense(inputs)  # (batch, seq_len, attention_dim)
 
         # Scaled dot-product attention
@@ -275,8 +288,7 @@ class AttentionHead(tf.keras.layers.Layer):
     def get_config(self):
         """Return layer configuration."""
         config = super().get_config()
-        config.update({
-            'attention_dim': self.attention_dim,
-            'dropout': self.dropout_rate
-        })
+        config.update(
+            {"attention_dim": self.attention_dim, "dropout": self.dropout_rate}
+        )
         return config
