@@ -277,10 +277,18 @@ class AttentionHead(tf.keras.layers.Layer):
         # Apply attention to values
         attended = tf.matmul(attention_weights, V)  # (batch, seq_len, attention_dim)
 
-        # Aggregate across sequence (mean pooling)
-        aggregated = tf.reduce_mean(attended, axis=1)  # (batch, attention_dim)
+        # Aggregate across sequence - HYBRID APPROACH
+        # Combine last timestep (recency) with mean (overall context)
+        # This preserves temporal trajectory information while maintaining context
+        last_step = attended[:, -1, :]  # (batch, attention_dim) - most recent timestep
+        mean_context = tf.reduce_mean(
+            attended, axis=1
+        )  # (batch, attention_dim) - overall trend
+        aggregated = tf.concat(
+            [last_step, mean_context], axis=-1
+        )  # (batch, 2*attention_dim)
 
-        # Output projection
+        # Output projection - now projects from doubled dimension back to attention_dim
         output = self.output_dense(aggregated)  # (batch, attention_dim)
 
         return output
