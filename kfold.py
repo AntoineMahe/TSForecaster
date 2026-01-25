@@ -8,7 +8,7 @@ Based on Deep-Model-Identification-Toolbox implementation with TensorFlow 2.x mi
 import numpy as np
 import pandas as pd
 import logging
-from typing import Tuple, List, Optional
+from typing import Tuple, List, Optional, Callable
 from dataclasses import dataclass
 
 
@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class FoldIndices:
     """Holds train/val/test indices for a single fold."""
+
     train_start: int
     train_end: int
     val_start: int
@@ -41,12 +42,7 @@ class KFoldSplitter:
     critical for time-series data where temporal continuity matters.
     """
 
-    def __init__(
-        self,
-        n_folds: int = 5,
-        test_idx: int = 4,
-        val_idx: int = 3
-    ):
+    def __init__(self, n_folds: int = 5, test_idx: int = 4, val_idx: int = 3):
         """
         Initialize K-Fold splitter.
 
@@ -72,12 +68,18 @@ class KFoldSplitter:
             f"Initialized {n_folds}-fold CV with test_idx={test_idx}, val_idx={val_idx}"
         )
 
-    def split_array(self, data: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def split_array(
+        self,
+        data: np.ndarray,
+        train_transform: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Split numpy array into train/val/test using k-fold strategy.
 
         Args:
             data: Input array (samples, ...) - any shape with samples in first dimension
+            train_transform: Optional callable to transform training data only.
+                Applied AFTER splitting, leaving val/test untouched.
 
         Returns:
             Tuple of (train_data, val_data, test_data)
@@ -106,7 +108,9 @@ class KFoldSplitter:
         # Ensure even division for re-split
         remaining_length = len(remaining_data)
         n_remaining_folds = self.n_folds - 1
-        truncated_remaining = n_remaining_folds * (remaining_length // n_remaining_folds)
+        truncated_remaining = n_remaining_folds * (
+            remaining_length // n_remaining_folds
+        )
 
         if truncated_remaining < remaining_length:
             remaining_data = remaining_data[:truncated_remaining]
@@ -119,9 +123,7 @@ class KFoldSplitter:
 
         # Remaining folds are training
         train_folds = [
-            remaining_folds[i]
-            for i in range(n_remaining_folds)
-            if i != self.val_idx
+            remaining_folds[i] for i in range(n_remaining_folds) if i != self.val_idx
         ]
         train_data = np.concatenate(train_folds, axis=0)
 
@@ -130,17 +132,29 @@ class KFoldSplitter:
             f"train={len(train_data)}, val={len(val_data)}, test={len(test_data)}"
         )
 
+        # Apply optional transform to training data only
+        if train_transform is not None:
+            original_train_len = len(train_data)
+            train_data = train_transform(train_data)
+            logger.info(
+                f"Applied train_transform: {original_train_len} -> {len(train_data)} samples"
+            )
+
         return train_data, val_data, test_data
 
     def split_dataframe(
         self,
-        df: pd.DataFrame
+        df: pd.DataFrame,
+        train_transform: Optional[Callable[[pd.DataFrame], pd.DataFrame]] = None,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Split pandas DataFrame into train/val/test using k-fold strategy.
 
         Args:
             df: Input DataFrame (rows are samples)
+            train_transform: Optional callable to transform training data only.
+                Applied AFTER splitting, leaving val/test untouched.
+                Useful for stratified sampling that's compatible with k-fold.
 
         Returns:
             Tuple of (train_df, val_df, test_df)
@@ -174,10 +188,7 @@ class KFoldSplitter:
         elif self.test_idx == self.n_folds - 1:
             remaining_df = df.iloc[:test_start].copy()
         else:
-            remaining_df = pd.concat([
-                df.iloc[:test_start],
-                df.iloc[test_end:]
-            ]).copy()
+            remaining_df = pd.concat([df.iloc[:test_start], df.iloc[test_end:]]).copy()
 
         # Re-split remaining data into (k-1) folds
         n_remaining = len(remaining_df)
@@ -196,15 +207,25 @@ class KFoldSplitter:
         elif self.val_idx == n_remaining_folds - 1:
             train_df = remaining_df.iloc[:val_start_in_remaining].copy()
         else:
-            train_df = pd.concat([
-                remaining_df.iloc[:val_start_in_remaining],
-                remaining_df.iloc[val_end_in_remaining:]
-            ]).copy()
+            train_df = pd.concat(
+                [
+                    remaining_df.iloc[:val_start_in_remaining],
+                    remaining_df.iloc[val_end_in_remaining:],
+                ]
+            ).copy()
 
         logger.info(
             f"Split {n_samples} samples -> "
             f"train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
         )
+
+        # Apply optional transform to training data only
+        if train_transform is not None:
+            original_train_len = len(train_df)
+            train_df = train_transform(train_df)
+            logger.info(
+                f"Applied train_transform: {original_train_len} -> {len(train_df)} samples"
+            )
 
         return train_df, val_df, test_df
 
@@ -256,7 +277,7 @@ class KFoldResults:
         val_mae: float,
         test_idx: int,
         val_idx: int,
-        additional_metrics: Optional[dict] = None
+        additional_metrics: Optional[dict] = None,
     ):
         """
         Add results from a single fold.
@@ -272,13 +293,13 @@ class KFoldResults:
             additional_metrics: Optional dict of additional metrics
         """
         result = {
-            'fold_number': fold_number,
-            'test_idx': test_idx,
-            'val_idx': val_idx,
-            'test_loss': test_loss,
-            'test_mae': test_mae,
-            'val_loss': val_loss,
-            'val_mae': val_mae
+            "fold_number": fold_number,
+            "test_idx": test_idx,
+            "val_idx": val_idx,
+            "test_loss": test_loss,
+            "test_mae": test_mae,
+            "val_loss": val_loss,
+            "val_mae": val_mae,
         }
 
         if additional_metrics:
@@ -301,21 +322,21 @@ class KFoldResults:
         if not self.fold_results:
             raise ValueError("No fold results available")
 
-        test_losses = [r['test_loss'] for r in self.fold_results]
-        test_maes = [r['test_mae'] for r in self.fold_results]
-        val_losses = [r['val_loss'] for r in self.fold_results]
-        val_maes = [r['val_mae'] for r in self.fold_results]
+        test_losses = [r["test_loss"] for r in self.fold_results]
+        test_maes = [r["test_mae"] for r in self.fold_results]
+        val_losses = [r["val_loss"] for r in self.fold_results]
+        val_maes = [r["val_mae"] for r in self.fold_results]
 
         summary = {
-            'n_folds': len(self.fold_results),
-            'test_loss_mean': np.mean(test_losses),
-            'test_loss_std': np.std(test_losses),
-            'test_mae_mean': np.mean(test_maes),
-            'test_mae_std': np.std(test_maes),
-            'val_loss_mean': np.mean(val_losses),
-            'val_loss_std': np.std(val_losses),
-            'val_mae_mean': np.mean(val_maes),
-            'val_mae_std': np.std(val_maes)
+            "n_folds": len(self.fold_results),
+            "test_loss_mean": np.mean(test_losses),
+            "test_loss_std": np.std(test_losses),
+            "test_mae_mean": np.mean(test_maes),
+            "test_mae_std": np.std(test_maes),
+            "val_loss_mean": np.mean(val_losses),
+            "val_loss_std": np.std(val_losses),
+            "val_mae_mean": np.mean(val_maes),
+            "val_mae_std": np.std(val_maes),
         }
 
         self.logger.info("=" * 70)
@@ -347,16 +368,16 @@ class KFoldResults:
         import json
 
         output = {
-            'summary': self.get_summary_statistics(),
-            'fold_results': self.fold_results
+            "summary": self.get_summary_statistics(),
+            "fold_results": self.fold_results,
         }
 
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             json.dump(output, f, indent=2)
 
         self.logger.info(f"Saved k-fold results to {filepath}")
 
-    def get_best_fold(self, metric: str = 'test_loss') -> dict:
+    def get_best_fold(self, metric: str = "test_loss") -> dict:
         """
         Get the fold with the best (lowest) metric.
 

@@ -5,9 +5,16 @@ These tests verify that predictions differ across forecast horizon steps,
 which is essential for meaningful multi-step forecasting.
 """
 
-import pytest
-import tensorflow as tf
-from models.multi_granularity_attention import MultiGranularityAttention
+import sys
+from pathlib import Path
+
+# Add project root to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+import pytest  # noqa: E402
+import tensorflow as tf  # noqa: E402
+
+from models.multi_granularity_attention import MultiGranularityAttention  # noqa: E402
 
 
 class TestMultiStepPredictions:

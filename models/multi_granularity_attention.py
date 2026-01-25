@@ -37,6 +37,7 @@ class MultiGranularityAttention(tf.keras.Model):
         forecast_horizon: int,
         output_dim: int,
         dropout: float = 0.1,
+        l2_reg: float = 1e-4,
         use_distributional: bool = False,
         quantiles: Optional[List[float]] = None,
         **kwargs,
@@ -51,6 +52,7 @@ class MultiGranularityAttention(tf.keras.Model):
             forecast_horizon: Number of steps to predict
             output_dim: Number of output features
             dropout: Dropout rate
+            l2_reg: L2 regularization weight for all Dense layers
             use_distributional: Whether to use quantile regression
             quantiles: Quantiles for distributional forecasting
         """
@@ -62,6 +64,7 @@ class MultiGranularityAttention(tf.keras.Model):
         self.forecast_horizon = forecast_horizon
         self.output_dim = output_dim
         self.dropout_rate = dropout
+        self.l2_reg = l2_reg
         self.use_distributional = use_distributional
         self.quantiles_list = quantiles or [0.1, 0.25, 0.5, 0.75, 0.9]
         self.n_quantiles = len(self.quantiles_list) if use_distributional else 1
@@ -72,14 +75,21 @@ class MultiGranularityAttention(tf.keras.Model):
             self.attention_heads[gran] = AttentionHead(
                 attention_dim=attention_dim,
                 dropout=dropout,
+                l2_reg=l2_reg,
                 name=f"attention_head_{gran}",
             )
 
         # Combiner network: processes concatenated attention outputs
         self.combiner_layers = []
+        regularizer = tf.keras.regularizers.L2(l2_reg) if l2_reg > 0 else None
         for i, units in enumerate(hidden_units):
             self.combiner_layers.append(
-                tf.keras.layers.Dense(units, activation="relu", name=f"combiner_{i}")
+                tf.keras.layers.Dense(
+                    units,
+                    activation="relu",
+                    kernel_regularizer=regularizer,
+                    name=f"combiner_{i}",
+                )
             )
             self.combiner_layers.append(
                 tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
@@ -216,33 +226,49 @@ class AttentionHead(tf.keras.layers.Layer):
     a fixed-size representation.
     """
 
-    def __init__(self, attention_dim: int, dropout: float = 0.1, **kwargs):
+    def __init__(
+        self, attention_dim: int, dropout: float = 0.1, l2_reg: float = 1e-4, **kwargs
+    ):
         """
         Initialize attention head.
 
         Args:
             attention_dim: Dimension of attention mechanism
             dropout: Dropout rate
+            l2_reg: L2 regularization weight for Dense layers
         """
         super().__init__(**kwargs)
         self.attention_dim = attention_dim
         self.dropout_rate = dropout
+        self.l2_reg = l2_reg
 
     def build(self, input_shape):
         """Build layer."""
         # input_shape: (batch, seq_len, features)
 
+        # Create regularizer if needed
+        regularizer = tf.keras.regularizers.L2(self.l2_reg) if self.l2_reg > 0 else None
+
         # Query, Key, Value projections
-        self.query_dense = tf.keras.layers.Dense(self.attention_dim, name="query")
-        self.key_dense = tf.keras.layers.Dense(self.attention_dim, name="key")
-        self.value_dense = tf.keras.layers.Dense(self.attention_dim, name="value")
+        self.query_dense = tf.keras.layers.Dense(
+            self.attention_dim, kernel_regularizer=regularizer, name="query"
+        )
+        self.key_dense = tf.keras.layers.Dense(
+            self.attention_dim, kernel_regularizer=regularizer, name="key"
+        )
+        self.value_dense = tf.keras.layers.Dense(
+            self.attention_dim, kernel_regularizer=regularizer, name="value"
+        )
 
         # Dropout
         self.dropout = tf.keras.layers.Dropout(self.dropout_rate)
 
         # Output projection
         self.output_dense = tf.keras.layers.Dense(
-            self.attention_dim, activation="relu", name="output"
+            self.attention_dim,
+            activation="relu",
+            kernel_regularizer=regularizer,
+            name="output",
         )
 
         super().build(input_shape)

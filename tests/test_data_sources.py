@@ -11,24 +11,23 @@ import sys
 from pathlib import Path
 import tempfile
 import shutil
-from datetime import datetime, timedelta
+from datetime import datetime
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import pandas as pd
-import numpy as np
-import h5py
+import pandas as pd  # noqa: E402
+import numpy as np  # noqa: E402
+import h5py  # noqa: E402
 
-from data_sources import (
-    DataSource,
+from data_sources import (  # noqa: E402
     PostgresDataSource,
     SyntheticDataSource,
     CSVDataSource,
     HDF5DataSource,
-    DataSourceFactory
+    DataSourceFactory,
 )
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
 
 
 class TestSyntheticDataSource(unittest.TestCase):
@@ -42,35 +41,35 @@ class TestSyntheticDataSource(unittest.TestCase):
         """Test that all expected patterns are available."""
         products = self.data_source.get_available_products()
 
-        expected_patterns = ['easy', 'medium', 'hard']
+        expected_patterns = ["easy", "medium", "hard"]
         self.assertEqual(set(products), set(expected_patterns))
 
     def test_load_easy_pattern(self):
         """Test loading easy synthetic pattern."""
-        df = self.data_source.load_data('easy')
+        df = self.data_source.load_data("easy")
 
         # Check shape
         self.assertEqual(len(df), 1000)
         self.assertEqual(len(df.columns), 5)
 
         # Check columns
-        expected_cols = ['open', 'high', 'low', 'close', 'volume']
+        expected_cols = ["open", "high", "low", "close", "volume"]
         self.assertListEqual(list(df.columns), expected_cols)
 
         # Check index is datetime
         self.assertIsInstance(df.index, pd.DatetimeIndex)
-        self.assertEqual(df.index.name, 'time')
+        self.assertEqual(df.index.name, "time")
 
     def test_load_medium_pattern(self):
         """Test loading medium synthetic pattern."""
-        df = self.data_source.load_data('medium')
+        df = self.data_source.load_data("medium")
 
         self.assertEqual(len(df), 1000)
         self.assertEqual(len(df.columns), 5)
 
     def test_load_hard_pattern(self):
         """Test loading hard synthetic pattern."""
-        df = self.data_source.load_data('hard')
+        df = self.data_source.load_data("hard")
 
         self.assertEqual(len(df), 1000)
         self.assertEqual(len(df.columns), 5)
@@ -78,13 +77,13 @@ class TestSyntheticDataSource(unittest.TestCase):
     def test_unknown_pattern_raises_error(self):
         """Test that unknown pattern raises ValueError."""
         with self.assertRaises(ValueError) as context:
-            self.data_source.load_data('unknown_pattern')
+            self.data_source.load_data("unknown_pattern")
 
-        self.assertIn('Unknown synthetic pattern', str(context.exception))
+        self.assertIn("Unknown synthetic pattern", str(context.exception))
 
     def test_time_range(self):
         """Test get_time_range returns correct datetime range."""
-        start_time, end_time = self.data_source.get_time_range('easy')
+        start_time, end_time = self.data_source.get_time_range("easy")
 
         # Check types
         self.assertIsInstance(start_time, pd.Timestamp)
@@ -94,24 +93,24 @@ class TestSyntheticDataSource(unittest.TestCase):
         self.assertLess(start_time, end_time)
 
         # Check matches loaded data
-        df = self.data_source.load_data('easy')
+        df = self.data_source.load_data("easy")
         self.assertEqual(start_time, df.index.min())
         self.assertEqual(end_time, df.index.max())
 
     def test_time_filtering(self):
         """Test that time filtering works correctly."""
         # Get full data
-        df_full = self.data_source.load_data('easy')
+        df_full = self.data_source.load_data("easy")
 
         # Filter to middle 50%
         start_time = df_full.index[250]
         end_time = df_full.index[750]
 
-        df_filtered = self.data_source.load_data('easy', start_time, end_time)
+        df_filtered = self.data_source.load_data("easy", start_time, end_time)
 
         # Check filtered length
         self.assertLessEqual(len(df_filtered), 501)  # 750-250+1
-        self.assertGreater(len(df_filtered), 400)   # Should be close
+        self.assertGreater(len(df_filtered), 400)  # Should be close
 
         # Check all timestamps within range
         self.assertGreaterEqual(df_filtered.index.min(), start_time)
@@ -119,7 +118,7 @@ class TestSyntheticDataSource(unittest.TestCase):
 
     def test_data_split(self):
         """Test chronological data splitting."""
-        df = self.data_source.load_data('easy')
+        df = self.data_source.load_data("easy")
 
         train_df, val_df, test_df = self.data_source.split_data(
             df, train_ratio=0.7, val_ratio=0.2, test_ratio=0.1
@@ -141,8 +140,8 @@ class TestSyntheticDataSource(unittest.TestCase):
     def test_caching(self):
         """Test that repeated loads use cache."""
         # Load twice
-        df1 = self.data_source.load_data('easy')
-        df2 = self.data_source.load_data('easy')
+        df1 = self.data_source.load_data("easy")
+        df2 = self.data_source.load_data("easy")
 
         # Should be identical (cache hit)
         pd.testing.assert_frame_equal(df1, df2)
@@ -150,7 +149,7 @@ class TestSyntheticDataSource(unittest.TestCase):
     def test_different_timesteps(self):
         """Test creating source with different number of timesteps."""
         data_source_small = SyntheticDataSource(num_timesteps=100)
-        df = data_source_small.load_data('easy')
+        df = data_source_small.load_data("easy")
 
         self.assertEqual(len(df), 100)
 
@@ -201,9 +200,7 @@ class TestPostgresDataSource(unittest.TestCase):
         # Load subset of data
         mid_time = start_time + (end_time - start_time) / 2
         df = self.data_source.load_data(
-            self.test_product,
-            start_time=start_time,
-            end_time=mid_time
+            self.test_product, start_time=start_time, end_time=mid_time
         )
 
         # Check DataFrame format
@@ -214,7 +211,7 @@ class TestPostgresDataSource(unittest.TestCase):
         self.assertIsInstance(df.index, pd.DatetimeIndex)
 
         # Check expected columns exist
-        expected_cols = ['open', 'high', 'low', 'close', 'volume']
+        expected_cols = ["open", "high", "low", "close", "volume"]
         for col in expected_cols:
             self.assertIn(col, df.columns)
 
@@ -264,17 +261,19 @@ class TestCSVDataSource(unittest.TestCase):
         self.temp_path = Path(self.temp_dir)
 
         # Create test CSV file
-        timestamps = pd.date_range('2020-01-01', periods=500, freq='5min')
-        test_data = pd.DataFrame({
-            'time': timestamps,
-            'open': np.random.randn(500) + 100,
-            'high': np.random.randn(500) + 101,
-            'low': np.random.randn(500) + 99,
-            'close': np.random.randn(500) + 100,
-            'volume': np.random.randn(500) + 1000
-        })
+        timestamps = pd.date_range("2020-01-01", periods=500, freq="5min")
+        test_data = pd.DataFrame(
+            {
+                "time": timestamps,
+                "open": np.random.randn(500) + 100,
+                "high": np.random.randn(500) + 101,
+                "low": np.random.randn(500) + 99,
+                "close": np.random.randn(500) + 100,
+                "volume": np.random.randn(500) + 1000,
+            }
+        )
 
-        csv_file = self.temp_path / 'test_product.csv'
+        csv_file = self.temp_path / "test_product.csv"
         test_data.to_csv(csv_file, index=False)
 
         # Create data source
@@ -289,27 +288,27 @@ class TestCSVDataSource(unittest.TestCase):
         products = self.data_source.get_available_products()
 
         self.assertIsInstance(products, list)
-        self.assertIn('test_product', products)
+        self.assertIn("test_product", products)
 
     def test_load_data(self):
         """Test loading data from CSV."""
-        df = self.data_source.load_data('test_product')
+        df = self.data_source.load_data("test_product")
 
         # Check shape
         self.assertEqual(len(df), 500)
         self.assertEqual(len(df.columns), 5)
 
         # Check columns
-        expected_cols = ['open', 'high', 'low', 'close', 'volume']
+        expected_cols = ["open", "high", "low", "close", "volume"]
         self.assertListEqual(list(df.columns), expected_cols)
 
         # Check index is datetime
         self.assertIsInstance(df.index, pd.DatetimeIndex)
-        self.assertEqual(df.index.name, 'time')
+        self.assertEqual(df.index.name, "time")
 
     def test_time_range(self):
         """Test get_time_range for CSV."""
-        start_time, end_time = self.data_source.get_time_range('test_product')
+        start_time, end_time = self.data_source.get_time_range("test_product")
 
         # Check types
         self.assertIsInstance(start_time, pd.Timestamp)
@@ -320,13 +319,13 @@ class TestCSVDataSource(unittest.TestCase):
 
     def test_time_filtering(self):
         """Test that time filtering works on CSV data."""
-        df_full = self.data_source.load_data('test_product')
+        df_full = self.data_source.load_data("test_product")
 
         # Filter to middle 50%
         start_time = df_full.index[125]
         end_time = df_full.index[375]
 
-        df_filtered = self.data_source.load_data('test_product', start_time, end_time)
+        df_filtered = self.data_source.load_data("test_product", start_time, end_time)
 
         # Check filtered length
         self.assertLessEqual(len(df_filtered), 251)  # 375-125+1
@@ -339,16 +338,16 @@ class TestCSVDataSource(unittest.TestCase):
     def test_missing_file_raises_error(self):
         """Test that missing CSV file raises ValueError."""
         with self.assertRaises(ValueError) as context:
-            self.data_source.load_data('nonexistent_product')
+            self.data_source.load_data("nonexistent_product")
 
-        self.assertIn('CSV file not found', str(context.exception))
+        self.assertIn("CSV file not found", str(context.exception))
 
     def test_invalid_directory_raises_error(self):
         """Test that invalid directory raises ValueError."""
         with self.assertRaises(ValueError) as context:
-            CSVDataSource(data_dir='/nonexistent/directory')
+            CSVDataSource(data_dir="/nonexistent/directory")
 
-        self.assertIn('Data directory does not exist', str(context.exception))
+        self.assertIn("Data directory does not exist", str(context.exception))
 
 
 class TestHDF5DataSource(unittest.TestCase):
@@ -362,12 +361,14 @@ class TestHDF5DataSource(unittest.TestCase):
         # Create test HDF5 file using h5py
         test_data = np.random.randn(500, 5) + [100, 101, 99, 100, 1000]
 
-        h5_file = self.temp_path / 'test_product.h5'
-        with h5py.File(h5_file, 'w') as f:
-            f.create_dataset('train_X', data=test_data)
+        h5_file = self.temp_path / "test_product.h5"
+        with h5py.File(h5_file, "w") as f:
+            f.create_dataset("train_X", data=test_data)
 
         # Create data source with h5py backend
-        self.data_source_h5py = HDF5DataSource(data_dir=str(self.temp_path), use_pandas=False)
+        self.data_source_h5py = HDF5DataSource(
+            data_dir=str(self.temp_path), use_pandas=False
+        )
 
     def tearDown(self):
         """Clean up temporary directory."""
@@ -378,38 +379,46 @@ class TestHDF5DataSource(unittest.TestCase):
         products = self.data_source_h5py.get_available_products()
 
         self.assertIsInstance(products, list)
-        self.assertIn('test_product', products)
+        self.assertIn("test_product", products)
 
     def test_load_data_h5py(self):
         """Test loading data from HDF5 using h5py."""
-        df = self.data_source_h5py.load_data('test_product')
+        df = self.data_source_h5py.load_data("test_product")
 
         # Check shape
         self.assertEqual(len(df), 500)
         self.assertEqual(len(df.columns), 5)
 
         # Check columns - generic feature names (domain-agnostic)
-        expected_cols = ['feature_0', 'feature_1', 'feature_2', 'feature_3', 'feature_4']
+        expected_cols = [
+            "feature_0",
+            "feature_1",
+            "feature_2",
+            "feature_3",
+            "feature_4",
+        ]
         self.assertListEqual(list(df.columns), expected_cols)
 
         # Check index is datetime
         self.assertIsInstance(df.index, pd.DatetimeIndex)
-        self.assertEqual(df.index.name, 'time')
+        self.assertEqual(df.index.name, "time")
 
     def test_load_data_pandas(self):
         """Test loading data from HDF5 using pandas."""
         # Create HDF5 file using pandas format
         test_data = pd.DataFrame(
             np.random.randn(500, 5) + [100, 101, 99, 100, 1000],
-            columns=['open', 'high', 'low', 'close', 'volume']
+            columns=["open", "high", "low", "close", "volume"],
         )
 
-        h5_file_pandas = self.temp_path / 'test_pandas.h5'
-        test_data.to_hdf(h5_file_pandas, key='train_X', mode='w')
+        h5_file_pandas = self.temp_path / "test_pandas.h5"
+        test_data.to_hdf(h5_file_pandas, key="train_X", mode="w")
 
         # Create data source with pandas backend
-        data_source_pandas = HDF5DataSource(data_dir=str(self.temp_path), use_pandas=True)
-        df = data_source_pandas.load_data('test_pandas')
+        data_source_pandas = HDF5DataSource(
+            data_dir=str(self.temp_path), use_pandas=True
+        )
+        df = data_source_pandas.load_data("test_pandas")
 
         # Check shape
         self.assertEqual(len(df), 500)
@@ -417,7 +426,7 @@ class TestHDF5DataSource(unittest.TestCase):
 
     def test_time_range(self):
         """Test get_time_range for HDF5."""
-        start_time, end_time = self.data_source_h5py.get_time_range('test_product')
+        start_time, end_time = self.data_source_h5py.get_time_range("test_product")
 
         # Check types
         self.assertIsInstance(start_time, pd.Timestamp)
@@ -428,13 +437,15 @@ class TestHDF5DataSource(unittest.TestCase):
 
     def test_time_filtering(self):
         """Test that time filtering works on HDF5 data."""
-        df_full = self.data_source_h5py.load_data('test_product')
+        df_full = self.data_source_h5py.load_data("test_product")
 
         # Filter to middle 50%
         start_time = df_full.index[125]
         end_time = df_full.index[375]
 
-        df_filtered = self.data_source_h5py.load_data('test_product', start_time, end_time)
+        df_filtered = self.data_source_h5py.load_data(
+            "test_product", start_time, end_time
+        )
 
         # Check filtered length
         self.assertLessEqual(len(df_filtered), 251)  # 375-125+1
@@ -445,22 +456,30 @@ class TestHDF5DataSource(unittest.TestCase):
         self.assertLessEqual(df_filtered.index.max(), end_time)
 
     def test_missing_file_raises_error(self):
-        """Test that missing HDF5 file raises ValueError."""
-        with self.assertRaises(ValueError) as context:
-            self.data_source_h5py.load_data('nonexistent_product')
+        """Test that missing HDF5 file raises ValueError when no files exist."""
+        # Create an empty temporary directory with no HDF5 files
+        empty_temp_dir = tempfile.mkdtemp()
+        try:
+            data_source_empty = HDF5DataSource(
+                data_dir=empty_temp_dir, use_pandas=False
+            )
+            with self.assertRaises(ValueError) as context:
+                data_source_empty.load_data("nonexistent_product")
 
-        self.assertIn('HDF5 file not found', str(context.exception))
+            self.assertIn("HDF5 file not found", str(context.exception))
+        finally:
+            shutil.rmtree(empty_temp_dir)
 
     def test_invalid_directory_raises_error(self):
         """Test that invalid directory raises ValueError."""
         with self.assertRaises(ValueError) as context:
-            HDF5DataSource(data_dir='/nonexistent/directory')
+            HDF5DataSource(data_dir="/nonexistent/directory")
 
-        self.assertIn('Data directory does not exist', str(context.exception))
+        self.assertIn("Data directory does not exist", str(context.exception))
 
     def test_data_split(self):
         """Test data splitting on HDF5 data."""
-        df = self.data_source_h5py.load_data('test_product')
+        df = self.data_source_h5py.load_data("test_product")
 
         train_df, val_df, test_df = self.data_source_h5py.split_data(
             df, train_ratio=0.7, val_ratio=0.2, test_ratio=0.1
@@ -474,29 +493,36 @@ class TestHDF5DataSource(unittest.TestCase):
         """Test HDF5 with different number of columns."""
         # Create file with 3 columns
         test_data_3col = np.random.randn(100, 3)
-        h5_file_3col = self.temp_path / 'test_3col.h5'
-        with h5py.File(h5_file_3col, 'w') as f:
-            f.create_dataset('train_X', data=test_data_3col)
+        h5_file_3col = self.temp_path / "test_3col.h5"
+        with h5py.File(h5_file_3col, "w") as f:
+            f.create_dataset("train_X", data=test_data_3col)
 
-        df = self.data_source_h5py.load_data('test_3col')
+        df = self.data_source_h5py.load_data("test_3col")
 
         # Should have 3 columns with generic names
         self.assertEqual(len(df.columns), 3)
-        expected_cols = ['feature_0', 'feature_1', 'feature_2']
+        expected_cols = ["feature_0", "feature_1", "feature_2"]
         self.assertListEqual(list(df.columns), expected_cols)
 
         # Create file with 7 columns
         test_data_7col = np.random.randn(100, 7)
-        h5_file_7col = self.temp_path / 'test_7col.h5'
-        with h5py.File(h5_file_7col, 'w') as f:
-            f.create_dataset('train_X', data=test_data_7col)
+        h5_file_7col = self.temp_path / "test_7col.h5"
+        with h5py.File(h5_file_7col, "w") as f:
+            f.create_dataset("train_X", data=test_data_7col)
 
-        df = self.data_source_h5py.load_data('test_7col')
+        df = self.data_source_h5py.load_data("test_7col")
 
         # Should have 7 columns with generic names (domain-agnostic)
         self.assertEqual(len(df.columns), 7)
-        expected_cols = ['feature_0', 'feature_1', 'feature_2', 'feature_3',
-                        'feature_4', 'feature_5', 'feature_6']
+        expected_cols = [
+            "feature_0",
+            "feature_1",
+            "feature_2",
+            "feature_3",
+            "feature_4",
+            "feature_5",
+            "feature_6",
+        ]
         self.assertListEqual(list(df.columns), expected_cols)
 
 
@@ -515,18 +541,15 @@ class TestDataSourceFactory(unittest.TestCase):
     def test_create_postgres_source(self):
         """Test factory creates PostgreSQL source."""
         config = Config(
-            data=DataConfig(
-                product='btc_eur_5m',
-                source_type='postgres'
-            ),
-            model=ModelConfig(model_type='MLP'),
+            data=DataConfig(product="btc_eur_5m", source_type="postgres"),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         data_source = DataSourceFactory.create(config)
@@ -537,18 +560,16 @@ class TestDataSourceFactory(unittest.TestCase):
         """Test factory creates synthetic source."""
         config = Config(
             data=DataConfig(
-                product='easy',
-                source_type='synthetic',
-                num_timesteps=1000
+                product="easy", source_type="synthetic", num_timesteps=1000
             ),
-            model=ModelConfig(model_type='MLP'),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         data_source = DataSourceFactory.create(config)
@@ -560,18 +581,16 @@ class TestDataSourceFactory(unittest.TestCase):
         """Test factory creates CSV source."""
         config = Config(
             data=DataConfig(
-                product='test',
-                source_type='csv',
-                data_dir=str(self.temp_path)
+                product="test", source_type="csv", data_dir=str(self.temp_path)
             ),
-            model=ModelConfig(model_type='MLP'),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         data_source = DataSourceFactory.create(config)
@@ -583,19 +602,19 @@ class TestDataSourceFactory(unittest.TestCase):
         """Test factory creates HDF5 source."""
         config = Config(
             data=DataConfig(
-                product='test',
-                source_type='hdf5',
+                product="test",
+                source_type="hdf5",
                 data_dir=str(self.temp_path),
-                use_pandas=False
+                use_pandas=False,
             ),
-            model=ModelConfig(model_type='MLP'),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         data_source = DataSourceFactory.create(config)
@@ -608,18 +627,18 @@ class TestDataSourceFactory(unittest.TestCase):
         """Test factory accepts 'h5' as alias for 'hdf5'."""
         config = Config(
             data=DataConfig(
-                product='test',
-                source_type='h5',  # Alias for hdf5
-                data_dir=str(self.temp_path)
+                product="test",
+                source_type="h5",  # Alias for hdf5
+                data_dir=str(self.temp_path),
             ),
-            model=ModelConfig(model_type='MLP'),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         data_source = DataSourceFactory.create(config)
@@ -629,24 +648,21 @@ class TestDataSourceFactory(unittest.TestCase):
     def test_unknown_source_type_raises_error(self):
         """Test that unknown source type raises ValueError."""
         config = Config(
-            data=DataConfig(
-                product='test',
-                source_type='unknown_type'
-            ),
-            model=ModelConfig(model_type='MLP'),
+            data=DataConfig(product="test", source_type="unknown_type"),
+            model=ModelConfig(model_type="MLP"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         with self.assertRaises(ValueError) as context:
             DataSourceFactory.create(config)
 
-        self.assertIn('Unknown data source type', str(context.exception))
+        self.assertIn("Unknown data source type", str(context.exception))
 
 
 class TestDataSourceInterface(unittest.TestCase):
@@ -701,7 +717,7 @@ class TestDataSourceInterface(unittest.TestCase):
             shutil.rmtree(temp_dir)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("Data Source Abstraction Tests")
     print("=" * 70)

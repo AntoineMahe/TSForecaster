@@ -308,22 +308,66 @@ class MultiGranularityDataPipeline:
         base_df = self.data_source.load_data(base_product_name, start_time, end_time)
         self.logger.info(f"Loaded base {base_gran}: {len(base_df):,} rows")
 
-        # Apply stratified time sampling if configured
-        if getattr(self.config.data, "use_stratified_sampling", False):
-            from utils.data_sampling import stratified_time_sampling
+        # Determine stratified sampling mode
+        # Priority: new stratified_sampling_mode > legacy use_stratified_sampling
+        sampling_mode = getattr(
+            self.config.data, "stratified_sampling_mode", "disabled"
+        )
+        use_legacy_flag = getattr(self.config.data, "use_stratified_sampling", False)
+        use_kfold = getattr(self.config.data, "use_kfold", False)
 
-            n_years = getattr(self.config.data, "stratified_years", 3.0)
-            n_periods = getattr(self.config.data, "stratified_periods", 3)
-            strategy = getattr(self.config.data, "stratified_strategy", "distributed")
+        # Backward compatibility: legacy flag maps to 'full' mode
+        if sampling_mode == "disabled" and use_legacy_flag:
+            sampling_mode = "full"
+            self.logger.warning(
+                "DEPRECATED: use_stratified_sampling=True detected. "
+                "Please migrate to stratified_sampling_mode='train_only' for k-fold compatibility."
+            )
 
+        # Get sampling parameters
+        n_years = getattr(self.config.data, "stratified_years", 3.0)
+        n_periods = getattr(self.config.data, "stratified_periods", 3)
+        strategy = getattr(self.config.data, "stratified_strategy", "distributed")
+
+        # Handle mode-based stratified sampling
+        train_transform = None
+
+        if sampling_mode == "full":
+            if use_kfold:
+                # Auto-switch to train_only mode with warning
+                self.logger.warning(
+                    "⚠️  stratified_sampling_mode='full' with k-fold enabled. "
+                    "Auto-switching to 'train_only' mode to preserve val/test contiguity. "
+                    "Set stratified_sampling_mode='train_only' explicitly to silence this warning."
+                )
+                sampling_mode = "train_only"
+            else:
+                # Apply to entire dataset before splitting (original behavior)
+                from utils.data_sampling import stratified_time_sampling
+
+                self.logger.info(
+                    f"Applying stratified sampling (full mode): {n_years} years from {n_periods} periods "
+                    f"(strategy: {strategy})"
+                )
+                base_df = stratified_time_sampling(
+                    base_df,
+                    n_years_total=n_years,
+                    n_periods=n_periods,
+                    strategy=strategy,
+                )
+                self.logger.info(f"After stratified sampling: {len(base_df):,} rows")
+
+        if sampling_mode == "train_only":
+            # Create transform to apply stratified sampling to training data only
+            from utils.data_sampling import create_stratified_train_sampler
+
+            train_transform = create_stratified_train_sampler(
+                n_years_total=n_years, n_periods=n_periods, strategy=strategy
+            )
             self.logger.info(
-                f"Applying stratified sampling: {n_years} years from {n_periods} periods "
-                f"(strategy: {strategy})"
+                f"Stratified sampling (train_only mode): {n_years} years from {n_periods} periods "
+                f"(strategy: {strategy}) - applied to training data only, preserving val/test contiguity"
             )
-            base_df = stratified_time_sampling(
-                base_df, n_years_total=n_years, n_periods=n_periods, strategy=strategy
-            )
-            self.logger.info(f"After stratified sampling: {len(base_df):,} rows")
 
         # Split base data FIRST, then compute granularities
         # This ensures we don't leak information from test set when computing coarser granularities
@@ -335,7 +379,9 @@ class MultiGranularityDataPipeline:
                 else self.config.data.test_idx,
                 val_idx=val_idx if val_idx is not None else self.config.data.val_idx,
             )
-            base_train, base_val, base_test = kfold_splitter.split_dataframe(base_df)
+            base_train, base_val, base_test = kfold_splitter.split_dataframe(
+                base_df, train_transform=train_transform
+            )
         else:
             base_train, base_val, base_test = self.data_source.split_data(
                 base_df,
@@ -343,6 +389,13 @@ class MultiGranularityDataPipeline:
                 val_ratio=self.config.data.val_ratio,
                 test_ratio=self.config.data.test_ratio,
             )
+            # Apply train_transform for non-kfold case too
+            if train_transform is not None:
+                original_train_len = len(base_train)
+                base_train = train_transform(base_train)
+                self.logger.info(
+                    f"Applied train_transform: {original_train_len} -> {len(base_train)} samples"
+                )
 
         self.logger.info(
             f"Split base {base_gran}: train={len(base_train):,}, "

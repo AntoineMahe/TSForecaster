@@ -17,15 +17,14 @@ import logging
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import numpy as np
-import tensorflow as tf
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import MLP, Attention
-from trainer import Trainer
-from tests.synthetic_data import (
-    SyntheticTimeSeriesGenerator,
+import numpy as np  # noqa: E402
+import tensorflow as tf  # noqa: E402
+from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from models import MLP  # noqa: E402
+from trainer import Trainer  # noqa: E402
+from tests.synthetic_data import (  # noqa: E402
     create_easy_pattern,
-    create_medium_pattern
+    create_medium_pattern,
 )
 
 
@@ -57,45 +56,42 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         hidden_units: list = [32, 16],
         epochs: int = 20,
         batch_size: int = 32,
-        patience: int = 10
+        patience: int = 10,
     ) -> Config:
         """Helper to create config for synthetic data tests."""
         return Config(
             data=DataConfig(
-                product='synthetic',  # Dummy product name
+                product="synthetic",  # Dummy product name
                 sequence_length=sequence_length,
                 forecast_horizon=forecast_horizon,
                 train_ratio=0.7,
                 val_ratio=0.2,
-                test_ratio=0.1
+                test_ratio=0.1,
             ),
             model=ModelConfig(
-                model_type='MLP',
+                model_type="MLP",
                 hidden_units=hidden_units,
                 dropout=0.0,  # No dropout for synthetic tests
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(
                 batch_size=batch_size,
                 epochs=epochs,
                 learning_rate=0.001,
-                patience=patience
+                patience=patience,
             ),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-                log_frequency=50
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+                log_frequency=50,
             ),
-            seed=42
+            seed=42,
         )
 
     def _create_datasets_from_synthetic(
-        self,
-        data: np.ndarray,
-        config: Config,
-        normalize: bool = True
+        self, data: np.ndarray, config: Config, normalize: bool = True
     ):
         """
         Create train/val/test datasets from synthetic data.
@@ -128,7 +124,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             val_data = (val_data - mean) / std
             test_data = (test_data - mean) / std
 
-            norm_stats = {'mean': mean, 'std': std}
+            norm_stats = {"mean": mean, "std": std}
 
         # Create windows
         def create_windows(data, seq_len, horizon):
@@ -137,8 +133,8 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             y = np.zeros((num_samples, horizon, 1))
 
             for i in range(num_samples):
-                X[i] = data[i:i + seq_len]
-                y[i] = data[i + seq_len:i + seq_len + horizon, 0:1]  # First feature
+                X[i] = data[i : i + seq_len]
+                y[i] = data[i + seq_len : i + seq_len + horizon, 0:1]  # First feature
 
             return X, y
 
@@ -185,11 +181,13 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             forecast_horizon=1,
             hidden_units=[64, 32],
             epochs=30,
-            batch_size=32
+            batch_size=32,
         )
 
         # Create datasets
-        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
+        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(
+            data, config
+        )
 
         # Create model and trainer
         model = MLP(config, output_dim=config.data.get_num_outputs())
@@ -204,19 +202,21 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
 
         # Check convergence
         final_val_loss = trainer.best_val_loss
-        self.logger.info(f"Final validation loss: {final_val_loss:.6f}")
+        self.logger.info(f"Final validation loss: {float(final_val_loss.numpy()):.6f}")
 
         # For easy pattern, should achieve very low loss
         self.assertLess(
-            final_val_loss, 0.01,
-            f"Model should converge to <0.01 loss on easy pattern, got {final_val_loss:.6f}"
+            final_val_loss,
+            0.01,
+            f"Model should converge to <0.01 loss on easy pattern, got {float(final_val_loss.numpy()):.6f}",
         )
 
         # Loss should have decreased significantly
         improvement_ratio = initial_val_loss / final_val_loss
         self.assertGreater(
-            improvement_ratio, 10.0,
-            f"Loss should improve by >10x, got {improvement_ratio:.2f}x"
+            improvement_ratio,
+            10.0,
+            f"Loss should improve by >10x, got {improvement_ratio:.2f}x",
         )
 
         # Test on held-out data
@@ -224,8 +224,9 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         self.logger.info(f"Test loss: {test_loss:.6f}, Test MAE: {test_mae:.6f}")
 
         self.assertLess(
-            test_loss, 0.02,
-            f"Test loss should be <0.02 on easy pattern, got {test_loss:.6f}"
+            test_loss,
+            0.02,
+            f"Test loss should be <0.02 on easy pattern, got {test_loss:.6f}",
         )
 
     def test_convergence_on_medium_pattern(self):
@@ -248,11 +249,13 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             forecast_horizon=1,
             hidden_units=[128, 64, 32],
             epochs=50,
-            batch_size=32
+            batch_size=32,
         )
 
         # Create datasets
-        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
+        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(
+            data, config
+        )
 
         # Create model and trainer
         model = MLP(config, output_dim=config.data.get_num_outputs())
@@ -267,19 +270,21 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
 
         # Check convergence
         final_val_loss = trainer.best_val_loss
-        self.logger.info(f"Final validation loss: {final_val_loss:.6f}")
+        self.logger.info(f"Final validation loss: {float(final_val_loss.numpy()):.6f}")
 
         # For medium pattern with noise, should achieve reasonable loss
         self.assertLess(
-            final_val_loss, 0.05,
-            f"Model should converge to <0.05 loss on medium pattern, got {final_val_loss:.6f}"
+            final_val_loss,
+            0.05,
+            f"Model should converge to <0.05 loss on medium pattern, got {float(final_val_loss.numpy()):.6f}",
         )
 
         # Loss should have improved
         improvement_ratio = initial_val_loss / final_val_loss
         self.assertGreater(
-            improvement_ratio, 5.0,
-            f"Loss should improve by >5x, got {improvement_ratio:.2f}x"
+            improvement_ratio,
+            5.0,
+            f"Loss should improve by >5x, got {improvement_ratio:.2f}x",
         )
 
     def test_overfitting_detection(self):
@@ -303,11 +308,13 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             hidden_units=[256, 128, 64],  # Large model
             epochs=100,  # Many epochs
             batch_size=16,
-            patience=100  # No early stopping
+            patience=100,  # No early stopping
         )
 
         # Create datasets
-        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
+        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(
+            data, config
+        )
 
         # Create model and trainer
         model = MLP(config, output_dim=config.data.get_num_outputs())
@@ -321,7 +328,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         val_loss = trainer.best_val_loss
 
         self.logger.info(f"Train loss: {train_loss:.6f}")
-        self.logger.info(f"Val loss: {val_loss:.6f}")
+        self.logger.info(f"Val loss: {float(val_loss.numpy()):.6f}")
         self.logger.info(f"Gap: {val_loss - train_loss:.6f}")
 
         # With overfitting, validation should be worse than training
@@ -344,14 +351,16 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
             forecast_horizon=5,  # Predict 5 steps ahead
             hidden_units=[64, 32],
             epochs=30,
-            batch_size=32
+            batch_size=32,
         )
 
         # Create datasets
-        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(data, config)
+        train_ds, val_ds, test_ds, _ = self._create_datasets_from_synthetic(
+            data, config
+        )
 
-        # Create model and trainer
-        model = MLP(config, output_dim=config.data.get_num_outputs())
+        # Create model and trainer (output_dim=1 because test data uses single target)
+        model = MLP(config, output_dim=1)
         trainer = Trainer(model, config)
 
         # Train
@@ -365,12 +374,13 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
 
         # Should still converge on easy pattern
         self.assertLess(
-            trainer.best_val_loss, 0.02,
-            f"Multi-step should converge, got {trainer.best_val_loss:.6f}"
+            trainer.best_val_loss,
+            0.02,
+            f"Multi-step should converge, got {float(trainer.best_val_loss.numpy()):.6f}",
         )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("Convergence Tests on Synthetic Data")
     print("=" * 70)
@@ -380,7 +390,7 @@ if __name__ == '__main__':
 
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
 
     unittest.main(verbosity=2)

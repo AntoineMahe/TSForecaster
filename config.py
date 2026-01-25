@@ -62,8 +62,14 @@ class DataConfig:
     ] = None  # Base granularity (default: inferred from product name)
 
     # Stratified time sampling (for reducing dataset size while preserving diversity)
+    stratified_sampling_mode: str = "disabled"  # 'full', 'train_only', 'disabled'
+    # - 'full': Apply to entire dataset before splitting (warns if k-fold enabled)
+    # - 'train_only': Apply only to training portion after k-fold split (compatible with k-fold)
+    # - 'disabled': No stratified sampling
+
+    # Backward compatibility: use_stratified_sampling maps to 'full' mode
     use_stratified_sampling: bool = (
-        False  # Enable stratified sampling across time periods
+        False  # DEPRECATED: Use stratified_sampling_mode instead
     )
     stratified_years: float = 3.0  # Total years to sample
     stratified_periods: int = 3  # Number of periods (beginning/middle/end)
@@ -103,6 +109,7 @@ class ModelConfig:
     model_type: str  # e.g., 'MLP', 'LSTM', 'CNN'
     hidden_units: List[int] = field(default_factory=lambda: [64, 32])
     dropout: float = 0.1
+    l2_regularization: float = 1e-4  # L2 weight regularization (0 = disabled)
     activation: str = "relu"
 
     # LSTM/GRU specific
@@ -129,7 +136,7 @@ class ModelConfig:
         default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
     )  # For quantile regression
     crossing_penalty_weight: float = (
-        0.1  # Penalty weight for quantile crossing (0 = disabled)
+        1.0  # Penalty weight for quantile crossing (0 = disabled) - increased from 0.1
     )
 
 
@@ -462,6 +469,35 @@ def parse_args() -> Config:
         help="Run all fold combinations for exhaustive k-fold CV",
     )
 
+    # Stratified sampling arguments
+    sampling_group = parser.add_argument_group("sampling", "Stratified time sampling")
+    sampling_group.add_argument(
+        "--stratified-sampling-mode",
+        type=str,
+        default="disabled",
+        choices=["full", "train_only", "disabled"],
+        help="Stratified sampling mode: 'full' (before split), 'train_only' (after k-fold split, k-fold compatible), 'disabled' (default)",
+    )
+    sampling_group.add_argument(
+        "--stratified-years",
+        type=float,
+        default=3.0,
+        help="Total years of data to sample (default: 3.0)",
+    )
+    sampling_group.add_argument(
+        "--stratified-periods",
+        type=int,
+        default=3,
+        help="Number of periods to sample from (default: 3)",
+    )
+    sampling_group.add_argument(
+        "--stratified-strategy",
+        type=str,
+        default="distributed",
+        choices=["distributed", "recent", "edges"],
+        help="Sampling strategy: distributed, recent, edges (default: distributed)",
+    )
+
     # Model arguments
     model_group = parser.add_argument_group("model", "Model architecture")
     model_group.add_argument(
@@ -607,6 +643,10 @@ def parse_args() -> Config:
             source_type=args.source_type,
             data_dir=args.data_dir,
             features=features,
+            stratified_sampling_mode=args.stratified_sampling_mode,
+            stratified_years=args.stratified_years,
+            stratified_periods=args.stratified_periods,
+            stratified_strategy=args.stratified_strategy,
         ),
         model=ModelConfig(
             model_type=args.model,

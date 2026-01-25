@@ -238,8 +238,8 @@ class TestConfigurableQuantiles(unittest.TestCase):
         """Test default crossing penalty weight."""
         config = ModelConfig(model_type="MLP", use_distributional=True)
 
-        # Default should be 0.1
-        self.assertEqual(config.crossing_penalty_weight, 0.1)
+        # Default is 1.0 (increased from 0.1 for better quantile ordering)
+        self.assertEqual(config.crossing_penalty_weight, 1.0)
 
     def test_custom_crossing_penalty_weight(self):
         """Test custom crossing penalty weight."""

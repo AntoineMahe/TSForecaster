@@ -7,7 +7,7 @@ while reducing dataset size for faster experimentation.
 """
 
 from datetime import datetime, timedelta
-from typing import List, Tuple
+from typing import List, Tuple, Callable
 import pandas as pd
 import logging
 
@@ -155,3 +155,37 @@ def get_time_windows(
         current = window_end
 
     return windows
+
+
+def create_stratified_train_sampler(
+    n_years_total: float = 3.0, n_periods: int = 3, strategy: str = "distributed"
+) -> Callable[[pd.DataFrame], pd.DataFrame]:
+    """
+    Create a stratified sampling function for use as train_transform in k-fold splitting.
+
+    This factory returns a callable that can be passed to KFoldSplitter.split_dataframe()
+    to apply stratified sampling only to training data, preserving contiguous val/test periods.
+
+    Args:
+        n_years_total: Total years of data to sample (default: 3.0)
+        n_periods: Number of periods to sample from (default: 3)
+        strategy: Sampling strategy: 'distributed', 'recent', 'edges' (default: 'distributed')
+
+    Returns:
+        Callable[[pd.DataFrame], pd.DataFrame] that applies stratified sampling
+
+    Example:
+        >>> # Create sampler for 3 years from 3 distributed periods
+        >>> sampler = create_stratified_train_sampler(n_years_total=3.0, n_periods=3)
+        >>> # Use with KFoldSplitter
+        >>> kfold = KFoldSplitter(n_folds=5, test_idx=4, val_idx=3)
+        >>> train_df, val_df, test_df = kfold.split_dataframe(df, train_transform=sampler)
+    """
+
+    def sampler(df: pd.DataFrame) -> pd.DataFrame:
+        """Apply stratified time sampling to DataFrame."""
+        return stratified_time_sampling(
+            df, n_years_total=n_years_total, n_periods=n_periods, strategy=strategy
+        )
+
+    return sampler

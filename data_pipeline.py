@@ -9,9 +9,8 @@ import numpy as np
 import pandas as pd
 import logging
 from typing import Tuple, Optional, List
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from database.dbmanager import DBManager, get_training_data
 from data_sources import DataSource, DataSourceFactory
 from kfold import KFoldSplitter
 
@@ -62,7 +61,7 @@ class TimeSeriesDataPipeline:
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
         test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None
+        val_idx: Optional[int] = None,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Load and split data using the configured data source.
@@ -80,7 +79,9 @@ class TimeSeriesDataPipeline:
 
         # Get time range if not specified
         if start_time is None or end_time is None:
-            first_time, last_time = self.data_source.get_time_range(self.config.data.product)
+            first_time, last_time = self.data_source.get_time_range(
+                self.config.data.product
+            )
             start_time = start_time or first_time
             end_time = end_time or last_time
 
@@ -88,6 +89,64 @@ class TimeSeriesDataPipeline:
 
         # Load full data
         df = self.data_source.load_data(self.config.data.product, start_time, end_time)
+
+        # Determine stratified sampling mode
+        # Priority: new stratified_sampling_mode > legacy use_stratified_sampling
+        sampling_mode = getattr(
+            self.config.data, "stratified_sampling_mode", "disabled"
+        )
+        use_legacy_flag = getattr(self.config.data, "use_stratified_sampling", False)
+        use_kfold = getattr(self.config.data, "use_kfold", False)
+
+        # Backward compatibility: legacy flag maps to 'full' mode
+        if sampling_mode == "disabled" and use_legacy_flag:
+            sampling_mode = "full"
+            self.logger.warning(
+                "DEPRECATED: use_stratified_sampling=True detected. "
+                "Please migrate to stratified_sampling_mode='train_only' for k-fold compatibility."
+            )
+
+        # Get sampling parameters
+        n_years = getattr(self.config.data, "stratified_years", 3.0)
+        n_periods = getattr(self.config.data, "stratified_periods", 3)
+        strategy = getattr(self.config.data, "stratified_strategy", "distributed")
+
+        # Handle mode-based stratified sampling
+        train_transform = None
+
+        if sampling_mode == "full":
+            if use_kfold:
+                # Auto-switch to train_only mode with warning
+                self.logger.warning(
+                    "⚠️  stratified_sampling_mode='full' with k-fold enabled. "
+                    "Auto-switching to 'train_only' mode to preserve val/test contiguity. "
+                    "Set stratified_sampling_mode='train_only' explicitly to silence this warning."
+                )
+                sampling_mode = "train_only"
+            else:
+                # Apply to entire dataset before splitting (original behavior)
+                from utils.data_sampling import stratified_time_sampling
+
+                self.logger.info(
+                    f"Applying stratified sampling (full mode): {n_years} years from {n_periods} periods "
+                    f"(strategy: {strategy})"
+                )
+                df = stratified_time_sampling(
+                    df, n_years_total=n_years, n_periods=n_periods, strategy=strategy
+                )
+                self.logger.info(f"After stratified sampling: {len(df):,} rows")
+
+        if sampling_mode == "train_only":
+            # Create transform to apply stratified sampling to training data only
+            from utils.data_sampling import create_stratified_train_sampler
+
+            train_transform = create_stratified_train_sampler(
+                n_years_total=n_years, n_periods=n_periods, strategy=strategy
+            )
+            self.logger.info(
+                f"Stratified sampling (train_only mode): {n_years} years from {n_periods} periods "
+                f"(strategy: {strategy}) - applied to training data only, preserving val/test contiguity"
+            )
 
         # Choose splitting strategy
         if self.config.data.use_kfold:
@@ -100,11 +159,15 @@ class TimeSeriesDataPipeline:
 
             kfold_splitter = KFoldSplitter(
                 n_folds=self.config.data.n_folds,
-                test_idx=test_idx if test_idx is not None else self.config.data.test_idx,
-                val_idx=val_idx if val_idx is not None else self.config.data.val_idx
+                test_idx=test_idx
+                if test_idx is not None
+                else self.config.data.test_idx,
+                val_idx=val_idx if val_idx is not None else self.config.data.val_idx,
             )
 
-            train_df, val_df, test_df = kfold_splitter.split_dataframe(df)
+            train_df, val_df, test_df = kfold_splitter.split_dataframe(
+                df, train_transform=train_transform
+            )
 
         else:
             # Ratio-based splitting (default)
@@ -119,16 +182,20 @@ class TimeSeriesDataPipeline:
                 df,
                 train_ratio=self.config.data.train_ratio,
                 val_ratio=self.config.data.val_ratio,
-                test_ratio=self.config.data.test_ratio
+                test_ratio=self.config.data.test_ratio,
             )
+            # Apply train_transform for non-kfold case too
+            if train_transform is not None:
+                original_train_len = len(train_df)
+                train_df = train_transform(train_df)
+                self.logger.info(
+                    f"Applied train_transform: {original_train_len} -> {len(train_df)} samples"
+                )
 
         return train_df, val_df, test_df
 
     def normalize_data(
-        self,
-        train_df: pd.DataFrame,
-        val_df: pd.DataFrame,
-        test_df: pd.DataFrame
+        self, train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Normalize data using training set statistics.
@@ -173,9 +240,7 @@ class TimeSeriesDataPipeline:
         return train_norm, val_norm, test_norm
 
     def create_windows(
-        self,
-        data: np.ndarray,
-        target_indices: List[int]
+        self, data: np.ndarray, target_indices: List[int]
     ) -> Tuple[np.ndarray, np.ndarray]:
         """
         Create sliding windows for time-series forecasting.
@@ -207,12 +272,12 @@ class TimeSeriesDataPipeline:
 
         for i in range(num_samples):
             # Input window (all features)
-            X[i] = data[i:i + sequence_length]
+            X[i] = data[i : i + sequence_length]
 
             # Target window (selected features)
             y[i] = data[
-                i + sequence_length:i + sequence_length + forecast_horizon,
-                target_indices
+                i + sequence_length : i + sequence_length + forecast_horizon,
+                target_indices,
             ]
 
         self.logger.info(
@@ -223,11 +288,7 @@ class TimeSeriesDataPipeline:
         return X, y
 
     def create_dataset(
-        self,
-        X: np.ndarray,
-        y: np.ndarray,
-        batch_size: int,
-        shuffle: bool = False
+        self, X: np.ndarray, y: np.ndarray, batch_size: int, shuffle: bool = False
     ) -> tf.data.Dataset:
         """
         Create tf.data.Dataset from numpy arrays.
@@ -257,7 +318,7 @@ class TimeSeriesDataPipeline:
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
         test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None
+        val_idx: Optional[int] = None,
     ) -> Tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
         """
         Complete pipeline: load data, normalize, create windows, and build datasets.
@@ -281,16 +342,20 @@ class TimeSeriesDataPipeline:
         )
 
         # Store timestamps for visualization (before windowing)
-        if 'time' in train_df.columns:
-            self.train_timestamps = train_df['time'].values
-            self.val_timestamps = val_df['time'].values
-            self.test_timestamps = test_df['time'].values
-        elif train_df.index.name == 'time' or isinstance(train_df.index[0], (pd.Timestamp, datetime)):
+        if "time" in train_df.columns:
+            self.train_timestamps = train_df["time"].values
+            self.val_timestamps = val_df["time"].values
+            self.test_timestamps = test_df["time"].values
+        elif train_df.index.name == "time" or isinstance(
+            train_df.index[0], (pd.Timestamp, datetime)
+        ):
             self.train_timestamps = train_df.index.values
             self.val_timestamps = val_df.index.values
             self.test_timestamps = test_df.index.values
         else:
-            self.logger.warning("No timestamps found in data - visualizations will use step indices")
+            self.logger.warning(
+                "No timestamps found in data - visualizations will use step indices"
+            )
 
         # 2. Normalize
         train_norm, val_norm, test_norm = self.normalize_data(train_df, val_df, test_df)
@@ -310,19 +375,13 @@ class TimeSeriesDataPipeline:
 
         # 5. Create tf.data.Datasets
         train_dataset = self.create_dataset(
-            X_train, y_train,
-            batch_size=self.config.training.batch_size,
-            shuffle=True
+            X_train, y_train, batch_size=self.config.training.batch_size, shuffle=True
         )
         val_dataset = self.create_dataset(
-            X_val, y_val,
-            batch_size=self.config.training.batch_size,
-            shuffle=False
+            X_val, y_val, batch_size=self.config.training.batch_size, shuffle=False
         )
         test_dataset = self.create_dataset(
-            X_test, y_test,
-            batch_size=self.config.training.batch_size,
-            shuffle=False
+            X_test, y_test, batch_size=self.config.training.batch_size, shuffle=False
         )
 
         self.logger.info("=" * 70)
@@ -345,4 +404,7 @@ class TimeSeriesDataPipeline:
         if self.feature_mean is None or self.feature_std is None:
             raise ValueError("Must normalize data first before denormalizing")
 
-        return normalized_data * self.feature_std[feature_idx] + self.feature_mean[feature_idx]
+        return (
+            normalized_data * self.feature_std[feature_idx]
+            + self.feature_mean[feature_idx]
+        )

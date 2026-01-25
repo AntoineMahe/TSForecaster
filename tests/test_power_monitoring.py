@@ -6,17 +6,14 @@ Tests GPU/CPU metrics collection, energy tracking, and integration with training
 """
 
 import sys
-import os
 from pathlib import Path
 import unittest
 import time
-import tempfile
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from monitoring.power_metrics import PowerMetrics
-from prometheus_client import CollectorRegistry
+from monitoring.power_metrics import PowerMetrics  # noqa: E402
 
 
 class TestPowerMetrics(unittest.TestCase):
@@ -27,13 +24,10 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 1: PowerMetrics Initialization")
         print("=" * 70)
 
-        # Use custom registry for test isolation
-        registry = CollectorRegistry()
         power_metrics = PowerMetrics(
             experiment_name="test_experiment",
             model_type="MLP",
             product="test_product",
-            registry=registry
         )
 
         self.assertIsNotNone(power_metrics)
@@ -49,8 +43,7 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 2: GPU Metrics Collection")
         print("=" * 70)
 
-        registry = CollectorRegistry()
-        power_metrics = PowerMetrics(experiment_name="test_gpu", registry=registry)
+        power_metrics = PowerMetrics(experiment_name="test_gpu")
         gpu_metrics = power_metrics._get_gpu_metrics()
 
         print(f"✓ GPU metrics collected: {len(gpu_metrics)} GPUs found")
@@ -60,20 +53,22 @@ class TestPowerMetrics(unittest.TestCase):
                 print(f"  GPU {gpu_id}:")
                 print(f"    Power: {metrics['power_watts']:.1f} W")
                 print(f"    Utilization: {metrics['utilization']:.1f}%")
-                print(f"    Memory: {metrics['memory_used_mb']:.0f} / {metrics['memory_total_mb']:.0f} MB")
+                print(
+                    f"    Memory: {metrics['memory_used_mb']:.0f} / {metrics['memory_total_mb']:.0f} MB"
+                )
                 print(f"    Temperature: {metrics['temperature']:.1f}°C")
 
                 # Validate metrics structure
-                self.assertIn('power_watts', metrics)
-                self.assertIn('utilization', metrics)
-                self.assertIn('memory_used_mb', metrics)
-                self.assertIn('memory_total_mb', metrics)
-                self.assertIn('temperature', metrics)
+                self.assertIn("power_watts", metrics)
+                self.assertIn("utilization", metrics)
+                self.assertIn("memory_used_mb", metrics)
+                self.assertIn("memory_total_mb", metrics)
+                self.assertIn("temperature", metrics)
 
                 # Validate reasonable values
-                self.assertGreaterEqual(metrics['power_watts'], 0)
-                self.assertGreaterEqual(metrics['utilization'], 0)
-                self.assertLessEqual(metrics['utilization'], 100)
+                self.assertGreaterEqual(metrics["power_watts"], 0)
+                self.assertGreaterEqual(metrics["utilization"], 0)
+                self.assertLessEqual(metrics["utilization"], 100)
         else:
             print("  (No GPUs detected - nvidia-smi not available)")
 
@@ -82,33 +77,31 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 3: CPU Metrics Collection")
         print("=" * 70)
 
-        registry = CollectorRegistry()
-        power_metrics = PowerMetrics(experiment_name="test_cpu", registry=registry)
+        power_metrics = PowerMetrics(experiment_name="test_cpu")
         cpu_metrics = power_metrics._get_cpu_metrics()
 
-        print(f"✓ CPU metrics collected")
+        print("✓ CPU metrics collected")
         print(f"  Number of cores: {len(cpu_metrics['per_core_utilization'])}")
         print(f"  Average utilization: {cpu_metrics['avg_utilization']:.1f}%")
         print(f"  Estimated power: {cpu_metrics['power_watts']:.1f} W")
 
         # Validate metrics structure
-        self.assertIn('per_core_utilization', cpu_metrics)
-        self.assertIn('avg_utilization', cpu_metrics)
-        self.assertIn('power_watts', cpu_metrics)
+        self.assertIn("per_core_utilization", cpu_metrics)
+        self.assertIn("avg_utilization", cpu_metrics)
+        self.assertIn("power_watts", cpu_metrics)
 
         # Validate reasonable values
-        self.assertGreater(len(cpu_metrics['per_core_utilization']), 0)
-        self.assertGreaterEqual(cpu_metrics['avg_utilization'], 0)
-        self.assertLessEqual(cpu_metrics['avg_utilization'], 100)
-        self.assertGreaterEqual(cpu_metrics['power_watts'], 0)
+        self.assertGreater(len(cpu_metrics["per_core_utilization"]), 0)
+        self.assertGreaterEqual(cpu_metrics["avg_utilization"], 0)
+        self.assertLessEqual(cpu_metrics["avg_utilization"], 100)
+        self.assertGreaterEqual(cpu_metrics["power_watts"], 0)
 
     def test_monitoring_start_stop(self):
         """Test starting and stopping power monitoring."""
         print("\nTest 4: Monitoring Start/Stop")
         print("=" * 70)
 
-        registry = CollectorRegistry()
-        power_metrics = PowerMetrics(experiment_name="test_monitoring", registry=registry)
+        power_metrics = PowerMetrics(experiment_name="test_monitoring")
 
         # Start monitoring
         power_metrics.start_monitoring()
@@ -129,11 +122,9 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 5: Energy Tracking")
         print("=" * 70)
 
-        registry = CollectorRegistry()
         power_metrics = PowerMetrics(
             experiment_name="test_energy",
             update_interval=0.5,  # Fast updates for test
-            registry=registry
         )
 
         # Start monitoring
@@ -155,8 +146,7 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 6: Samples Processed Tracking")
         print("=" * 70)
 
-        registry = CollectorRegistry()
-        power_metrics = PowerMetrics(experiment_name="test_samples", registry=registry)
+        power_metrics = PowerMetrics(experiment_name="test_samples")
         power_metrics.start_monitoring()
 
         # Simulate processing batches
@@ -167,7 +157,9 @@ class TestPowerMetrics(unittest.TestCase):
         power_metrics.stop_monitoring()
 
         # Get total samples
-        total_samples = power_metrics.total_samples_processed.labels(**power_metrics.labels)._value.get()
+        total_samples = power_metrics.total_samples_processed.labels(
+            **power_metrics.labels
+        )._value.get()
         self.assertEqual(total_samples, 320)  # 10 batches × 32 samples
 
         print(f"✓ Total samples processed: {total_samples}")
@@ -182,8 +174,7 @@ class TestPowerMetrics(unittest.TestCase):
         print("\nTest 7: Power Report Generation")
         print("=" * 70)
 
-        registry = CollectorRegistry()
-        power_metrics = PowerMetrics(experiment_name="test_report", registry=registry)
+        power_metrics = PowerMetrics(experiment_name="test_report")
         power_metrics.start_monitoring()
 
         # Simulate some work
@@ -197,12 +188,12 @@ class TestPowerMetrics(unittest.TestCase):
         report = power_metrics.get_power_report()
 
         # Validate report structure
-        self.assertIn('experiment', report)
-        self.assertIn('duration_hours', report)
-        self.assertIn('cumulative_energy_kwh', report)
-        self.assertIn('gpu', report)
-        self.assertIn('cpu', report)
-        self.assertIn('efficiency', report)
+        self.assertIn("experiment", report)
+        self.assertIn("duration_hours", report)
+        self.assertIn("cumulative_energy_kwh", report)
+        self.assertIn("gpu", report)
+        self.assertIn("cpu", report)
+        self.assertIn("efficiency", report)
 
         print("✓ Power report generated successfully")
         print(f"  Experiment: {report['experiment']}")
@@ -236,6 +227,6 @@ def run_tests():
     return result.wasSuccessful()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     success = run_tests()
     sys.exit(0 if success else 1)

@@ -5,11 +5,17 @@ These tests verify that metrics match the weighted loss used for training,
 ensuring reliable monitoring and early stopping.
 """
 
-import pytest
-import tensorflow as tf
+import sys
 from pathlib import Path
-from grad_trainer import GRADTrainer
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+
+# Add project root to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+import pytest  # noqa: E402
+import tensorflow as tf  # noqa: E402
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig  # noqa: E402
+from grad_trainer import GRADTrainer  # noqa: E402
 
 
 class TestGRADWeightedMetrics:
