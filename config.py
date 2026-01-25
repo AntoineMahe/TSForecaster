@@ -113,16 +113,20 @@ class ModelConfig:
     activation: str = "relu"
 
     # LSTM/GRU specific
-    lstm_units: Optional[List[int]] = None  # LSTM/GRU hidden state sizes
+    lstm_units: List[int] = field(
+        default_factory=lambda: [64, 32]
+    )  # LSTM/GRU hidden state sizes (defaults to [64, 32])
     recurrent_dropout: float = 0.0
 
     # CNN specific
-    conv_filters: Optional[List[int]] = None  # CNN filter counts [32, 64, 128] default
+    conv_filters: List[int] = field(
+        default_factory=lambda: [32, 64, 128]
+    )  # CNN filter counts (default: [32, 64, 128])
     kernel_size: int = 3
     pool_size: int = 2
-    kernel_sizes: Optional[
-        List[int]
-    ] = None  # MHCNN: multiple kernel sizes [3,4,5,6] default
+    kernel_sizes: List[int] = field(
+        default_factory=lambda: [3, 4, 5, 6]
+    )  # MHCNN: multiple kernel sizes (default: [3,4,5,6])
 
     # Attention specific
     attention_dim: int = 64
@@ -504,6 +508,13 @@ def parse_args() -> Config:
         "--model", type=str, required=True, help="Model type (MLP, LSTM, CNN, etc.)"
     )
     model_group.add_argument("--hidden-units", type=int, nargs="+", default=[64, 32])
+    model_group.add_argument(
+        "--lstm-units",
+        type=int,
+        nargs="+",
+        default=[64, 32],
+        help="LSTM/RNN hidden state sizes (default: [64, 32])",
+    )
     model_group.add_argument("--dropout", type=float, default=0.1)
     model_group.add_argument("--activation", type=str, default="relu")
 
@@ -651,6 +662,7 @@ def parse_args() -> Config:
         model=ModelConfig(
             model_type=args.model,
             hidden_units=args.hidden_units,
+            lstm_units=args.lstm_units,
             dropout=args.dropout,
             activation=args.activation,
             use_distributional=args.use_distributional,

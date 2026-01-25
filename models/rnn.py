@@ -49,7 +49,15 @@ class RNN(BaseForecaster):
     suggesting that the gating mechanisms are beneficial.
     """
 
-    def __init__(self, config, output_dim=1, name='RNN', stateful=False, batch_size=None, **kwargs):
+    def __init__(
+        self,
+        config,
+        output_dim=1,
+        name="RNN",
+        stateful=False,
+        batch_size=None,
+        **kwargs,
+    ):
         """
         Initialize Simple RNN model.
 
@@ -72,9 +80,10 @@ class RNN(BaseForecaster):
         self.stateful = stateful
         self.batch_size = batch_size
 
-        # RNN configuration (reuses lstm_units config for consistency)
-        self.rnn_units = getattr(config.model, 'lstm_units', [64, 32])
-        self.recurrent_dropout = getattr(config.model, 'recurrent_dropout', 0.0)
+        # RNN configuration - reuses lstm_units config for consistency
+        # lstm_units should have default in config.py
+        self.rnn_units = config.model.lstm_units
+        self.recurrent_dropout = config.model.recurrent_dropout
 
         # Validate stateful configuration
         if self.stateful and self.batch_size is None:
@@ -84,7 +93,7 @@ class RNN(BaseForecaster):
         self.rnn_layers = []
         for i, units in enumerate(self.rnn_units):
             # Return sequences for all but last RNN layer
-            return_sequences = (i < len(self.rnn_units) - 1)
+            return_sequences = i < len(self.rnn_units) - 1
 
             # For stateful mode, need to specify batch_input_shape
             if self.stateful:
@@ -97,7 +106,7 @@ class RNN(BaseForecaster):
                         recurrent_dropout=0.0,
                         time_major=False,
                         unroll=False,
-                        name=f'rnn_{i}'
+                        name=f"rnn_{i}",
                     )
                 )
             else:
@@ -111,7 +120,7 @@ class RNN(BaseForecaster):
                         recurrent_dropout=0.0,  # Don't use recurrent dropout
                         time_major=False,
                         unroll=False,  # Don't unroll the RNN
-                        name=f'rnn_{i}'
+                        name=f"rnn_{i}",
                     )
                 )
 
@@ -119,8 +128,7 @@ class RNN(BaseForecaster):
             if config.model.dropout > 0 and i < len(self.rnn_units) - 1:
                 self.rnn_layers.append(
                     tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'rnn_dropout_{i}'
+                        config.model.dropout, name=f"rnn_dropout_{i}"
                     )
                 )
 
@@ -129,23 +137,17 @@ class RNN(BaseForecaster):
         for i, units in enumerate(config.model.hidden_units):
             self.dense_layers.append(
                 tf.keras.layers.Dense(
-                    units,
-                    activation=config.model.activation,
-                    name=f'dense_{i}'
+                    units, activation=config.model.activation, name=f"dense_{i}"
                 )
             )
             if config.model.dropout > 0:
                 self.dense_layers.append(
-                    tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'dropout_{i}'
-                    )
+                    tf.keras.layers.Dropout(config.model.dropout, name=f"dropout_{i}")
                 )
 
         # Output layer
         self.output_layer = tf.keras.layers.Dense(
-            self.forecast_horizon * self.output_dim,
-            name='output'
+            self.forecast_horizon * self.output_dim, name="output"
         )
 
         self.logger.info(
@@ -153,7 +155,8 @@ class RNN(BaseForecaster):
             f"units={self.rnn_units}, dense={config.model.hidden_units}, "
             f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
             f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
-            f"stateful={self.stateful}" + (f", batch_size={self.batch_size}" if self.stateful else "")
+            f"stateful={self.stateful}"
+            + (f", batch_size={self.batch_size}" if self.stateful else "")
         )
 
     def reset_states(self):
@@ -210,12 +213,14 @@ class RNN(BaseForecaster):
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'rnn_units': self.rnn_units,
-            'recurrent_dropout': self.recurrent_dropout,
-            'stateful': self.stateful,
-            'batch_size': self.batch_size,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "rnn_units": self.rnn_units,
+                "recurrent_dropout": self.recurrent_dropout,
+                "stateful": self.stateful,
+                "batch_size": self.batch_size,
+            }
+        )
         return config

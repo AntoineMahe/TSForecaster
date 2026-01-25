@@ -29,7 +29,7 @@ class Attention(BaseForecaster):
     Uses causal (masked) self-attention to prevent information leakage from future.
     """
 
-    def __init__(self, config, output_dim=1, name='Attention', **kwargs):
+    def __init__(self, config, output_dim=1, name="Attention", **kwargs):
         """
         Initialize Attention model.
 
@@ -47,27 +47,33 @@ class Attention(BaseForecaster):
         self.forecast_horizon = config.data.forecast_horizon
         self.sequence_length = config.data.sequence_length
 
-        # Attention configuration
-        self.attention_dim = getattr(config.model, 'attention_dim', 64)
+        # Attention configuration - default is defined in config.py
+        self.attention_dim = config.model.attention_dim
 
         # Embedding layer (project input features to attention dimension)
         self.embedding = tf.keras.layers.TimeDistributed(
             tf.keras.layers.Dense(self.attention_dim, use_bias=False, activation=None),
-            name='embedding'
+            name="embedding",
         )
 
         # Q/K/V projection layers
         self.query_proj = tf.keras.layers.TimeDistributed(
-            tf.keras.layers.Dense(self.attention_dim, activation=config.model.activation),
-            name='query_projection'
+            tf.keras.layers.Dense(
+                self.attention_dim, activation=config.model.activation
+            ),
+            name="query_projection",
         )
         self.key_proj = tf.keras.layers.TimeDistributed(
-            tf.keras.layers.Dense(self.attention_dim, activation=config.model.activation),
-            name='key_projection'
+            tf.keras.layers.Dense(
+                self.attention_dim, activation=config.model.activation
+            ),
+            name="key_projection",
         )
         self.value_proj = tf.keras.layers.TimeDistributed(
-            tf.keras.layers.Dense(self.attention_dim, activation=config.model.activation),
-            name='value_projection'
+            tf.keras.layers.Dense(
+                self.attention_dim, activation=config.model.activation
+            ),
+            name="value_projection",
         )
 
         # Feed-forward layers after attention
@@ -76,24 +82,19 @@ class Attention(BaseForecaster):
             self.dense_layers.append(
                 tf.keras.layers.TimeDistributed(
                     tf.keras.layers.Dense(
-                        units,
-                        activation=config.model.activation,
-                        name=f'dense_{i}'
+                        units, activation=config.model.activation, name=f"dense_{i}"
                     )
                 )
             )
             if config.model.dropout > 0:
                 self.dense_layers.append(
-                    tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'dropout_{i}'
-                    )
+                    tf.keras.layers.Dropout(config.model.dropout, name=f"dropout_{i}")
                 )
 
         # Output layer (applied to each time step)
         self.output_dense = tf.keras.layers.TimeDistributed(
             tf.keras.layers.Dense(self.output_dim, activation=None),
-            name='output_projection'
+            name="output_projection",
         )
 
         # Create causal mask (lower triangular matrix)
@@ -122,8 +123,8 @@ class Attention(BaseForecaster):
         # Create positional encoding
         position = np.arange(max_len, dtype=np.float32)[:, np.newaxis]
         div_term = np.exp(
-            np.arange(0, self.attention_dim, 2, dtype=np.float32) *
-            (-np.log(10000.0) / self.attention_dim)
+            np.arange(0, self.attention_dim, 2, dtype=np.float32)
+            * (-np.log(10000.0) / self.attention_dim)
         )
 
         encoding = np.zeros([max_len, self.attention_dim], np.float32)
@@ -132,7 +133,7 @@ class Attention(BaseForecaster):
 
         # Add positional encoding to embeddings
         encoding_tensor = tf.cast(encoding, dtype=tf.float32)
-        return embedded + encoding_tensor[:tf.shape(embedded)[1], :]
+        return embedded + encoding_tensor[: tf.shape(embedded)[1], :]
 
     def scaled_dot_product_attention(self, query, key, value, mask):
         """
@@ -186,7 +187,9 @@ class Attention(BaseForecaster):
         value = self.value_proj(pos_encoded)
 
         # Apply attention
-        attn_output = self.scaled_dot_product_attention(query, key, value, self.causal_mask)
+        attn_output = self.scaled_dot_product_attention(
+            query, key, value, self.causal_mask
+        )
 
         # Feed-forward layers
         x = attn_output
@@ -202,19 +205,23 @@ class Attention(BaseForecaster):
         if self.forecast_horizon == 1:
             outputs = all_predictions[:, -1:, :]  # (batch, 1, output_dim)
         else:
-            outputs = all_predictions[:, -self.forecast_horizon:, :]  # (batch, forecast_horizon, output_dim)
+            outputs = all_predictions[
+                :, -self.forecast_horizon :, :
+            ]  # (batch, forecast_horizon, output_dim)
 
         return outputs
 
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'attention_dim': self.attention_dim,
-            'sequence_length': self.sequence_length,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "attention_dim": self.attention_dim,
+                "sequence_length": self.sequence_length,
+            }
+        )
         return config
 
 
@@ -235,7 +242,9 @@ class MultiHeadAttention(BaseForecaster):
     Uses causal (masked) self-attention to prevent information leakage.
     """
 
-    def __init__(self, config, output_dim=1, num_heads=4, name='MultiHeadAttention', **kwargs):
+    def __init__(
+        self, config, output_dim=1, num_heads=4, name="MultiHeadAttention", **kwargs
+    ):
         """
         Initialize Multi-Head Attention model.
 
@@ -252,8 +261,8 @@ class MultiHeadAttention(BaseForecaster):
         self.sequence_length = config.data.sequence_length
         self.num_heads = num_heads
 
-        # Attention configuration
-        self.attention_dim = getattr(config.model, 'attention_dim', 64)
+        # Attention configuration - default should be in config.py
+        self.attention_dim = config.model.attention_dim
 
         # Ensure attention_dim is divisible by num_heads
         if self.attention_dim % self.num_heads != 0:
@@ -267,7 +276,7 @@ class MultiHeadAttention(BaseForecaster):
         # Embedding layer
         self.embedding = tf.keras.layers.TimeDistributed(
             tf.keras.layers.Dense(self.attention_dim, use_bias=False, activation=None),
-            name='embedding'
+            name="embedding",
         )
 
         # Q/K/V projection layers for each head
@@ -281,7 +290,7 @@ class MultiHeadAttention(BaseForecaster):
                     tf.keras.layers.Dense(
                         self.head_dim,
                         activation=config.model.activation,
-                        name=f'query_head_{h}'
+                        name=f"query_head_{h}",
                     )
                 )
             )
@@ -290,7 +299,7 @@ class MultiHeadAttention(BaseForecaster):
                     tf.keras.layers.Dense(
                         self.head_dim,
                         activation=config.model.activation,
-                        name=f'key_head_{h}'
+                        name=f"key_head_{h}",
                     )
                 )
             )
@@ -299,7 +308,7 @@ class MultiHeadAttention(BaseForecaster):
                     tf.keras.layers.Dense(
                         self.head_dim,
                         activation=config.model.activation,
-                        name=f'value_head_{h}'
+                        name=f"value_head_{h}",
                     )
                 )
             )
@@ -310,24 +319,19 @@ class MultiHeadAttention(BaseForecaster):
             self.dense_layers.append(
                 tf.keras.layers.TimeDistributed(
                     tf.keras.layers.Dense(
-                        units,
-                        activation=config.model.activation,
-                        name=f'dense_{i}'
+                        units, activation=config.model.activation, name=f"dense_{i}"
                     )
                 )
             )
             if config.model.dropout > 0:
                 self.dense_layers.append(
-                    tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'dropout_{i}'
-                    )
+                    tf.keras.layers.Dropout(config.model.dropout, name=f"dropout_{i}")
                 )
 
         # Output layer
         self.output_dense = tf.keras.layers.TimeDistributed(
             tf.keras.layers.Dense(self.output_dim, activation=None),
-            name='output_projection'
+            name="output_projection",
         )
 
         # Create causal mask
@@ -355,8 +359,8 @@ class MultiHeadAttention(BaseForecaster):
         """
         position = np.arange(max_len, dtype=np.float32)[:, np.newaxis]
         div_term = np.exp(
-            np.arange(0, self.attention_dim, 2, dtype=np.float32) *
-            (-np.log(10000.0) / self.attention_dim)
+            np.arange(0, self.attention_dim, 2, dtype=np.float32)
+            * (-np.log(10000.0) / self.attention_dim)
         )
 
         encoding = np.zeros([max_len, self.attention_dim], np.float32)
@@ -364,7 +368,7 @@ class MultiHeadAttention(BaseForecaster):
         encoding[:, 1::2] = np.cos(position * div_term)
 
         encoding_tensor = tf.cast(encoding, dtype=tf.float32)
-        return embedded + encoding_tensor[:tf.shape(embedded)[1], :]
+        return embedded + encoding_tensor[: tf.shape(embedded)[1], :]
 
     def scaled_dot_product_attention(self, query, key, value, mask):
         """
@@ -420,7 +424,9 @@ class MultiHeadAttention(BaseForecaster):
             value = self.value_projs[h](pos_encoded)
 
             # Apply attention for this head
-            head_attn = self.scaled_dot_product_attention(query, key, value, self.causal_mask)
+            head_attn = self.scaled_dot_product_attention(
+                query, key, value, self.causal_mask
+            )
             head_outputs.append(head_attn)
 
         # Concatenate all heads: (batch, sequence_length, attention_dim)
@@ -438,19 +444,21 @@ class MultiHeadAttention(BaseForecaster):
         if self.forecast_horizon == 1:
             outputs = all_predictions[:, -1:, :]  # (batch, 1, output_dim)
         else:
-            outputs = all_predictions[:, -self.forecast_horizon:, :]
+            outputs = all_predictions[:, -self.forecast_horizon :, :]
 
         return outputs
 
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'attention_dim': self.attention_dim,
-            'sequence_length': self.sequence_length,
-            'num_heads': self.num_heads,
-            'head_dim': self.head_dim,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "attention_dim": self.attention_dim,
+                "sequence_length": self.sequence_length,
+                "num_heads": self.num_heads,
+                "head_dim": self.head_dim,
+            }
+        )
         return config

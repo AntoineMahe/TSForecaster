@@ -35,6 +35,7 @@ UNIT_TEST_FILES = [
     # Core functionality
     "tests/test_config_unit.py",
     "tests/test_models_unit.py",
+    "tests/test_model_defaults.py",  # BUG-007 non-regression tests
     "tests/test_trainer_unit.py",
     "tests/test_utils.py",
     "tests/test_model_registry.py",

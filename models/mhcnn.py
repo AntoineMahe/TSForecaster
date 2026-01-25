@@ -38,7 +38,7 @@ class MHCNN(BaseForecaster):
     Trade-off: More parameters and slower inference than simple CNN.
     """
 
-    def __init__(self, config, output_dim=1, name='MHCNN', **kwargs):
+    def __init__(self, config, output_dim=1, name="MHCNN", **kwargs):
         """
         Initialize Multi-Head CNN model.
 
@@ -57,10 +57,9 @@ class MHCNN(BaseForecaster):
         self.output_dim = output_dim
         self.forecast_horizon = config.data.forecast_horizon
 
-        # Multi-head configuration
-        # Use config values if provided, otherwise use model-specific defaults
-        self.kernel_sizes = config.model.kernel_sizes if config.model.kernel_sizes is not None else [3, 4, 5, 6]
-        self.conv_filters = config.model.conv_filters if config.model.conv_filters is not None else [32]
+        # Multi-head configuration - defaults should be in config.py
+        self.kernel_sizes = config.model.kernel_sizes
+        self.conv_filters = config.model.conv_filters
         self.pool_size = config.model.pool_size
 
         # Build multiple heads (one per kernel size)
@@ -75,8 +74,8 @@ class MHCNN(BaseForecaster):
                         filters=filters,
                         kernel_size=kernel_size,
                         activation=config.model.activation,
-                        padding='same',
-                        name=f'head_k{kernel_size}_conv_{i}'
+                        padding="same",
+                        name=f"head_k{kernel_size}_conv_{i}",
                     )
                 )
 
@@ -85,43 +84,37 @@ class MHCNN(BaseForecaster):
                     head_layers.append(
                         tf.keras.layers.MaxPooling1D(
                             pool_size=self.pool_size,
-                            padding='same',
-                            name=f'head_k{kernel_size}_pool_{i}'
+                            padding="same",
+                            name=f"head_k{kernel_size}_pool_{i}",
                         )
                     )
 
             # Flatten each head's output
             head_layers.append(
-                tf.keras.layers.Flatten(name=f'head_k{kernel_size}_flatten')
+                tf.keras.layers.Flatten(name=f"head_k{kernel_size}_flatten")
             )
 
             self.heads.append(head_layers)
 
         # Concatenation layer
-        self.concat = tf.keras.layers.Concatenate(name='concat_heads')
+        self.concat = tf.keras.layers.Concatenate(name="concat_heads")
 
         # Dense decoder layers
         self.dense_layers = []
         for i, units in enumerate(config.model.hidden_units):
             self.dense_layers.append(
                 tf.keras.layers.Dense(
-                    units,
-                    activation=config.model.activation,
-                    name=f'dense_{i}'
+                    units, activation=config.model.activation, name=f"dense_{i}"
                 )
             )
             if config.model.dropout > 0:
                 self.dense_layers.append(
-                    tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'dropout_{i}'
-                    )
+                    tf.keras.layers.Dropout(config.model.dropout, name=f"dropout_{i}")
                 )
 
         # Output layer
         self.output_layer = tf.keras.layers.Dense(
-            self.forecast_horizon * self.output_dim,
-            name='output'
+            self.forecast_horizon * self.output_dim, name="output"
         )
 
         self.logger.info(
@@ -169,11 +162,13 @@ class MHCNN(BaseForecaster):
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'kernel_sizes': self.kernel_sizes,
-            'conv_filters': self.conv_filters,
-            'pool_size': self.pool_size,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "kernel_sizes": self.kernel_sizes,
+                "conv_filters": self.conv_filters,
+                "pool_size": self.pool_size,
+            }
+        )
         return config
