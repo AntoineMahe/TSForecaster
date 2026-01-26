@@ -18,9 +18,9 @@ import shutil
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import tensorflow as tf
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import MLP, CNN, LSTM, GRU, Attention
+import tensorflow as tf  # noqa: E402
+from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from models import MLP, CNN, LSTM, GRU, Attention  # noqa: E402
 
 
 class TestGPUAvailability(unittest.TestCase):
@@ -28,13 +28,13 @@ class TestGPUAvailability(unittest.TestCase):
 
     def test_gpu_available(self):
         """Test that GPU is available."""
-        gpus = tf.config.list_physical_devices('GPU')
+        gpus = tf.config.list_physical_devices("GPU")
         self.assertGreater(len(gpus), 0, "No GPU found - these tests require GPU")
         print(f"\n✅ Found {len(gpus)} GPU(s): {gpus}")
 
     def test_gpu_memory_growth(self):
         """Test GPU memory growth is enabled."""
-        gpus = tf.config.list_physical_devices('GPU')
+        gpus = tf.config.list_physical_devices("GPU")
         if gpus:
             # This should not raise an error
             for gpu in gpus:
@@ -48,7 +48,7 @@ class TestModelsOnGPU(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Setup GPU memory growth."""
-        gpus = tf.config.list_physical_devices('GPU')
+        gpus = tf.config.list_physical_devices("GPU")
         if gpus:
             try:
                 for gpu in gpus:
@@ -70,48 +70,54 @@ class TestModelsOnGPU(unittest.TestCase):
     def test_mlp_on_gpu(self):
         """Test MLP forward pass on GPU."""
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=12, forecast_horizon=1),
-            model=ModelConfig(model_type='MLP', hidden_units=[64, 32]),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=12, forecast_horizon=1
+            ),
+            model=ModelConfig(model_type="MLP", hidden_units=[64, 32]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
+        with tf.device("/GPU:0"):
             model = MLP(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 12, 5))
             output = model(x, training=False)
 
             # Verify output is on GPU
-            self.assertTrue(output.device.endswith('GPU:0'))
-            self.assertEqual(output.shape, (4, 1, 1))
+            self.assertTrue(output.device.endswith("GPU:0"))
+            self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
             print("✅ MLP works on GPU")
 
     def test_cnn_on_gpu(self):
         """Test CNN forward pass on GPU."""
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
-            model=ModelConfig(model_type='CNN', conv_filters=[32, 64], hidden_units=[32]),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+            ),
+            model=ModelConfig(
+                model_type="CNN", conv_filters=[32, 64], hidden_units=[32]
+            ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
+        with tf.device("/GPU:0"):
             model = CNN(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
             output = model(x, training=False)
 
-            self.assertTrue(output.device.endswith('GPU:0'))
-            self.assertEqual(output.shape, (4, 1, 1))
+            self.assertTrue(output.device.endswith("GPU:0"))
+            self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
             print("✅ CNN works on GPU")
 
     def test_lstm_on_gpu(self):
@@ -121,35 +127,37 @@ class TestModelsOnGPU(unittest.TestCase):
         to maintain cuDNN compatibility for GPU acceleration.
         """
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+            ),
             model=ModelConfig(
-                model_type='LSTM',
+                model_type="LSTM",
                 lstm_units=[64, 32],
                 hidden_units=[32],
                 dropout=0.0,  # No dropout for cuDNN compatibility
-                recurrent_dropout=0.0
+                recurrent_dropout=0.0,
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
+        with tf.device("/GPU:0"):
             model = LSTM(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
 
             # Test inference
             output = model(x, training=False)
-            self.assertTrue(output.device.endswith('GPU:0'))
-            self.assertEqual(output.shape, (4, 1, 1))
+            self.assertTrue(output.device.endswith("GPU:0"))
+            self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
 
             # Test training mode (uses cuDNN)
             output_train = model(x, training=True)
-            self.assertEqual(output_train.shape, (4, 1, 1))
+            self.assertEqual(output_train.shape, (4, 1, config.data.get_num_outputs()))
 
             print("✅ LSTM works on GPU with cuDNN")
 
@@ -160,89 +168,91 @@ class TestModelsOnGPU(unittest.TestCase):
         to maintain cuDNN compatibility for GPU acceleration.
         """
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+            ),
             model=ModelConfig(
-                model_type='GRU',
+                model_type="GRU",
                 lstm_units=[64, 32],
                 hidden_units=[32],
                 dropout=0.0,
-                recurrent_dropout=0.0
+                recurrent_dropout=0.0,
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
+        with tf.device("/GPU:0"):
             model = GRU(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
 
             # Test inference
             output = model(x, training=False)
-            self.assertTrue(output.device.endswith('GPU:0'))
-            self.assertEqual(output.shape, (4, 1, 1))
+            self.assertTrue(output.device.endswith("GPU:0"))
+            self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
 
             # Test training mode (uses cuDNN)
             output_train = model(x, training=True)
-            self.assertEqual(output_train.shape, (4, 1, 1))
+            self.assertEqual(output_train.shape, (4, 1, config.data.get_num_outputs()))
 
             print("✅ GRU works on GPU with cuDNN")
 
     def test_attention_on_gpu(self):
         """Test Attention forward pass on GPU."""
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+            ),
             model=ModelConfig(
-                model_type='Attention',
-                attention_dim=64,
-                hidden_units=[32]
+                model_type="Attention", attention_dim=64, hidden_units=[32]
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
+        with tf.device("/GPU:0"):
             model = Attention(config, output_dim=config.data.get_num_outputs())
             x = tf.random.normal((4, 24, 5))
             output = model(x, training=False)
 
-            self.assertTrue(output.device.endswith('GPU:0'))
-            self.assertEqual(output.shape, (4, 1, 1))
+            self.assertTrue(output.device.endswith("GPU:0"))
+            self.assertEqual(output.shape, (4, 1, config.data.get_num_outputs()))
             print("✅ Attention works on GPU")
 
     def test_gradient_computation_on_gpu(self):
         """Test that gradients can be computed on GPU."""
         # Use CNN instead of LSTM to avoid cuDNN issues
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
+            data=DataConfig(
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+            ),
             model=ModelConfig(
-                model_type='CNN',
-                conv_filters=[32, 64],
-                hidden_units=[32],
-                dropout=0.0
+                model_type="CNN", conv_filters=[32, 64], hidden_units=[32], dropout=0.0
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        with tf.device('/GPU:0'):
-            model = CNN(config, output_dim=config.data.get_num_outputs())
+        with tf.device("/GPU:0"):
+            num_outputs = config.data.get_num_outputs()
+            model = CNN(config, output_dim=num_outputs)
             x = tf.random.normal((4, 24, 5))
-            y_true = tf.random.normal((4, 1, 1))
+            y_true = tf.random.normal((4, 1, num_outputs))
 
             with tf.GradientTape() as tape:
                 y_pred = model(x, training=True)
@@ -253,45 +263,46 @@ class TestModelsOnGPU(unittest.TestCase):
             # Verify gradients exist and are on GPU
             for grad in gradients:
                 self.assertIsNotNone(grad)
-                self.assertTrue(grad.device.endswith('GPU:0'))
+                self.assertTrue(grad.device.endswith("GPU:0"))
 
             print("✅ Gradient computation works on GPU")
 
     def test_mixed_precision(self):
         """Test mixed precision training on GPU."""
         # Enable mixed precision
-        policy = tf.keras.mixed_precision.Policy('mixed_float16')
+        policy = tf.keras.mixed_precision.Policy("mixed_float16")
         tf.keras.mixed_precision.set_global_policy(policy)
 
         try:
             config = Config(
-                data=DataConfig(product='btc_eur_5m', sequence_length=24, forecast_horizon=1),
+                data=DataConfig(
+                    product="btc_eur_5m", sequence_length=24, forecast_horizon=1
+                ),
                 model=ModelConfig(
-                    model_type='CNN',
-                    conv_filters=[32, 64],
-                    hidden_units=[32]
+                    model_type="CNN", conv_filters=[32, 64], hidden_units=[32]
                 ),
                 training=TrainingConfig(),
                 logging=LoggingConfig(
-                    log_dir=self.temp_path / 'logs',
-                    checkpoint_dir=self.temp_path / 'checkpoints',
-                    result_dir=self.temp_path / 'results',
-                    tensorboard_dir=self.temp_path / 'tensorboard'
-                )
+                    log_dir=self.temp_path / "logs",
+                    checkpoint_dir=self.temp_path / "checkpoints",
+                    result_dir=self.temp_path / "results",
+                    tensorboard_dir=self.temp_path / "tensorboard",
+                ),
             )
 
-            with tf.device('/GPU:0'):
-                model = CNN(config, output_dim=config.data.get_num_outputs())
+            with tf.device("/GPU:0"):
+                num_outputs = config.data.get_num_outputs()
+                model = CNN(config, output_dim=num_outputs)
                 x = tf.random.normal((4, 24, 5))
                 output = model(x, training=True)
 
                 # With mixed_float16, output is float16 (computations in float16)
                 # Loss computation should still work correctly
                 self.assertIn(output.dtype, [tf.float16, tf.float32])
-                self.assertEqual(output.shape, (4, 1, 1))
+                self.assertEqual(output.shape, (4, 1, num_outputs))
 
                 # Verify we can compute loss (which requires float32)
-                y_true = tf.cast(tf.random.normal((4, 1, 1)), tf.float32)
+                y_true = tf.cast(tf.random.normal((4, 1, num_outputs)), tf.float32)
                 output_f32 = tf.cast(output, tf.float32)
                 loss = tf.reduce_mean(tf.square(y_true - output_f32))
                 self.assertEqual(loss.dtype, tf.float32)
@@ -300,10 +311,10 @@ class TestModelsOnGPU(unittest.TestCase):
 
         finally:
             # Reset to default policy
-            tf.keras.mixed_precision.set_global_policy('float32')
+            tf.keras.mixed_precision.set_global_policy("float32")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("GPU-Specific Model Tests")
     print("=" * 70)
@@ -312,7 +323,7 @@ if __name__ == '__main__':
     print("\n" + "=" * 70 + "\n")
 
     # Check GPU availability first
-    gpus = tf.config.list_physical_devices('GPU')
+    gpus = tf.config.list_physical_devices("GPU")
     if not gpus:
         print("⚠️  WARNING: No GPU detected!")
         print("These tests require GPU. Skipping...")

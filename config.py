@@ -62,17 +62,14 @@ class DataConfig:
     ] = None  # Base granularity (default: inferred from product name)
 
     # Stratified time sampling (for reducing dataset size while preserving diversity)
-    stratified_sampling_mode: str = "disabled"  # 'full', 'train_only', 'disabled'
-    # - 'full': Apply to entire dataset before splitting (warns if k-fold enabled)
-    # - 'train_only': Apply only to training portion after k-fold split (compatible with k-fold)
-    # - 'disabled': No stratified sampling
-
-    # Backward compatibility: use_stratified_sampling maps to 'full' mode
-    use_stratified_sampling: bool = (
-        False  # DEPRECATED: Use stratified_sampling_mode instead
+    # Stratified sampling always applies to training data only (val/test remain contiguous)
+    use_stratified_sampling: bool = False  # Enable/disable stratified sampling
+    stratified_ratio: float = (
+        0.8  # Fraction of training data to sample (0 < ratio <= 1.0)
     )
-    stratified_years: float = 3.0  # Total years to sample
-    stratified_periods: int = 3  # Number of periods (beginning/middle/end)
+    stratified_periods: int = (
+        3  # Number of periods to sample from (beginning/middle/end)
+    )
     stratified_strategy: str = (
         "distributed"  # Sampling strategy: 'distributed', 'recent', 'edges'
     )
@@ -272,6 +269,13 @@ class Config:
         total_ratio = self.data.train_ratio + self.data.val_ratio + self.data.test_ratio
         if not 0.99 <= total_ratio <= 1.01:
             raise ValueError(f"Data split ratios must sum to 1.0, got {total_ratio}")
+
+        # Validate stratified sampling ratio
+        if self.data.use_stratified_sampling:
+            if not 0 < self.data.stratified_ratio <= 1.0:
+                raise ValueError(
+                    f"stratified_ratio must be in range (0, 1.0], got {self.data.stratified_ratio}"
+                )
 
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -476,17 +480,16 @@ def parse_args() -> Config:
     # Stratified sampling arguments
     sampling_group = parser.add_argument_group("sampling", "Stratified time sampling")
     sampling_group.add_argument(
-        "--stratified-sampling-mode",
-        type=str,
-        default="disabled",
-        choices=["full", "train_only", "disabled"],
-        help="Stratified sampling mode: 'full' (before split), 'train_only' (after k-fold split, k-fold compatible), 'disabled' (default)",
+        "--use-stratified-sampling",
+        action="store_true",
+        default=False,
+        help="Enable stratified time sampling (applies to training data only, preserves val/test contiguity)",
     )
     sampling_group.add_argument(
-        "--stratified-years",
+        "--stratified-ratio",
         type=float,
-        default=3.0,
-        help="Total years of data to sample (default: 3.0)",
+        default=0.8,
+        help="Fraction of training data to sample (0 < ratio <= 1.0, default: 0.8)",
     )
     sampling_group.add_argument(
         "--stratified-periods",
@@ -654,8 +657,8 @@ def parse_args() -> Config:
             source_type=args.source_type,
             data_dir=args.data_dir,
             features=features,
-            stratified_sampling_mode=args.stratified_sampling_mode,
-            stratified_years=args.stratified_years,
+            use_stratified_sampling=args.use_stratified_sampling,
+            stratified_ratio=args.stratified_ratio,
             stratified_periods=args.stratified_periods,
             stratified_strategy=args.stratified_strategy,
         ),
