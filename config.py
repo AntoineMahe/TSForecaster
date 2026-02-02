@@ -105,7 +105,7 @@ class ModelConfig:
 
     model_type: str  # e.g., 'MLP', 'LSTM', 'CNN'
     hidden_units: List[int] = field(default_factory=lambda: [64, 32])
-    dropout: float = 0.1
+    dropout: float = 0.0
     l2_regularization: float = 1e-4  # L2 weight regularization (0 = disabled)
     activation: str = "relu"
 
@@ -518,7 +518,7 @@ def parse_args() -> Config:
         default=[64, 32],
         help="LSTM/RNN hidden state sizes (default: [64, 32])",
     )
-    model_group.add_argument("--dropout", type=float, default=0.1)
+    model_group.add_argument("--dropout", type=float, default=0.0)
     model_group.add_argument("--activation", type=str, default="relu")
 
     # Distributional forecasting arguments

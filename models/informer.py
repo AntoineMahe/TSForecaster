@@ -33,8 +33,8 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         factor=5,
         attention_dropout=0.1,
         output_attention=False,
-        name='prob_sparse_attention',
-        **kwargs
+        name="prob_sparse_attention",
+        **kwargs,
     ):
         """
         Initialize ProbSparse Attention.
@@ -54,16 +54,22 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         self.attention_dropout = attention_dropout
         self.output_attention = output_attention
 
-        assert d_model % n_heads == 0, f"d_model ({d_model}) must be divisible by n_heads ({n_heads})"
+        assert (
+            d_model % n_heads == 0
+        ), f"d_model ({d_model}) must be divisible by n_heads ({n_heads})"
         self.head_dim = d_model // n_heads
 
         # Q, K, V projections
-        self.q_proj = tf.keras.layers.Dense(d_model, name='query_projection')
-        self.k_proj = tf.keras.layers.Dense(d_model, name='key_projection')
-        self.v_proj = tf.keras.layers.Dense(d_model, name='value_projection')
-        self.out_proj = tf.keras.layers.Dense(d_model, name='output_projection')
+        self.q_proj = tf.keras.layers.Dense(d_model, name="query_projection")
+        self.k_proj = tf.keras.layers.Dense(d_model, name="key_projection")
+        self.v_proj = tf.keras.layers.Dense(d_model, name="value_projection")
+        self.out_proj = tf.keras.layers.Dense(d_model, name="output_projection")
 
-        self.dropout = tf.keras.layers.Dropout(attention_dropout)
+        self.dropout = (
+            tf.keras.layers.Dropout(attention_dropout)
+            if attention_dropout > 0
+            else lambda x, training=False: x
+        )
 
     def _split_heads(self, x, batch_size):
         """Split last dimension into (n_heads, head_dim)."""
@@ -92,11 +98,15 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         L_Q = tf.shape(queries)[2]
 
         # Compute full Q-K scores for all queries
-        Q_K = tf.matmul(queries, keys, transpose_b=True) / tf.sqrt(tf.cast(self.head_dim, tf.float32))
+        Q_K = tf.matmul(queries, keys, transpose_b=True) / tf.sqrt(
+            tf.cast(self.head_dim, tf.float32)
+        )
 
         # Return full scores and dummy indices
         M_top_idx = tf.range(tf.minimum(n_top, L_Q))[None, None, :]  # (1, 1, n_top)
-        M_top_idx = tf.broadcast_to(M_top_idx, [tf.shape(queries)[0], self.n_heads, tf.minimum(n_top, L_Q)])
+        M_top_idx = tf.broadcast_to(
+            M_top_idx, [tf.shape(queries)[0], self.n_heads, tf.minimum(n_top, L_Q)]
+        )
 
         return Q_K, M_top_idx
 
@@ -119,13 +129,19 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         L_K = tf.shape(keys)[1]
 
         # Project and split heads
-        Q = self._split_heads(self.q_proj(queries), batch_size)  # (batch, n_heads, L_Q, head_dim)
+        Q = self._split_heads(
+            self.q_proj(queries), batch_size
+        )  # (batch, n_heads, L_Q, head_dim)
         K = self._split_heads(self.k_proj(keys), batch_size)
         V = self._split_heads(self.v_proj(values), batch_size)
 
         # ProbSparse sampling parameters
-        U_part = self.factor * tf.cast(tf.math.ceil(tf.math.log(tf.cast(L_K, tf.float32))), tf.int32)
-        u = self.factor * tf.cast(tf.math.ceil(tf.math.log(tf.cast(L_Q, tf.float32))), tf.int32)
+        U_part = self.factor * tf.cast(
+            tf.math.ceil(tf.math.log(tf.cast(L_K, tf.float32))), tf.int32
+        )
+        u = self.factor * tf.cast(
+            tf.math.ceil(tf.math.log(tf.cast(L_Q, tf.float32))), tf.int32
+        )
 
         U_part = tf.minimum(U_part, L_K)
         u = tf.minimum(u, L_Q)
@@ -147,20 +163,16 @@ class ProbSparseAttention(tf.keras.layers.Layer):
 
         # Update context for selected queries
         # Compute attention output for top queries
-        attn_output = tf.matmul(attn_weights, V)  # (batch, n_heads, u, head_dim)
-
-        # Scatter updates back to full context
-        # For simplicity, we use a gather-scatter approach
-        batch_idx = tf.range(batch_size)[:, None, None, None]
-        head_idx = tf.range(self.n_heads)[None, :, None, None]
-        index_expanded = index[:, :, :, None]
-
-        # This is a simplified version; in practice, you'd use scatter_nd
-        # For now, we'll use the full attention for all queries (fallback)
-        # A full ProbSparse implementation would require custom operations
+        # Note: attn_output from ProbSparse top queries is not used in the
+        # simplified fallback below. A full implementation would scatter these
+        # updates back using batch_idx/head_idx/index_expanded.
 
         # Fallback to standard attention for compatibility
-        scores = tf.matmul(Q, K, transpose_b=True) / tf.sqrt(tf.cast(self.head_dim, tf.float32))
+
+        # Fallback to standard attention for compatibility
+        scores = tf.matmul(Q, K, transpose_b=True) / tf.sqrt(
+            tf.cast(self.head_dim, tf.float32)
+        )
         if attn_mask is not None:
             scores = scores + attn_mask
         attn_weights_full = tf.nn.softmax(scores, axis=-1)
@@ -168,7 +180,9 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         context = tf.matmul(attn_weights_full, V)
 
         # Concatenate heads
-        context = tf.transpose(context, perm=[0, 2, 1, 3])  # (batch, seq_len, n_heads, head_dim)
+        context = tf.transpose(
+            context, perm=[0, 2, 1, 3]
+        )  # (batch, seq_len, n_heads, head_dim)
         context = tf.reshape(context, (batch_size, -1, self.d_model))
 
         # Final projection
@@ -182,19 +196,16 @@ class ProbSparseAttention(tf.keras.layers.Layer):
 class ConvLayer(tf.keras.layers.Layer):
     """Distilling convolutional layer for reducing sequence length."""
 
-    def __init__(self, d_model, name='conv_layer', **kwargs):
+    def __init__(self, d_model, name="conv_layer", **kwargs):
         super().__init__(name=name, **kwargs)
         self.d_model = d_model
 
         self.conv = tf.keras.layers.Conv1D(
-            filters=d_model,
-            kernel_size=3,
-            padding='same',
-            name='downsampling_conv'
+            filters=d_model, kernel_size=3, padding="same", name="downsampling_conv"
         )
         self.norm = tf.keras.layers.BatchNormalization()
         self.activation = tf.keras.layers.ELU()
-        self.pool = tf.keras.layers.MaxPool1D(pool_size=3, strides=2, padding='same')
+        self.pool = tf.keras.layers.MaxPool1D(pool_size=3, strides=2, padding="same")
 
     def call(self, x, training=False):
         """Forward pass."""
@@ -215,17 +226,14 @@ class EncoderLayer(tf.keras.layers.Layer):
         d_ff,
         factor=5,
         dropout=0.1,
-        activation='gelu',
-        name='encoder_layer',
-        **kwargs
+        activation="gelu",
+        name="encoder_layer",
+        **kwargs,
     ):
         super().__init__(name=name, **kwargs)
 
         self.attention = ProbSparseAttention(
-            d_model=d_model,
-            n_heads=n_heads,
-            factor=factor,
-            attention_dropout=dropout
+            d_model=d_model, n_heads=n_heads, factor=factor, attention_dropout=dropout
         )
 
         # Feed-forward network
@@ -235,13 +243,19 @@ class EncoderLayer(tf.keras.layers.Layer):
         self.norm1 = tf.keras.layers.LayerNormalization(epsilon=1e-6)
         self.norm2 = tf.keras.layers.LayerNormalization(epsilon=1e-6)
 
-        self.dropout = tf.keras.layers.Dropout(dropout)
+        self.dropout = (
+            tf.keras.layers.Dropout(dropout)
+            if dropout > 0
+            else lambda x, training=False: x
+        )
         self.activation = tf.keras.layers.Activation(activation)
 
     def call(self, x, attn_mask=None, training=False):
         """Forward pass."""
         # Self-attention with residual connection
-        attn_output, attn_weights = self.attention(x, x, x, attn_mask=attn_mask, training=training)
+        attn_output, attn_weights = self.attention(
+            x, x, x, attn_mask=attn_mask, training=training
+        )
         x = self.norm1(x + self.dropout(attn_output, training=training))
 
         # Feed-forward network with residual connection
@@ -266,26 +280,20 @@ class DecoderLayer(tf.keras.layers.Layer):
         d_ff,
         factor=5,
         dropout=0.1,
-        activation='gelu',
-        name='decoder_layer',
-        **kwargs
+        activation="gelu",
+        name="decoder_layer",
+        **kwargs,
     ):
         super().__init__(name=name, **kwargs)
 
         # Self-attention (masked)
         self.self_attention = ProbSparseAttention(
-            d_model=d_model,
-            n_heads=n_heads,
-            factor=factor,
-            attention_dropout=dropout
+            d_model=d_model, n_heads=n_heads, factor=factor, attention_dropout=dropout
         )
 
         # Cross-attention (encoder-decoder)
         self.cross_attention = ProbSparseAttention(
-            d_model=d_model,
-            n_heads=n_heads,
-            factor=factor,
-            attention_dropout=dropout
+            d_model=d_model, n_heads=n_heads, factor=factor, attention_dropout=dropout
         )
 
         # Feed-forward network
@@ -296,13 +304,19 @@ class DecoderLayer(tf.keras.layers.Layer):
         self.norm2 = tf.keras.layers.LayerNormalization(epsilon=1e-6)
         self.norm3 = tf.keras.layers.LayerNormalization(epsilon=1e-6)
 
-        self.dropout = tf.keras.layers.Dropout(dropout)
+        self.dropout = (
+            tf.keras.layers.Dropout(dropout)
+            if dropout > 0
+            else lambda x, training=False: x
+        )
         self.activation = tf.keras.layers.Activation(activation)
 
     def call(self, x, enc_output, x_mask=None, cross_mask=None, training=False):
         """Forward pass."""
         # Masked self-attention
-        attn_output, _ = self.self_attention(x, x, x, attn_mask=x_mask, training=training)
+        attn_output, _ = self.self_attention(
+            x, x, x, attn_mask=x_mask, training=training
+        )
         x = self.norm1(x + self.dropout(attn_output, training=training))
 
         # Cross-attention with encoder output
@@ -328,7 +342,9 @@ class DataEmbedding(tf.keras.layers.Layer):
     Data embedding with value embedding and positional encoding.
     """
 
-    def __init__(self, c_in, d_model, dropout=0.1, max_len=5000, name='data_embedding', **kwargs):
+    def __init__(
+        self, c_in, d_model, dropout=0.1, max_len=5000, name="data_embedding", **kwargs
+    ):
         super().__init__(name=name, **kwargs)
 
         self.c_in = c_in
@@ -337,17 +353,18 @@ class DataEmbedding(tf.keras.layers.Layer):
 
         # Token (value) embedding using Conv1D
         self.value_embedding = tf.keras.layers.Conv1D(
-            filters=d_model,
-            kernel_size=3,
-            padding='same',
-            name='token_embedding'
+            filters=d_model, kernel_size=3, padding="same", name="token_embedding"
         )
         self.norm = tf.keras.layers.BatchNormalization()
 
         # Create positional encoding
         self.pos_encoding = self._create_positional_encoding(max_len, d_model)
 
-        self.dropout = tf.keras.layers.Dropout(dropout)
+        self.dropout = (
+            tf.keras.layers.Dropout(dropout)
+            if dropout > 0
+            else lambda x, training=False: x
+        )
 
     def _create_positional_encoding(self, max_len, d_model):
         """Create sinusoidal positional encoding."""
@@ -405,8 +422,8 @@ class Informer(BaseForecaster):
         d_ff=2048,
         factor=5,
         distil=True,
-        name='Informer',
-        **kwargs
+        name="Informer",
+        **kwargs,
     ):
         """
         Initialize Informer model.
@@ -444,14 +461,14 @@ class Informer(BaseForecaster):
             c_in=self.input_dim,
             d_model=d_model,
             dropout=config.model.dropout,
-            name='encoder_embedding'
+            name="encoder_embedding",
         )
 
         self.dec_embedding = DataEmbedding(
             c_in=self.input_dim,
             d_model=d_model,
             dropout=config.model.dropout,
-            name='decoder_embedding'
+            name="decoder_embedding",
         )
 
         # Encoder layers
@@ -467,15 +484,15 @@ class Informer(BaseForecaster):
                     factor=factor,
                     dropout=config.model.dropout,
                     activation=config.model.activation,
-                    name=f'encoder_layer_{i}'
+                    name=f"encoder_layer_{i}",
                 )
             )
             if distil and i < e_layers - 1:
-                self.conv_layers.append(
-                    ConvLayer(d_model, name=f'conv_layer_{i}')
-                )
+                self.conv_layers.append(ConvLayer(d_model, name=f"conv_layer_{i}"))
 
-        self.encoder_norm = tf.keras.layers.LayerNormalization(epsilon=1e-6, name='encoder_norm')
+        self.encoder_norm = tf.keras.layers.LayerNormalization(
+            epsilon=1e-6, name="encoder_norm"
+        )
 
         # Decoder layers
         self.decoder_layers = []
@@ -488,14 +505,16 @@ class Informer(BaseForecaster):
                     factor=factor,
                     dropout=config.model.dropout,
                     activation=config.model.activation,
-                    name=f'decoder_layer_{i}'
+                    name=f"decoder_layer_{i}",
                 )
             )
 
-        self.decoder_norm = tf.keras.layers.LayerNormalization(epsilon=1e-6, name='decoder_norm')
+        self.decoder_norm = tf.keras.layers.LayerNormalization(
+            epsilon=1e-6, name="decoder_norm"
+        )
 
         # Output projection
-        self.projection = tf.keras.layers.Dense(output_dim, name='output_projection')
+        self.projection = tf.keras.layers.Dense(output_dim, name="output_projection")
 
         self.logger.info(
             f"Informer initialized: d_model={d_model}, n_heads={n_heads}, "
@@ -514,14 +533,14 @@ class Informer(BaseForecaster):
         Returns:
             Predictions of shape (batch, forecast_horizon, output_dim)
         """
-        batch_size = tf.shape(inputs)[0]
-
         # Encoder
         enc_out = self.enc_embedding(inputs, training=training)
 
         # Pass through encoder layers with distilling
         if self.distil and self.conv_layers is not None:
-            for enc_layer, conv_layer in zip(self.encoder_layers[:-1], self.conv_layers):
+            for enc_layer, conv_layer in zip(
+                self.encoder_layers[:-1], self.conv_layers
+            ):
                 enc_out, _ = enc_layer(enc_out, training=training)
                 enc_out = conv_layer(enc_out, training=training)
             enc_out, _ = self.encoder_layers[-1](enc_out, training=training)
@@ -552,16 +571,18 @@ class Informer(BaseForecaster):
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'sequence_length': self.sequence_length,
-            'd_model': self.d_model,
-            'n_heads': self.n_heads,
-            'e_layers': self.e_layers,
-            'd_layers': self.d_layers,
-            'd_ff': self.d_ff,
-            'factor': self.factor,
-            'distil': self.distil,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "sequence_length": self.sequence_length,
+                "d_model": self.d_model,
+                "n_heads": self.n_heads,
+                "e_layers": self.e_layers,
+                "d_layers": self.d_layers,
+                "d_ff": self.d_ff,
+                "factor": self.factor,
+                "distil": self.distil,
+            }
+        )
         return config

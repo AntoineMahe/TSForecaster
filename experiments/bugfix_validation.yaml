@@ -33,7 +33,7 @@ experiment:
       params:
         attention_dim: 32
         hidden_units: [64, 32]
-        dropout: 0.1
+        dropout: 0.0
 
   training_schemes:
     - name: "uniform"

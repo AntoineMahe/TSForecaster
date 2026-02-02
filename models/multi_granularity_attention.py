@@ -91,9 +91,10 @@ class MultiGranularityAttention(tf.keras.Model):
                     name=f"combiner_{i}",
                 )
             )
-            self.combiner_layers.append(
-                tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
-            )
+            if dropout > 0:
+                self.combiner_layers.append(
+                    tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
+                )
 
         # Position embeddings for multi-step forecasting
         # Each forecast horizon step gets a unique learnable embedding
@@ -262,7 +263,11 @@ class AttentionHead(tf.keras.layers.Layer):
         )
 
         # Dropout
-        self.dropout = tf.keras.layers.Dropout(self.dropout_rate)
+        self.dropout = (
+            tf.keras.layers.Dropout(self.dropout_rate)
+            if self.dropout_rate > 0
+            else lambda x, training=False: x
+        )
 
         # Output projection
         self.output_dense = tf.keras.layers.Dense(

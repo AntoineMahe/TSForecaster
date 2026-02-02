@@ -7,7 +7,6 @@ and TimesFM (Time Series Foundation Model). Useful for autoregressive forecastin
 and can be pretrained on large-scale time series data.
 """
 
-import numpy as np
 import tensorflow as tf
 from .base import BaseForecaster
 
@@ -23,9 +22,9 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
         n_heads,
         d_ff,
         dropout=0.1,
-        activation='gelu',
-        name='transformer_decoder_layer',
-        **kwargs
+        activation="gelu",
+        name="transformer_decoder_layer",
+        **kwargs,
     ):
         """
         Initialize decoder layer.
@@ -49,23 +48,38 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
             num_heads=n_heads,
             key_dim=d_model // n_heads,
             dropout=dropout,
-            name='self_attention'
+            name="self_attention",
         )
 
         # Feed-forward network
-        self.ffn = tf.keras.Sequential([
-            tf.keras.layers.Dense(d_ff, activation=activation, name='ffn_dense1'),
-            tf.keras.layers.Dropout(dropout),
-            tf.keras.layers.Dense(d_model, name='ffn_dense2'),
-            tf.keras.layers.Dropout(dropout)
-        ], name='ffn')
+        ffn_layers = [
+            tf.keras.layers.Dense(d_ff, activation=activation, name="ffn_dense1")
+        ]
+        if dropout > 0:
+            ffn_layers.append(tf.keras.layers.Dropout(dropout))
+        ffn_layers.append(tf.keras.layers.Dense(d_model, name="ffn_dense2"))
+        if dropout > 0:
+            ffn_layers.append(tf.keras.layers.Dropout(dropout))
+        self.ffn = tf.keras.Sequential(ffn_layers, name="ffn")
 
         # Layer normalization
-        self.layernorm1 = tf.keras.layers.LayerNormalization(epsilon=1e-6, name='layernorm1')
-        self.layernorm2 = tf.keras.layers.LayerNormalization(epsilon=1e-6, name='layernorm2')
+        self.layernorm1 = tf.keras.layers.LayerNormalization(
+            epsilon=1e-6, name="layernorm1"
+        )
+        self.layernorm2 = tf.keras.layers.LayerNormalization(
+            epsilon=1e-6, name="layernorm2"
+        )
 
-        self.dropout1 = tf.keras.layers.Dropout(dropout)
-        self.dropout2 = tf.keras.layers.Dropout(dropout)
+        self.dropout1 = (
+            tf.keras.layers.Dropout(dropout)
+            if dropout > 0
+            else lambda x, training=False: x
+        )
+        self.dropout2 = (
+            tf.keras.layers.Dropout(dropout)
+            if dropout > 0
+            else lambda x, training=False: x
+        )
 
     def call(self, x, training=False, attention_mask=None):
         """
@@ -81,11 +95,7 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
         """
         # Self-attention with residual connection
         attn_output = self.self_attention(
-            query=x,
-            value=x,
-            key=x,
-            attention_mask=attention_mask,
-            training=training
+            query=x, value=x, key=x, attention_mask=attention_mask, training=training
         )
         attn_output = self.dropout1(attn_output, training=training)
         out1 = self.layernorm1(x + attn_output)
@@ -102,17 +112,17 @@ class PositionalEmbedding(tf.keras.layers.Layer):
     Learnable positional embedding layer.
     """
 
-    def __init__(self, max_len, d_model, name='positional_embedding', **kwargs):
+    def __init__(self, max_len, d_model, name="positional_embedding", **kwargs):
         super().__init__(name=name, **kwargs)
         self.max_len = max_len
         self.d_model = d_model
 
         # Learnable positional embeddings
         self.pos_emb = self.add_weight(
-            name='position_embeddings',
+            name="position_embeddings",
             shape=[max_len, d_model],
-            initializer='glorot_uniform',
-            trainable=True
+            initializer="glorot_uniform",
+            trainable=True,
         )
 
     def call(self, x):
@@ -129,12 +139,12 @@ class PatchEmbedding(tf.keras.layers.Layer):
     Similar to Vision Transformer approach but for time series.
     """
 
-    def __init__(self, patch_len, d_model, name='patch_embedding', **kwargs):
+    def __init__(self, patch_len, d_model, name="patch_embedding", **kwargs):
         super().__init__(name=name, **kwargs)
         self.patch_len = patch_len
         self.d_model = d_model
 
-        self.projection = tf.keras.layers.Dense(d_model, name='patch_projection')
+        self.projection = tf.keras.layers.Dense(d_model, name="patch_projection")
 
     def call(self, x):
         """
@@ -154,8 +164,10 @@ class PatchEmbedding(tf.keras.layers.Layer):
         n_patches = seq_len // self.patch_len
 
         # Reshape to patches: (batch, n_patches, patch_len * features)
-        x = tf.reshape(x[:, :n_patches * self.patch_len, :],
-                      [batch_size, n_patches, self.patch_len * features])
+        x = tf.reshape(
+            x[:, : n_patches * self.patch_len, :],
+            [batch_size, n_patches, self.patch_len * features],
+        )
 
         # Project to d_model
         x = self.projection(x)
@@ -191,8 +203,8 @@ class TransformerDecoder(BaseForecaster):
         d_ff=1024,
         use_patching=False,
         patch_len=16,
-        name='TransformerDecoder',
-        **kwargs
+        name="TransformerDecoder",
+        **kwargs,
     ):
         """
         Initialize Transformer Decoder model.
@@ -226,27 +238,26 @@ class TransformerDecoder(BaseForecaster):
         # Input embedding
         if use_patching:
             self.input_embedding = PatchEmbedding(
-                patch_len=patch_len,
-                d_model=d_model,
-                name='patch_embedding'
+                patch_len=patch_len, d_model=d_model, name="patch_embedding"
             )
             max_len = (self.sequence_length // patch_len) + self.forecast_horizon
         else:
             self.input_embedding = tf.keras.layers.Dense(
-                d_model,
-                name='input_projection'
+                d_model, name="input_projection"
             )
             max_len = self.sequence_length + self.forecast_horizon
 
         # Positional embedding
         self.pos_embedding = PositionalEmbedding(
-            max_len=max_len,
-            d_model=d_model,
-            name='positional_embedding'
+            max_len=max_len, d_model=d_model, name="positional_embedding"
         )
 
         # Dropout after embedding
-        self.embedding_dropout = tf.keras.layers.Dropout(config.model.dropout)
+        self.embedding_dropout = (
+            tf.keras.layers.Dropout(config.model.dropout)
+            if config.model.dropout > 0
+            else lambda x, training=False: x
+        )
 
         # Decoder layers
         self.decoder_layers = []
@@ -258,20 +269,18 @@ class TransformerDecoder(BaseForecaster):
                     d_ff=d_ff,
                     dropout=config.model.dropout,
                     activation=config.model.activation,
-                    name=f'decoder_layer_{i}'
+                    name=f"decoder_layer_{i}",
                 )
             )
 
         # Final layer normalization
         self.final_layernorm = tf.keras.layers.LayerNormalization(
-            epsilon=1e-6,
-            name='final_layernorm'
+            epsilon=1e-6, name="final_layernorm"
         )
 
         # Output projection
         self.output_projection = tf.keras.layers.Dense(
-            output_dim,
-            name='output_projection'
+            output_dim, name="output_projection"
         )
 
         # Create causal mask for autoregressive generation
@@ -287,6 +296,7 @@ class TransformerDecoder(BaseForecaster):
         """Create causal attention mask for autoregressive generation (for testing)."""
         # Use numpy to create causal mask
         import numpy as np
+
         # This method is for testing only (when seq_len is a Python int)
         mask = np.tril(np.ones((seq_len, seq_len), dtype=np.float32))
         # Convert to attention mask format (0 for attend, -inf for mask)
@@ -316,8 +326,6 @@ class TransformerDecoder(BaseForecaster):
         Returns:
             Predictions of shape (batch, forecast_horizon, output_dim)
         """
-        batch_size = tf.shape(inputs)[0]
-
         # Input embedding
         x = self.input_embedding(inputs)
         seq_len = tf.shape(x)[1]
@@ -349,7 +357,7 @@ class TransformerDecoder(BaseForecaster):
         else:
             # Multi-step: take last forecast_horizon outputs
             # If sequence is shorter than forecast_horizon, we'd need autoregressive generation
-            x = x[:, -self.forecast_horizon:, :]
+            x = x[:, -self.forecast_horizon :, :]
 
         # Project to output dimension
         output = self.output_projection(x)
@@ -369,7 +377,6 @@ class TransformerDecoder(BaseForecaster):
         Returns:
             Predictions (batch, forecast_horizon, output_dim)
         """
-        batch_size = tf.shape(inputs)[0]
         predictions = []
 
         # Start with input sequence
@@ -395,15 +402,17 @@ class TransformerDecoder(BaseForecaster):
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-            'sequence_length': self.sequence_length,
-            'd_model': self.d_model,
-            'n_heads': self.n_heads,
-            'n_layers': self.n_layers,
-            'd_ff': self.d_ff,
-            'use_patching': self.use_patching,
-            'patch_len': self.patch_len,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+                "sequence_length": self.sequence_length,
+                "d_model": self.d_model,
+                "n_heads": self.n_heads,
+                "n_layers": self.n_layers,
+                "d_ff": self.d_ff,
+                "use_patching": self.use_patching,
+                "patch_len": self.patch_len,
+            }
+        )
         return config
