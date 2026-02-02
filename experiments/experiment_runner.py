@@ -303,6 +303,9 @@ class ExperimentRunner:
             # Train model
             trainer.train(train_dataset=train_dataset, val_dataset=val_dataset)
 
+            # Restore best model weights before evaluation
+            trainer.restore_best_checkpoint()
+
             # Evaluate on datasets
             def evaluate_dataset(dataset):
                 """Compute metrics on a dataset."""

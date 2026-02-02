@@ -7,7 +7,7 @@ import tensorflow as tf
 import logging
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, Tuple
+from typing import Tuple
 import time
 import signal
 import json
@@ -42,9 +42,8 @@ class Trainer:
 
         # Check if model is distributional
         # Either DistributionalModel or has dist_head attribute (e.g., MultiGranularityAttention)
-        self.is_distributional = (
-            isinstance(model, DistributionalModel) or
-            hasattr(model, 'dist_head')
+        self.is_distributional = isinstance(model, DistributionalModel) or hasattr(
+            model, "dist_head"
         )
 
         # Setup optimizer
@@ -54,16 +53,23 @@ class Trainer:
         self.loss_fn = self._create_loss_function()
 
         # Setup metrics
-        self.train_loss_metric = tf.keras.metrics.Mean(name='train_loss')
-        self.train_mae_metric = tf.keras.metrics.MeanAbsoluteError(name='train_mae')
-        self.val_loss_metric = tf.keras.metrics.Mean(name='val_loss')
-        self.val_mae_metric = tf.keras.metrics.MeanAbsoluteError(name='val_mae')
+        self.train_loss_metric = tf.keras.metrics.Mean(name="train_loss")
+        self.train_mae_metric = tf.keras.metrics.MeanAbsoluteError(name="train_mae")
+        self.val_loss_metric = tf.keras.metrics.Mean(name="val_loss")
+        self.val_mae_metric = tf.keras.metrics.MeanAbsoluteError(name="val_mae")
 
         # Training state (must be created BEFORE checkpointing setup)
-        self.current_epoch = tf.Variable(0, dtype=tf.int32, name='current_epoch')
-        self.global_step = tf.Variable(0, dtype=tf.int32, name='global_step')
-        self.best_val_loss = tf.Variable(float('inf'), dtype=tf.float32, name='best_val_loss')
-        self.epochs_without_improvement = tf.Variable(0, dtype=tf.int32, name='epochs_without_improvement')
+        self.current_epoch = tf.Variable(0, dtype=tf.int32, name="current_epoch")
+        self.global_step = tf.Variable(0, dtype=tf.int32, name="global_step")
+        self.best_val_loss = tf.Variable(
+            float("inf"), dtype=tf.float32, name="best_val_loss"
+        )
+        self.epochs_without_improvement = tf.Variable(
+            0, dtype=tf.int32, name="epochs_without_improvement"
+        )
+
+        # Best model weights path (separate from checkpoint manager)
+        self.best_model_weights_path = None
 
         # Signal handling for graceful shutdown
         self.shutdown_requested = False
@@ -79,28 +85,40 @@ class Trainer:
         self.experiment_manager = None
         self.experiment_id = None
 
-        if getattr(config.training, 'enable_experiment_tracking', True):  # Default: enabled
+        if getattr(
+            config.training, "enable_experiment_tracking", True
+        ):  # Default: enabled
             try:
-                db_path = getattr(config.logging, 'experiment_db_path', 'experiments.db')
+                db_path = getattr(
+                    config.logging, "experiment_db_path", "experiments.db"
+                )
                 self.experiment_manager = ExperimentManager(db_path=db_path)
 
                 # Check if experiment already exists (resumption)
-                existing_exp = self.experiment_manager.get_experiment(name=config.experiment_name)
+                existing_exp = self.experiment_manager.get_experiment(
+                    name=config.experiment_name
+                )
 
                 if existing_exp:
                     self.experiment_id = existing_exp.id
-                    self.logger.info(f"Found existing experiment: {config.experiment_name} (ID: {self.experiment_id})")
+                    self.logger.info(
+                        f"Found existing experiment: {config.experiment_name} (ID: {self.experiment_id})"
+                    )
                 else:
                     # Create new experiment
                     self.experiment_id = self.experiment_manager.create_experiment(
                         name=config.experiment_name,
                         model_type=config.model.model_type,
                         config=config,
-                        training_scheme=getattr(config.training, 'training_scheme', 'uniform'),
+                        training_scheme=getattr(
+                            config.training, "training_scheme", "uniform"
+                        ),
                         total_epochs=config.training.epochs,
-                        git_commit=self._get_git_commit()
+                        git_commit=self._get_git_commit(),
                     )
-                    self.logger.info(f"Created new experiment: {config.experiment_name} (ID: {self.experiment_id})")
+                    self.logger.info(
+                        f"Created new experiment: {config.experiment_name} (ID: {self.experiment_id})"
+                    )
 
             except Exception as e:
                 self.logger.warning(f"Failed to initialize experiment tracking: {e}")
@@ -111,54 +129,72 @@ class Trainer:
         self.metrics = None
         self.power_metrics = None
 
-        if getattr(config.training, 'enable_prometheus', False):
+        if getattr(config.training, "enable_prometheus", False):
             try:
-                pushgateway_url = getattr(config.training, 'pushgateway_url', 'pushgateway:9091')
+                pushgateway_url = getattr(
+                    config.training, "pushgateway_url", "pushgateway:9091"
+                )
                 self.metrics = TrainingMetrics(
                     experiment_name=config.experiment_name,
                     model_type=config.model.model_type,
                     product=config.data.product,
-                    training_scheme=getattr(config.training, 'training_scheme', 'uniform'),
-                    pushgateway_url=pushgateway_url
+                    training_scheme=getattr(
+                        config.training, "training_scheme", "uniform"
+                    ),
+                    pushgateway_url=pushgateway_url,
                 )
 
                 # Set configuration info
-                self.metrics.set_model_config({
-                    'model_type': config.model.model_type,
-                    'hidden_units': str(config.model.hidden_units),
-                    'dropout': config.model.dropout,
-                    'activation': config.model.activation
-                })
-                self.metrics.set_data_config({
-                    'sequence_length': config.data.sequence_length,
-                    'forecast_horizon': config.data.forecast_horizon,
-                    'features': str(config.data.features)
-                })
-                self.metrics.set_training_config({
-                    'optimizer': config.training.optimizer,
-                    'learning_rate': config.training.learning_rate,
-                    'batch_size': config.training.batch_size,
-                    'epochs': config.training.epochs,
-                    'patience': config.training.patience,
-                    'loss': config.training.loss
-                })
+                self.metrics.set_model_config(
+                    {
+                        "model_type": config.model.model_type,
+                        "hidden_units": str(config.model.hidden_units),
+                        "dropout": config.model.dropout,
+                        "activation": config.model.activation,
+                    }
+                )
+                self.metrics.set_data_config(
+                    {
+                        "sequence_length": config.data.sequence_length,
+                        "forecast_horizon": config.data.forecast_horizon,
+                        "features": str(config.data.features),
+                    }
+                )
+                self.metrics.set_training_config(
+                    {
+                        "optimizer": config.training.optimizer,
+                        "learning_rate": config.training.learning_rate,
+                        "batch_size": config.training.batch_size,
+                        "epochs": config.training.epochs,
+                        "patience": config.training.patience,
+                        "loss": config.training.loss,
+                    }
+                )
 
                 self.logger.info("Prometheus metrics enabled")
 
                 # Initialize power monitoring (if enabled)
-                if getattr(config.training, 'enable_power_monitoring', True):  # Default: enabled
+                if getattr(
+                    config.training, "enable_power_monitoring", True
+                ):  # Default: enabled
                     try:
-                        pushgateway_url = getattr(config.training, 'pushgateway_url', 'pushgateway:9091')
+                        pushgateway_url = getattr(
+                            config.training, "pushgateway_url", "pushgateway:9091"
+                        )
                         self.power_metrics = PowerMetrics(
                             experiment_name=config.experiment_name,
                             model_type=config.model.model_type,
                             product=config.data.product,
-                            update_interval=getattr(config.training, 'power_update_interval', 1.0),
-                            pushgateway_url=pushgateway_url
+                            update_interval=getattr(
+                                config.training, "power_update_interval", 1.0
+                            ),
+                            pushgateway_url=pushgateway_url,
                         )
                         self.logger.info("Power monitoring enabled")
                     except Exception as e:
-                        self.logger.warning(f"Failed to initialize power monitoring: {e}")
+                        self.logger.warning(
+                            f"Failed to initialize power monitoring: {e}"
+                        )
                         self.power_metrics = None
 
             except Exception as e:
@@ -167,7 +203,9 @@ class Trainer:
                 self.power_metrics = None
 
         self.logger.info(f"Trainer initialized for {config.experiment_name}")
-        self.logger.info(f"Optimizer: {config.training.optimizer}, LR: {config.training.learning_rate}")
+        self.logger.info(
+            f"Optimizer: {config.training.optimizer}, LR: {config.training.learning_rate}"
+        )
         self.logger.info(f"Loss: {config.training.loss}")
 
     def _create_optimizer(self) -> tf.keras.optimizers.Optimizer:
@@ -175,11 +213,11 @@ class Trainer:
         lr = self.config.training.learning_rate
         optimizer_name = self.config.training.optimizer.lower()
 
-        if optimizer_name == 'adam':
+        if optimizer_name == "adam":
             return tf.keras.optimizers.Adam(learning_rate=lr)
-        elif optimizer_name == 'sgd':
+        elif optimizer_name == "sgd":
             return tf.keras.optimizers.SGD(learning_rate=lr)
-        elif optimizer_name == 'rmsprop':
+        elif optimizer_name == "rmsprop":
             return tf.keras.optimizers.RMSprop(learning_rate=lr)
         else:
             raise ValueError(f"Unknown optimizer: {optimizer_name}")
@@ -192,20 +230,23 @@ class Trainer:
 
         loss_name = self.config.training.loss.lower()
 
-        if loss_name in ['mse', 'l2']:
+        if loss_name in ["mse", "l2"]:
             return tf.keras.losses.MeanSquaredError()
-        elif loss_name == 'mae':
+        elif loss_name == "mae":
             return tf.keras.losses.MeanAbsoluteError()
-        elif loss_name == 'huber':
+        elif loss_name == "huber":
             return tf.keras.losses.Huber()
         else:
             raise ValueError(f"Unknown loss: {loss_name}")
 
     def _setup_signal_handlers(self):
         """Setup signal handlers for graceful shutdown."""
+
         def signal_handler(signum, frame):
             signame = signal.Signals(signum).name
-            self.logger.warning(f"Received {signame}, will shutdown gracefully after current epoch")
+            self.logger.warning(
+                f"Received {signame}, will shutdown gracefully after current epoch"
+            )
             self.shutdown_requested = True
 
         signal.signal(signal.SIGINT, signal_handler)
@@ -215,10 +256,7 @@ class Trainer:
         """Get current git commit hash."""
         try:
             result = subprocess.run(
-                ['git', 'rev-parse', 'HEAD'],
-                capture_output=True,
-                text=True,
-                timeout=5
+                ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
             )
             if result.returncode == 0:
                 return result.stdout.strip()
@@ -226,7 +264,9 @@ class Trainer:
             pass
         return "unknown"
 
-    def _setup_checkpointing(self) -> Tuple[tf.train.Checkpoint, tf.train.CheckpointManager]:
+    def _setup_checkpointing(
+        self,
+    ) -> Tuple[tf.train.Checkpoint, tf.train.CheckpointManager]:
         """Setup model checkpointing with full training state."""
         # Create checkpoint with all training state
         checkpoint = tf.train.Checkpoint(
@@ -235,17 +275,29 @@ class Trainer:
             current_epoch=self.current_epoch,
             global_step=self.global_step,
             best_val_loss=self.best_val_loss,
-            epochs_without_improvement=self.epochs_without_improvement
+            epochs_without_improvement=self.epochs_without_improvement,
         )
 
-        checkpoint_dir = self.config.logging.checkpoint_dir / self.config.experiment_name
+        checkpoint_dir = (
+            self.config.logging.checkpoint_dir / self.config.experiment_name
+        )
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
         manager = tf.train.CheckpointManager(
-            checkpoint,
-            directory=str(checkpoint_dir),
-            max_to_keep=3
+            checkpoint, directory=str(checkpoint_dir), max_to_keep=3
         )
+
+        # Setup best weights directory (separate from checkpoint manager)
+        best_weights_dir = checkpoint_dir / "best_weights"
+        best_weights_dir.mkdir(parents=True, exist_ok=True)
+        best_weights_path = best_weights_dir / "best_model"
+
+        # Check for existing best weights (resume support)
+        if (best_weights_dir / "best_model.index").exists():
+            self.best_model_weights_path = str(best_weights_path)
+            self.logger.info(
+                f"Found existing best weights: {self.best_model_weights_path}"
+            )
 
         # Try to restore from latest checkpoint
         if manager.latest_checkpoint:
@@ -259,69 +311,73 @@ class Trainer:
             )
 
             # Restore random state if exists
-            random_state_path = checkpoint_dir / 'random_state.json'
+            random_state_path = checkpoint_dir / "random_state.json"
             if random_state_path.exists():
                 self._restore_random_state(random_state_path)
         else:
             self.logger.info("No checkpoint found, starting from scratch")
 
         # Save config.json once when setting up checkpointing
-        config_path = checkpoint_dir / 'config.json'
+        config_path = checkpoint_dir / "config.json"
         self.config.to_json(config_path)
         self.logger.info(f"Configuration saved to: {config_path}")
 
         self.logger.info(f"Checkpoints will be saved to: {checkpoint_dir}")
         return checkpoint, manager
 
-    def _save_checkpoint_metadata(self, checkpoint_path: str, epoch: int, is_best: bool = False):
+    def _save_checkpoint_metadata(
+        self, checkpoint_path: str, epoch: int, is_best: bool = False
+    ):
         """Save checkpoint metadata including timestamp, git commit, etc."""
         checkpoint_dir = Path(checkpoint_path).parent
-        metadata_path = checkpoint_dir / f'checkpoint_{epoch:04d}_metadata.json'
+        metadata_path = checkpoint_dir / f"checkpoint_{epoch:04d}_metadata.json"
 
         metadata = {
-            'epoch': epoch,
-            'global_step': int(self.global_step.numpy()),
-            'best_val_loss': float(self.best_val_loss.numpy()),
-            'epochs_without_improvement': int(self.epochs_without_improvement.numpy()),
-            'timestamp': datetime.now().isoformat(),
-            'git_commit': self._get_git_commit(),
-            'config_hash': hash(str(self.config)),
-            'is_best': is_best,
-            'checkpoint_path': str(checkpoint_path)
+            "epoch": epoch,
+            "global_step": int(self.global_step.numpy()),
+            "best_val_loss": float(self.best_val_loss.numpy()),
+            "epochs_without_improvement": int(self.epochs_without_improvement.numpy()),
+            "timestamp": datetime.now().isoformat(),
+            "git_commit": self._get_git_commit(),
+            "config_hash": hash(str(self.config)),
+            "is_best": is_best,
+            "checkpoint_path": str(checkpoint_path),
         }
 
-        with open(metadata_path, 'w') as f:
+        with open(metadata_path, "w") as f:
             json.dump(metadata, f, indent=2)
 
         # Save random state separately for deterministic resumption
-        random_state_path = checkpoint_dir / 'random_state.json'
+        random_state_path = checkpoint_dir / "random_state.json"
         self._save_random_state(random_state_path)
 
     def _save_random_state(self, path: Path):
         """Save NumPy and Python random state for deterministic resumption."""
         state = {
-            'numpy': np.random.get_state()[1].tolist(),  # Convert array to list
+            "numpy": np.random.get_state()[1].tolist(),  # Convert array to list
             # TensorFlow random state is managed by global seed, not saved here
         }
-        with open(path, 'w') as f:
+        with open(path, "w") as f:
             json.dump(state, f)
 
     def _restore_random_state(self, path: Path):
         """Restore NumPy and Python random state."""
-        with open(path, 'r') as f:
+        with open(path, "r") as f:
             state = json.load(f)
 
         # Restore NumPy state
-        np_state = ('MT19937', np.array(state['numpy'], dtype=np.uint32), 624, 0, 0.0)
+        np_state = ("MT19937", np.array(state["numpy"], dtype=np.uint32), 624, 0, 0.0)
         np.random.set_state(np_state)
 
         self.logger.info("Restored random state for deterministic resumption")
 
-    def _setup_tensorboard(self) -> Tuple[tf.summary.SummaryWriter, tf.summary.SummaryWriter]:
+    def _setup_tensorboard(
+        self,
+    ) -> Tuple[tf.summary.SummaryWriter, tf.summary.SummaryWriter]:
         """Setup TensorBoard writers."""
         tb_dir = self.config.logging.tensorboard_dir / self.config.experiment_name
-        train_writer = tf.summary.create_file_writer(str(tb_dir / 'train'))
-        val_writer = tf.summary.create_file_writer(str(tb_dir / 'val'))
+        train_writer = tf.summary.create_file_writer(str(tb_dir / "train"))
+        val_writer = tf.summary.create_file_writer(str(tb_dir / "val"))
 
         self.logger.info(f"TensorBoard logs: {tb_dir}")
         return train_writer, val_writer
@@ -347,23 +403,35 @@ class Trainer:
                 horizon = tf.shape(predictions)[1]
 
                 # Use TensorArray to collect losses in tf.function
-                losses = tf.TensorArray(dtype=tf.float32, size=horizon, dynamic_size=False)
+                losses = tf.TensorArray(
+                    dtype=tf.float32, size=horizon, dynamic_size=False
+                )
 
                 for h in tf.range(horizon):
                     preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                     targets_h = y[:, h, :]  # (batch, features)
-                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                         crossing_penalty_weight=self.config.model.crossing_penalty_weight)
-                    losses = losses.write(h, tf.reduce_mean(loss_h))  # Write scalar loss
+                    loss_h = quantile_loss(
+                        targets_h,
+                        preds_h,
+                        self.model.dist_head.quantiles,
+                        crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                    )
+                    losses = losses.write(
+                        h, tf.reduce_mean(loss_h)
+                    )  # Write scalar loss
 
                 # Average loss across horizons
                 loss = tf.reduce_mean(losses.stack())
 
                 # For MAE metric, use median (50th percentile) predictions
                 # Find index of median quantile
-                quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
+                quantiles = tf.constant(
+                    self.model.dist_head.quantiles, dtype=tf.float32
+                )
                 median_idx = tf.argmin(tf.abs(quantiles - 0.5))
-                median_preds = predictions[:, :, :, median_idx]  # (batch, horizon, features)
+                median_preds = predictions[
+                    :, :, :, median_idx
+                ]  # (batch, horizon, features)
             else:
                 # Standard point-estimate models
                 loss = self.loss_fn(y, predictions)
@@ -405,8 +473,12 @@ class Trainer:
             for h in tf.range(horizon):
                 preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                 targets_h = y[:, h, :]  # (batch, features)
-                loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                     crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                loss_h = quantile_loss(
+                    targets_h,
+                    preds_h,
+                    self.model.dist_head.quantiles,
+                    crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                )
                 losses = losses.write(h, tf.reduce_mean(loss_h))  # Write scalar loss
 
             loss = tf.reduce_mean(losses.stack())
@@ -440,7 +512,6 @@ class Trainer:
         self.train_mae_metric.reset_states()
 
         num_batches = 0
-        step_start_time = time.time()
 
         for x_batch, y_batch in train_dataset:
             step_time_start = time.time()
@@ -452,19 +523,19 @@ class Trainer:
 
             # Update Prometheus metrics per step
             if self.metrics:
-                batch_size = x_batch.shape[0] if hasattr(x_batch, 'shape') else None
+                batch_size = x_batch.shape[0] if hasattr(x_batch, "shape") else None
                 self.metrics.update_training_step(
                     epoch=epoch,
                     step=num_batches,
-                    loss=float(loss.numpy() if hasattr(loss, 'numpy') else loss),
+                    loss=float(loss.numpy() if hasattr(loss, "numpy") else loss),
                     mae=float(self.train_mae_metric.result().numpy()),
                     batch_size=batch_size,
-                    step_time=step_time
+                    step_time=step_time,
                 )
 
             # Update power metrics with samples processed
             if self.power_metrics:
-                batch_size = x_batch.shape[0] if hasattr(x_batch, 'shape') else 0
+                batch_size = x_batch.shape[0] if hasattr(x_batch, "shape") else 0
                 self.power_metrics.update_samples_processed(batch_size)
 
             # Log periodically
@@ -519,7 +590,9 @@ class Trainer:
 
         self.logger.info("=" * 70)
         if start_epoch > 0:
-            self.logger.info(f"Resuming training from epoch {start_epoch+1}/{total_epochs}")
+            self.logger.info(
+                f"Resuming training from epoch {start_epoch+1}/{total_epochs}"
+            )
         else:
             self.logger.info("Starting training")
         self.logger.info("=" * 70)
@@ -527,9 +600,7 @@ class Trainer:
         # Mark experiment as running
         if self.experiment_manager and self.experiment_id:
             self.experiment_manager.update_status(
-                self.experiment_id,
-                ExperimentStatus.RUNNING,
-                current_epoch=start_epoch
+                self.experiment_id, ExperimentStatus.RUNNING, current_epoch=start_epoch
             )
 
         # Set training active
@@ -541,13 +612,13 @@ class Trainer:
             self.power_metrics.start_monitoring()
 
         # Get checkpoint frequency from config (default: save every 5 epochs)
-        checkpoint_frequency = getattr(self.config.training, 'checkpoint_frequency', 5)
+        checkpoint_frequency = getattr(self.config.training, "checkpoint_frequency", 5)
 
         for epoch in range(start_epoch, total_epochs):
             epoch_start_time = time.time()
 
             # Train
-            train_loss, train_mae = self.train_epoch(train_dataset, epoch=epoch+1)
+            train_loss, train_mae = self.train_epoch(train_dataset, epoch=epoch + 1)
 
             # Validate
             val_loss, val_mae = self.validate(val_dataset)
@@ -567,12 +638,12 @@ class Trainer:
 
             # Log to TensorBoard
             with self.train_writer.as_default():
-                tf.summary.scalar('loss', train_loss, step=epoch)
-                tf.summary.scalar('mae', train_mae, step=epoch)
+                tf.summary.scalar("loss", train_loss, step=epoch)
+                tf.summary.scalar("mae", train_mae, step=epoch)
 
             with self.val_writer.as_default():
-                tf.summary.scalar('loss', val_loss, step=epoch)
-                tf.summary.scalar('mae', val_mae, step=epoch)
+                tf.summary.scalar("loss", val_loss, step=epoch)
+                tf.summary.scalar("mae", val_mae, step=epoch)
 
             # Check for improvement
             val_loss_value = float(val_loss.numpy())
@@ -587,6 +658,15 @@ class Trainer:
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  New best model! Saved checkpoint: {save_path}")
                 self._save_checkpoint_metadata(save_path, epoch + 1, is_best=True)
+
+                # Save best weights separately (not managed by checkpoint_manager)
+                checkpoint_dir = (
+                    self.config.logging.checkpoint_dir / self.config.experiment_name
+                )
+                best_weights_path = checkpoint_dir / "best_weights" / "best_model"
+                self.model.save_weights(str(best_weights_path))
+                self.best_model_weights_path = str(best_weights_path)
+                self.logger.info(f"  Best weights saved: {best_weights_path}")
 
                 # Update metrics
                 if self.metrics:
@@ -604,33 +684,33 @@ class Trainer:
             if self.experiment_manager and self.experiment_id:
                 self.experiment_manager.log_epoch_metrics(
                     exp_id=self.experiment_id,
-                    epoch=epoch+1,
+                    epoch=epoch + 1,
                     train_loss=float(train_loss.numpy()),
                     train_mae=float(train_mae.numpy()),
                     val_loss=val_loss_value,
                     val_mae=float(val_mae.numpy()),
                     learning_rate=self.config.training.learning_rate,
-                    duration_seconds=epoch_time
+                    duration_seconds=epoch_time,
                 )
 
                 # Update experiment status
                 self.experiment_manager.update_status(
                     exp_id=self.experiment_id,
                     status=ExperimentStatus.RUNNING,
-                    current_epoch=epoch+1,
+                    current_epoch=epoch + 1,
                     best_val_loss=float(self.best_val_loss.numpy()),
-                    best_val_mae=float(val_mae.numpy()) if is_best else None
+                    best_val_mae=float(val_mae.numpy()) if is_best else None,
                 )
 
             # Update Prometheus metrics
             if self.metrics:
                 self.metrics.update_validation(
-                    epoch=epoch+1,
+                    epoch=epoch + 1,
                     val_loss=val_loss_value,
                     val_mae=float(val_mae.numpy()),
-                    is_best=is_best
+                    is_best=is_best,
                 )
-                self.metrics.complete_epoch(epoch=epoch+1, duration=epoch_time)
+                self.metrics.complete_epoch(epoch=epoch + 1, duration=epoch_time)
                 # Push metrics to Pushgateway after each epoch
                 self.metrics.push()
 
@@ -663,7 +743,9 @@ class Trainer:
 
             # Check for graceful shutdown request
             if self.shutdown_requested:
-                self.logger.warning("Shutdown requested, saving checkpoint and exiting...")
+                self.logger.warning(
+                    "Shutdown requested, saving checkpoint and exiting..."
+                )
                 save_path = self.checkpoint_manager.save()
                 self.logger.info(f"  Checkpoint saved: {save_path}")
                 self._save_checkpoint_metadata(save_path, epoch + 1, is_best=False)
@@ -677,7 +759,10 @@ class Trainer:
         # Training complete - mark as completed if not already marked
         if self.experiment_manager and self.experiment_id:
             exp = self.experiment_manager.get_experiment(exp_id=self.experiment_id)
-            if exp and exp.status not in [ExperimentStatus.COMPLETED.value, ExperimentStatus.INTERRUPTED.value]:
+            if exp and exp.status not in [
+                ExperimentStatus.COMPLETED.value,
+                ExperimentStatus.INTERRUPTED.value,
+            ]:
                 self.experiment_manager.mark_completed(self.experiment_id)
 
         # Training complete
@@ -690,13 +775,20 @@ class Trainer:
             self.power_metrics.print_power_report()
 
         self.logger.info("=" * 70)
-        self.logger.info(f"Training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}")
+        self.logger.info(
+            f"Training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}"
+        )
         self.logger.info("=" * 70)
 
     def restore_best_checkpoint(self):
-        """Restore the best checkpoint."""
-        if self.checkpoint_manager.latest_checkpoint:
+        """Restore the best model weights."""
+        if self.best_model_weights_path:
+            self.model.load_weights(self.best_model_weights_path)
+            self.logger.info(f"Restored best weights: {self.best_model_weights_path}")
+        elif self.checkpoint_manager.latest_checkpoint:
             self.checkpoint.restore(self.checkpoint_manager.latest_checkpoint)
-            self.logger.info(f"Restored checkpoint: {self.checkpoint_manager.latest_checkpoint}")
+            self.logger.info(
+                f"No best weights found, restored latest checkpoint: {self.checkpoint_manager.latest_checkpoint}"
+            )
         else:
             self.logger.warning("No checkpoint found to restore")

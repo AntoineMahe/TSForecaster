@@ -44,6 +44,7 @@ UNIT_TEST_FILES = [
     "tests/test_per_trainer.py",
     "tests/test_grad_trainer.py",
     "tests/test_grad_weighted_metrics.py",
+    "tests/test_experiment_runner.py",
     # Model behavior
     "tests/test_stateful_rnn.py",
     "tests/test_continuous_rnn_trainer.py",

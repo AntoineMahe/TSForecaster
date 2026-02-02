@@ -102,6 +102,7 @@ class MultiGranularityAttention(tf.keras.Model):
             name="position_embeddings",
             shape=(forecast_horizon, hidden_units[-1]),
             initializer="glorot_uniform",
+            regularizer=regularizer,
             trainable=True,
         )
 

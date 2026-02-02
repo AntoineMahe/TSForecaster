@@ -177,8 +177,8 @@ class GRADTrainer(Trainer):
         Returns:
             Loss values for each sample (superbatch_size,) - used as priorities
         """
-        # Single batched forward pass (FAST!)
-        predictions = self.model(x, training=False)  # No dropout for stable priorities
+        # Single batched forward pass with dropout active for realistic priorities
+        predictions = self.model(x, training=True)
 
         # Ensure consistent dtypes
         y = tf.cast(y, predictions.dtype)
@@ -517,10 +517,22 @@ class GRADTrainer(Trainer):
 
             if val_loss_value < best_val_loss_value:
                 self.best_val_loss.assign(val_loss_value)
+                self.epochs_without_improvement.assign(0)
                 checkpoint_path = self.checkpoint_manager.save()
                 self.logger.info(
                     f"  New best model! Saved checkpoint: {checkpoint_path}"
                 )
+
+                # Save best weights separately (not managed by checkpoint_manager)
+                checkpoint_dir = (
+                    self.config.logging.checkpoint_dir / self.config.experiment_name
+                )
+                best_weights_path = checkpoint_dir / "best_weights" / "best_model"
+                self.model.save_weights(str(best_weights_path))
+                self.best_model_weights_path = str(best_weights_path)
+                self.logger.info(f"  Best weights saved: {best_weights_path}")
+            else:
+                self.epochs_without_improvement.assign_add(1)
 
             # TensorBoard logging
             with self.train_writer.as_default():
@@ -530,6 +542,15 @@ class GRADTrainer(Trainer):
             with self.val_writer.as_default():
                 tf.summary.scalar("loss", val_loss, step=epoch)
                 tf.summary.scalar("mae", val_mae, step=epoch)
+
+            # Early stopping
+            epochs_no_improve = int(self.epochs_without_improvement.numpy())
+            if epochs_no_improve >= self.config.training.patience:
+                self.logger.info(
+                    f"Early stopping after {epoch + 1} epochs "
+                    f"(no improvement for {self.config.training.patience} epochs)"
+                )
+                break
 
             # Periodic profiling save (every 5 epochs) for early stopping safety
             if self.profiler.enabled and (epoch + 1) % 5 == 0:
