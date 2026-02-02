@@ -343,6 +343,13 @@ class ExperimentRunner:
                 result.calibration_error = dist_metrics["avg_calibration_error"]
                 result.sharpness = dist_metrics.get("sharpness_90", 0.0)
 
+            # Free train/val datasets — no longer needed after evaluation.
+            # This reclaims ~8 GB of CPU RAM before visualization.
+            import gc
+
+            del train_dataset, val_dataset
+            gc.collect()
+
             # Save checkpoint
             checkpoint_dir = self.output_dir / "checkpoints" / exp.experiment_id
             checkpoint_dir.mkdir(parents=True, exist_ok=True)

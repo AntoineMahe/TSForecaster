@@ -646,33 +646,46 @@ class MultiGranularityDataPipeline:
             f"- predicting {len(target_indices)} outputs"
         )
 
-        # 7. Create multi-granularity windows
+        # 7-8. Create windows and TF datasets with interleaved memory cleanup.
+        # Each split's numpy arrays are freed after wrapping in tf.data.Dataset
+        # to avoid holding all windows in memory simultaneously (~2x reduction).
+        import gc
+
         X_train_dict, y_train = self.create_multi_granularity_windows(
             train_norm, target_indices
         )
-        X_val_dict, y_val = self.create_multi_granularity_windows(
-            val_norm, target_indices
-        )
-        X_test_dict, y_test = self.create_multi_granularity_windows(
-            test_norm, target_indices
-        )
-
-        # 8. Create tf.data.Datasets
+        del train_norm
         train_dataset = self.create_dataset(
             X_train_dict,
             y_train,
             batch_size=self.config.training.batch_size,
             shuffle=True,
         )
+        del X_train_dict, y_train
+        gc.collect()
+
+        X_val_dict, y_val = self.create_multi_granularity_windows(
+            val_norm, target_indices
+        )
+        del val_norm
         val_dataset = self.create_dataset(
             X_val_dict, y_val, batch_size=self.config.training.batch_size, shuffle=False
         )
+        del X_val_dict, y_val
+        gc.collect()
+
+        X_test_dict, y_test = self.create_multi_granularity_windows(
+            test_norm, target_indices
+        )
+        del test_norm
         test_dataset = self.create_dataset(
             X_test_dict,
             y_test,
             batch_size=self.config.training.batch_size,
             shuffle=False,
         )
+        del X_test_dict, y_test
+        gc.collect()
 
         self.logger.info("=" * 70)
         self.logger.info("Multi-granularity datasets ready")

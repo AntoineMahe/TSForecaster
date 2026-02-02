@@ -329,21 +329,34 @@ class TimeSeriesDataPipeline:
             f"- predicting {len(target_indices)} outputs"
         )
 
-        # 4. Create windows
-        X_train, y_train = self.create_windows(train_norm, target_indices)
-        X_val, y_val = self.create_windows(val_norm, target_indices)
-        X_test, y_test = self.create_windows(test_norm, target_indices)
+        # 4-5. Create windows and TF datasets with interleaved memory cleanup.
+        # Each split's numpy arrays are freed after wrapping in tf.data.Dataset
+        # to avoid holding all windows in memory simultaneously.
+        import gc
 
-        # 5. Create tf.data.Datasets
+        X_train, y_train = self.create_windows(train_norm, target_indices)
+        del train_norm
         train_dataset = self.create_dataset(
             X_train, y_train, batch_size=self.config.training.batch_size, shuffle=True
         )
+        del X_train, y_train
+        gc.collect()
+
+        X_val, y_val = self.create_windows(val_norm, target_indices)
+        del val_norm
         val_dataset = self.create_dataset(
             X_val, y_val, batch_size=self.config.training.batch_size, shuffle=False
         )
+        del X_val, y_val
+        gc.collect()
+
+        X_test, y_test = self.create_windows(test_norm, target_indices)
+        del test_norm
         test_dataset = self.create_dataset(
             X_test, y_test, batch_size=self.config.training.batch_size, shuffle=False
         )
+        del X_test, y_test
+        gc.collect()
 
         self.logger.info("=" * 70)
         self.logger.info("Datasets ready")

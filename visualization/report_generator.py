@@ -508,11 +508,11 @@ class PredictionReportGenerator:
         # Stratified sampling
         if data_cfg.get("use_stratified_sampling"):
             data_details.append(("Stratified Sampling", "✅ Yes"))
-            if data_cfg.get("stratified_years") and data_cfg.get("stratified_periods"):
+            if data_cfg.get("stratified_ratio") and data_cfg.get("stratified_periods"):
                 data_details.append(
                     (
                         "Sampling Strategy",
-                        f"{data_cfg['stratified_years']} years from {data_cfg['stratified_periods']} periods",
+                        f"{data_cfg['stratified_ratio']:.0%} of training data from {data_cfg['stratified_periods']} periods",
                     )
                 )
 

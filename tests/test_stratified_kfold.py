@@ -139,7 +139,7 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
         # Enable stratified but disable K-fold
         config.data.use_stratified_sampling = True
         config.data.use_kfold = False
-        config.data.stratified_years = 2.0
+        config.data.stratified_ratio = 0.8
         config.data.stratified_periods = 2
 
         pipeline = MultiGranularityDataPipeline(config)

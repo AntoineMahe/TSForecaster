@@ -158,6 +158,14 @@ def stratified_ratio_sampling(
     # Concatenate and sort by time
     result = pd.concat(sampled_dfs, axis=0).sort_index()
 
+    # Safety invariant: output must never exceed input size
+    if len(result) > total_rows:
+        raise StratifiedSamplingError(
+            f"CRITICAL: Stratified sampling produced {len(result):,} rows from "
+            f"{total_rows:,} input rows. This should be impossible and indicates "
+            f"a bug in period boundary calculation."
+        )
+
     logger.info(
         f"Sampled total: {len(result):,} rows ({100*len(result)/total_rows:.1f}% of original)"
     )

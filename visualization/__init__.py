@@ -219,31 +219,31 @@ def analyze_predictions(
     output_dir = Path(output_dir) / experiment_name
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Collect predictions and inputs
-    all_inputs = []
+    # Collect predictions and a small input sample for context plots.
+    # Inputs are only needed for a few visualization samples, so we avoid
+    # accumulating the full test set (~3 GB for multi-granularity) by only
+    # keeping the first batch.
+    input_sample = None
     all_actual = []
     all_predicted = []
 
     for x_batch, y_batch in test_dataset:
         pred_batch = model(x_batch, training=False)
 
-        # Handle multi-granularity models (dict inputs)
-        if isinstance(x_batch, dict):
-            # For multi-granularity, use the base granularity (first key, typically '5m')
-            # This provides the historical context for visualization
-            base_granularity = list(x_batch.keys())[0]
-            all_inputs.append(x_batch[base_granularity].numpy())
-        else:
-            all_inputs.append(x_batch.numpy())
+        # Keep only the first batch of inputs for context visualization
+        if input_sample is None:
+            if isinstance(x_batch, dict):
+                base_granularity = list(x_batch.keys())[0]
+                input_sample = x_batch[base_granularity].numpy()
+            else:
+                input_sample = x_batch.numpy()
 
         all_actual.append(y_batch.numpy())
         all_predicted.append(pred_batch.numpy())
 
-    # Concatenate inputs (works for both single and multi-granularity)
-    inputs = np.concatenate(all_inputs, axis=0)
-
     actual = np.concatenate(all_actual, axis=0)
     predicted = np.concatenate(all_predicted, axis=0)
+    del all_actual, all_predicted
 
     import logging
 
@@ -270,42 +270,41 @@ def analyze_predictions(
         logger.info(
             f"Distributional model detected with {predicted.shape[-1]} quantiles"
         )
-        # Store full quantile predictions for distributional plots
-        quantiles_data = predicted.copy()
-
-        # Extract median quantile for point estimate plots
-        # Assume quantiles are symmetric around 0.5
+        # Keep full quantile predictions; extract median as the point estimate.
+        # Avoid .copy() — just reassign names so the original array stays as quantiles_data.
+        quantiles_data = predicted
         median_idx = predicted.shape[-1] // 2
-        predicted = predicted[:, :, :, median_idx]
+        predicted = predicted[:, :, :, median_idx].copy()
         logger.info(
             f"Extracted median quantile (index {median_idx}) for point plots: shape={predicted.shape}"
         )
 
     # Denormalize if function provided
     if denormalize_fn is not None:
-        inputs = denormalize_fn(inputs)
+        input_sample = denormalize_fn(input_sample)
         actual = denormalize_fn(actual)
         predicted = denormalize_fn(predicted)
         if quantiles_data is not None:
-            # Denormalize all quantiles
+            # Denormalize all quantiles in-place where possible.
             # Shape: (samples, horizon, features, n_quantiles)
-            # Need to reshape to (samples * horizon * n_quantiles, features), denormalize, then reshape back
             original_shape = quantiles_data.shape
             n_quantiles = original_shape[-1]
             n_features = original_shape[-2]
 
-            # Move quantiles to second-to-last position: (samples, horizon, n_quantiles, features)
-            quantiles_transposed = np.transpose(quantiles_data, (0, 1, 3, 2))
-            # Reshape to (samples * horizon * n_quantiles, features)
-            quantiles_flat = quantiles_transposed.reshape(-1, n_features)
-            # Denormalize
-            quantiles_denorm = denormalize_fn(quantiles_flat)
-            # Reshape back to (samples, horizon, n_quantiles, features)
-            quantiles_reshaped = quantiles_denorm.reshape(
-                original_shape[0], original_shape[1], n_quantiles, n_features
+            # Reshape: (samples, horizon, n_quantiles, features) -> flat -> denorm -> reshape back
+            quantiles_flat = np.transpose(quantiles_data, (0, 1, 3, 2)).reshape(
+                -1, n_features
             )
-            # Transpose back to (samples, horizon, features, n_quantiles)
-            quantiles_data = np.transpose(quantiles_reshaped, (0, 1, 3, 2))
+            del quantiles_data
+            quantiles_denorm = denormalize_fn(quantiles_flat)
+            del quantiles_flat
+            quantiles_data = np.transpose(
+                quantiles_denorm.reshape(
+                    original_shape[0], original_shape[1], n_quantiles, n_features
+                ),
+                (0, 1, 3, 2),
+            )
+            del quantiles_denorm
 
     # Determine if single-step or multi-step
     # Shape: (samples, features), (samples, 1, features), or (samples, horizon, features)
@@ -337,7 +336,7 @@ def analyze_predictions(
 
         # Generate enhanced context plot for best sample
         plot_multistep_with_context(
-            input_sequence=inputs,
+            input_sequence=input_sample,
             actual_future=actual,
             predicted_future=predicted,
             quantiles_future=quantiles_data,
@@ -354,7 +353,7 @@ def analyze_predictions(
         if timestamps_data is not None:
             # Each sample needs its own timestamp array (though they're typically the same structure)
             timestamps_list_for_samples = [
-                timestamps_data for _ in range(min(6, inputs.shape[0]))
+                timestamps_data for _ in range(min(6, actual.shape[0]))
             ]
 
         plot_horizon_performance(
@@ -1042,8 +1041,8 @@ def prepare_data_config(exp, config, include_dataset_sizes=False, dataset_sizes=
             config.data, "use_stratified_sampling", False
         )
         if data_cfg["use_stratified_sampling"]:
-            data_cfg["stratified_years"] = getattr(
-                config.data, "stratified_years", None
+            data_cfg["stratified_ratio"] = getattr(
+                config.data, "stratified_ratio", None
             )
             data_cfg["stratified_periods"] = getattr(
                 config.data, "stratified_periods", None

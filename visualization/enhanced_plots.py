@@ -900,7 +900,7 @@ def create_model_card(
             {f"<p><strong>Granularities:</strong> <code>{data_config.get('granularities', [])}</code></p>" if data_config.get('use_multi_granularity') else ''}
             {f"<p><strong>Steps per Granularity:</strong> <code>{data_config.get('steps_per_granularity', {})}</code></p>" if data_config.get('use_multi_granularity') else ''}
             <p><strong>Stratified Sampling:</strong> {'✅ Yes' if data_config.get('use_stratified_sampling', False) else '❌ No'}</p>
-            {f"<p><strong>Stratified Years:</strong> {data_config.get('stratified_years', 'N/A')} years from {data_config.get('stratified_periods', 'N/A')} periods</p>" if data_config.get('use_stratified_sampling') else ''}
+            {f"<p><strong>Stratified Ratio:</strong> {data_config.get('stratified_ratio', 'N/A'):.0%} of training data from {data_config.get('stratified_periods', 'N/A')} periods</p>" if data_config.get('use_stratified_sampling') else ''}
             <p><strong>Data Split:</strong> {
                 f"K-Fold CV ({data_config.get('n_folds', 'N/A')}-fold, test_idx={data_config.get('test_idx', 'N/A')}, val_idx={data_config.get('val_idx', 'N/A')})"
                 if data_config.get('use_kfold', False)
