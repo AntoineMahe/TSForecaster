@@ -274,6 +274,13 @@ class ExperimentRunner:
         try:
             start_time = time.time()
 
+            # Check if this is a transfer learning experiment
+            training_section = self.exp_config["experiment"].get("training", {})
+            if training_section.get("pretrain_product") and training_section.get(
+                "finetune_product"
+            ):
+                return self._run_transfer_learning_experiment(exp, result, start_time)
+
             # Create configuration object
             config = self.create_config(exp)
 
@@ -366,84 +373,23 @@ class ExperimentRunner:
                 )
                 viz_output_dir = self.output_dir / "visualizations"
 
-                # Create denormalization function
-                def denormalize_fn(data):
-                    """Denormalize predictions back to original scale."""
+                # Create denormalization function using extracted utility
+                from visualization import create_denormalization_function
 
-                    # Handle both pipeline types
-                    if hasattr(pipeline, "feature_mean"):
-                        # Regular TimeSeriesDataPipeline
-                        if (
-                            pipeline.feature_mean is None
-                            or pipeline.feature_std is None
-                        ):
-                            return data
-                        feature_mean = pipeline.feature_mean
-                        feature_std = pipeline.feature_std
-                    elif hasattr(pipeline, "normalization_stats"):
-                        # MultiGranularityDataPipeline - use base granularity stats
-                        if not pipeline.normalization_stats:
-                            return data
-                        stats = pipeline.normalization_stats[pipeline.base_granularity]
-                        feature_mean = stats["mean"]
-                        feature_std = stats["std"]
-                    else:
-                        return data
+                denormalize_fn = create_denormalization_function(pipeline)
 
-                    # Handle different shapes
-                    original_shape = data.shape
-                    data_flat = data.reshape(-1, data.shape[-1])
-                    denormalized = data_flat * feature_std + feature_mean
-                    return denormalized.reshape(original_shape)
+                # Prepare configurations for visualization using extracted utilities
+                from visualization import (
+                    prepare_model_config,
+                    prepare_training_config,
+                    prepare_data_config,
+                )
 
-                # Prepare model configuration for report
-                model_config = {
-                    "model_type": exp.model_type,
-                    "architecture_size": exp.architecture_size,
-                    "use_distributional": config.model.use_distributional,
-                    "quantiles": config.model.quantiles
-                    if config.model.use_distributional
-                    else None,
-                    **exp.model_params,
-                }
-
-                # Prepare training configuration for report
-                training_config = {
-                    "training_scheme": exp.training_scheme,
-                    "epochs": config.training.epochs,
-                    "batch_size": config.training.batch_size,
-                    "learning_rate": config.training.learning_rate,
-                    **exp.training_params,
-                }
-
-                # Prepare data configuration for report
-                data_config_for_viz = {
-                    "product": config.data.product,
-                    "forecast_horizon": exp.forecast_horizon
-                    or config.data.forecast_horizon,
-                    "target_columns": config.data.target_columns,
-                    "use_multi_granularity": config.data.use_multi_granularity,
-                    "granularities": config.data.granularities
-                    if config.data.use_multi_granularity
-                    else None,
-                    "steps_per_granularity": config.data.steps_per_granularity
-                    if config.data.use_multi_granularity
-                    else None,
-                    "use_stratified_sampling": config.data.use_stratified_sampling,
-                    "stratified_years": config.data.stratified_years
-                    if config.data.use_stratified_sampling
-                    else None,
-                    "stratified_periods": config.data.stratified_periods
-                    if config.data.use_stratified_sampling
-                    else None,
-                    "use_kfold": config.data.use_kfold,
-                    "n_folds": config.data.n_folds if config.data.use_kfold else None,
-                    "test_idx": exp.test_idx if hasattr(exp, "test_idx") else None,
-                    "val_idx": exp.val_idx if hasattr(exp, "val_idx") else None,
-                    "train_ratio": config.data.train_ratio,
-                    "val_ratio": config.data.val_ratio,
-                    "test_ratio": config.data.test_ratio,
-                }
+                model_config = prepare_model_config(
+                    exp, config, include_extended_fields=True
+                )
+                training_config = prepare_training_config(exp, config)
+                data_config_for_viz = prepare_data_config(exp, config)
 
                 viz_result = analyze_predictions(
                     model=model,
@@ -497,14 +443,177 @@ class ExperimentRunner:
 
         return result
 
-    def create_config(self, exp: ExperimentConfig) -> Config:
+    def _run_transfer_learning_experiment(
+        self, exp: ExperimentConfig, result: ExperimentResult, start_time: float
+    ) -> ExperimentResult:
+        """
+        Run a two-stage transfer learning experiment: pretrain then finetune.
+
+        Stage 1: Train on pretrain_product to convergence, save best weights.
+        Stage 2: Load weights, switch to finetune_product, train with finetune_learning_rate.
+        """
+        exp_cfg = self.exp_config["experiment"]
+        training_section = exp_cfg["training"]
+
+        pretrain_product = training_section["pretrain_product"]
+        finetune_product = training_section["finetune_product"]
+        finetune_epochs = training_section.get(
+            "finetune_epochs", training_section["epochs"]
+        )
+        finetune_lr = training_section.get(
+            "finetune_learning_rate", training_section["learning_rate"] * 0.1
+        )
+
+        try:
+            # === STAGE 1: Pretraining ===
+            self.logger.info(f"\n{'=' * 80}")
+            self.logger.info(f"STAGE 1: Pretraining on {pretrain_product}")
+            self.logger.info(f"{'=' * 80}\n")
+
+            # Create config with pretrain product
+            config_pretrain = self.create_config(exp, product_override=pretrain_product)
+
+            # Load pretrain data
+            train_dataset, val_dataset, _, pipeline = self.load_data(
+                config_pretrain, exp
+            )
+
+            # Create model
+            model = self.create_model(config_pretrain, exp)
+
+            # Build model with sample input
+            for x_sample, _ in train_dataset.take(1):
+                _ = model(x_sample, training=False)
+                break
+            result.num_parameters = (
+                model.count_params() if hasattr(model, "count_params") else None
+            )
+
+            # Create trainer and train
+            trainer = self.create_trainer(model, config_pretrain, exp)
+            trainer.train(train_dataset=train_dataset, val_dataset=val_dataset)
+            trainer.restore_best_checkpoint()
+
+            # Save pretrained weights
+            pretrain_weights_dir = (
+                self.output_dir / "checkpoints" / exp.experiment_id / "pretrained"
+            )
+            pretrain_weights_dir.mkdir(parents=True, exist_ok=True)
+            pretrain_weights_path = str(pretrain_weights_dir / "pretrained_model")
+            model.save_weights(pretrain_weights_path)
+            self.logger.info(f"Pretrained weights saved: {pretrain_weights_path}")
+
+            # Free pretrain data
+            import gc
+
+            del train_dataset, val_dataset
+            gc.collect()
+
+            # === STAGE 2: Finetuning ===
+            self.logger.info(f"\n{'=' * 80}")
+            self.logger.info(f"STAGE 2: Finetuning on {finetune_product}")
+            self.logger.info(f"{'=' * 80}\n")
+
+            # Create config with finetune product and adjusted epochs/lr
+            config_finetune = self.create_config(
+                exp,
+                product_override=finetune_product,
+                epochs_override=finetune_epochs,
+                lr_override=finetune_lr,
+            )
+
+            # Load finetune data
+            train_dataset, val_dataset, test_dataset, pipeline = self.load_data(
+                config_finetune, exp
+            )
+
+            # Create fresh trainer with finetuning settings
+            trainer_ft = self.create_trainer(model, config_finetune, exp)
+            trainer_ft.load_pretrained_weights(pretrain_weights_path)
+            trainer_ft.prepare_for_finetuning(finetune_lr)
+
+            # Train on finetune data
+            trainer_ft.train(train_dataset=train_dataset, val_dataset=val_dataset)
+            trainer_ft.restore_best_checkpoint()
+
+            # Evaluate
+            def evaluate_dataset(dataset):
+                total_loss = 0.0
+                total_mae = 0.0
+                num_batches = 0
+                for x_batch, y_batch in dataset:
+                    loss = trainer_ft.val_step(x_batch, y_batch)
+                    total_loss += float(loss)
+                    total_mae += float(trainer_ft.val_mae_metric.result())
+                    num_batches += 1
+                return {
+                    "loss": total_loss / num_batches if num_batches > 0 else 0.0,
+                    "mae": total_mae / num_batches if num_batches > 0 else 0.0,
+                }
+
+            val_metrics = evaluate_dataset(val_dataset)
+            test_metrics = evaluate_dataset(test_dataset)
+
+            result.val_loss = float(val_metrics["loss"])
+            result.test_loss = float(test_metrics["loss"])
+            result.val_mae = float(val_metrics["mae"])
+            result.test_mae = float(test_metrics["mae"])
+
+            # Distributional metrics
+            if exp.distribution_type == "distributional":
+                dist_metrics = evaluate_distributional_model(
+                    model, test_dataset, config_finetune.model.quantiles
+                )
+                result.crps = dist_metrics["crps"]
+                result.calibration_error = dist_metrics["avg_calibration_error"]
+                result.sharpness = dist_metrics.get("sharpness_90", 0.0)
+
+            # Save final checkpoint
+            checkpoint_dir = self.output_dir / "checkpoints" / exp.experiment_id
+            checkpoint_dir.mkdir(parents=True, exist_ok=True)
+            model.save_weights(str(checkpoint_dir / "best_model"))
+            result.checkpoint_path = str(checkpoint_dir / "best_model")
+
+            result.status = "completed"
+            result.duration_seconds = time.time() - start_time
+            result.end_time = datetime.now().isoformat()
+
+            self.logger.info(
+                f"Transfer learning completed in {result.duration_seconds:.1f}s"
+            )
+            self.logger.info(
+                f"  Test Loss: {result.test_loss:.6f}, Test MAE: {result.test_mae:.6f}"
+            )
+
+        except Exception as e:
+            result.status = "failed"
+            result.error_message = str(e)
+            result.end_time = datetime.now().isoformat()
+            self.logger.error(f"Transfer learning failed: {str(e)}")
+            import traceback
+
+            self.logger.error(traceback.format_exc())
+
+        self.save_state()
+        return result
+
+    def create_config(
+        self,
+        exp: ExperimentConfig,
+        product_override: str = None,
+        epochs_override: int = None,
+        lr_override: float = None,
+    ) -> Config:
         """Create Config object from experiment configuration."""
         exp_cfg = self.exp_config["experiment"]
 
         # Create config components
         data_cfg = exp_cfg["data"]
+        product = (
+            product_override if product_override is not None else data_cfg["product"]
+        )
         data_config_kwargs = {
-            "product": data_cfg["product"],
+            "product": product,
             # Use per-model forecast_horizon if set, otherwise fallback to data config
             "forecast_horizon": exp.forecast_horizon
             if exp.forecast_horizon is not None
@@ -528,13 +637,13 @@ class ExperimentRunner:
                 data_config_kwargs["base_granularity_for_computation"] = data_cfg[
                     "base_granularity_for_computation"
                 ]
-            # Stratified time sampling settings
+            # Stratified sampling settings (ratio-based)
             if "use_stratified_sampling" in data_cfg:
                 data_config_kwargs["use_stratified_sampling"] = data_cfg[
                     "use_stratified_sampling"
                 ]
-            if "stratified_years" in data_cfg:
-                data_config_kwargs["stratified_years"] = data_cfg["stratified_years"]
+            if "stratified_ratio" in data_cfg:
+                data_config_kwargs["stratified_ratio"] = data_cfg["stratified_ratio"]
             if "stratified_periods" in data_cfg:
                 data_config_kwargs["stratified_periods"] = data_cfg[
                     "stratified_periods"
@@ -594,8 +703,12 @@ class ExperimentRunner:
         model_config = ModelConfig(**model_config_kwargs)
 
         training_kwargs = {
-            "epochs": exp_cfg["training"]["epochs"],
-            "learning_rate": exp_cfg["training"]["learning_rate"],
+            "epochs": epochs_override
+            if epochs_override is not None
+            else exp_cfg["training"]["epochs"],
+            "learning_rate": lr_override
+            if lr_override is not None
+            else exp_cfg["training"]["learning_rate"],
             "batch_size": exp_cfg["data"]["batch_size"],
             "patience": exp_cfg["training"].get("early_stopping_patience", 10),
             "reduce_lr_patience": exp_cfg["training"].get("reduce_lr_patience", 5),
@@ -609,6 +722,13 @@ class ExperimentRunner:
             training_kwargs["enable_profiling"] = exp_cfg["progress"][
                 "enable_profiling"
             ]
+
+        # Add horizon strategy parameters if present
+        training_section = exp_cfg.get("training", {})
+        if "horizon_weights" in training_section:
+            training_kwargs["horizon_weights"] = training_section["horizon_weights"]
+        if "target_offset" in training_section:
+            training_kwargs["target_offset"] = training_section["target_offset"]
 
         # Add GRAD-specific parameters if applicable
         if exp.training_scheme == "grad" and "superbatch_size" in exp.training_params:
@@ -730,6 +850,7 @@ class ExperimentRunner:
                     dropout=exp.model_params.get("dropout", 0.1),
                     use_distributional=True,
                     quantiles=config.model.quantiles,
+                    combiner_type=exp.model_params.get("combiner_type", "dense"),
                 )
             else:
                 raise NotImplementedError(
@@ -785,6 +906,7 @@ class ExperimentRunner:
                     output_dim=output_dim,
                     dropout=exp.model_params.get("dropout", 0.1),
                     use_distributional=False,  # Point estimate mode
+                    combiner_type=exp.model_params.get("combiner_type", "dense"),
                 )
             else:
                 raise ValueError(f"Unknown model type: {model_type}")

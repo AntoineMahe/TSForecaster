@@ -493,12 +493,13 @@ class MultiGranularityDataPipeline:
         """
         base_data = data_dict[self.base_granularity]
         forecast_horizon = self.config.data.forecast_horizon
+        target_offset = getattr(self.config.training, "target_offset", 0)
 
         # Calculate maximum lookback needed (from base granularity perspective)
         max_lookback = max(self.steps_per_granularity.values())
 
-        # Total samples needed per window
-        total_needed = max_lookback + forecast_horizon
+        # Total samples needed per window (including target_offset gap)
+        total_needed = max_lookback + target_offset + forecast_horizon
         num_samples = len(base_data) - total_needed + 1
 
         if num_samples <= 0:
@@ -531,8 +532,8 @@ class MultiGranularityDataPipeline:
 
                 X_dict[granularity][i] = data[start_idx:end_idx]
 
-            # Target: forecast_horizon steps from base granularity, starting after lookback
-            target_start = max_lookback + i
+            # Target: forecast_horizon steps from base granularity, after lookback + offset
+            target_start = max_lookback + i + target_offset
             target_end = target_start + forecast_horizon
             y[i] = base_data[target_start:target_end, target_indices]
 

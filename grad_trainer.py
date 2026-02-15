@@ -207,8 +207,14 @@ class GRADTrainer(Trainer):
                 )
                 sample_losses.append(loss_h)
 
-            # Average across horizon: (batch,)
-            per_sample_losses = tf.reduce_mean(tf.stack(sample_losses, axis=1), axis=1)
+            # Weighted or average across horizon: (batch,)
+            stacked = tf.stack(sample_losses, axis=1)  # (batch, horizon)
+            if self._horizon_weights is not None:
+                per_sample_losses = tf.reduce_sum(
+                    stacked * self._horizon_weights[tf.newaxis, :], axis=1
+                )
+            else:
+                per_sample_losses = tf.reduce_mean(stacked, axis=1)
         else:
             # Standard point prediction: MSE per sample
             # Reduce over horizon and features: (batch,)
@@ -301,10 +307,16 @@ class GRADTrainer(Trainer):
                     )
                     per_sample_losses_per_horizon.append(loss_h)
 
-                # Average across horizons: (batch,)
-                sample_losses = tf.reduce_mean(
-                    tf.stack(per_sample_losses_per_horizon, axis=1), axis=1
-                )
+                # Weighted or average across horizons: (batch,)
+                stacked = tf.stack(
+                    per_sample_losses_per_horizon, axis=1
+                )  # (batch, horizon)
+                if self._horizon_weights is not None:
+                    sample_losses = tf.reduce_sum(
+                        stacked * self._horizon_weights[tf.newaxis, :], axis=1
+                    )
+                else:
+                    sample_losses = tf.reduce_mean(stacked, axis=1)
 
                 # Use median for MAE metric
                 # Convert ListWrapper to Tensor for arithmetic operations

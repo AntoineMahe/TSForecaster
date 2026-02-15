@@ -46,6 +46,14 @@ class Trainer:
             model, "dist_head"
         )
 
+        # Horizon weights for weighted loss across forecast steps
+        hw = getattr(config.training, "horizon_weights", None)
+        if hw is not None:
+            hw_tensor = tf.constant(hw, dtype=tf.float32)
+            self._horizon_weights = hw_tensor / tf.reduce_sum(hw_tensor)
+        else:
+            self._horizon_weights = None
+
         # Setup optimizer
         self.optimizer = self._create_optimizer()
 
@@ -420,8 +428,12 @@ class Trainer:
                         h, tf.reduce_mean(loss_h)
                     )  # Write scalar loss
 
-                # Average loss across horizons
-                loss = tf.reduce_mean(losses.stack())
+                # Weighted or average loss across horizons
+                stacked = losses.stack()
+                if self._horizon_weights is not None:
+                    loss = tf.reduce_sum(stacked * self._horizon_weights)
+                else:
+                    loss = tf.reduce_mean(stacked)
 
                 # For MAE metric, use median (50th percentile) predictions
                 # Find index of median quantile
@@ -481,7 +493,12 @@ class Trainer:
                 )
                 losses = losses.write(h, tf.reduce_mean(loss_h))  # Write scalar loss
 
-            loss = tf.reduce_mean(losses.stack())
+            # Weighted or average loss across horizons
+            stacked = losses.stack()
+            if self._horizon_weights is not None:
+                loss = tf.reduce_sum(stacked * self._horizon_weights)
+            else:
+                loss = tf.reduce_mean(stacked)
 
             # Use median predictions for MAE metric
             quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
@@ -793,6 +810,47 @@ class Trainer:
             f"Training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}"
         )
         self.logger.info("=" * 70)
+
+    def load_pretrained_weights(self, path: str):
+        """
+        Load pretrained model weights for transfer learning.
+
+        Args:
+            path: Path to saved weights (e.g., from model.save_weights())
+        """
+        self.model.load_weights(path)
+        self.logger.info(f"Loaded pretrained weights from: {path}")
+
+        # Reset training state for fresh finetuning
+        self.current_epoch.assign(0)
+        self.global_step.assign(0)
+        self.best_val_loss.assign(float("inf"))
+        self.epochs_without_improvement.assign(0)
+        self.best_model_weights_path = None
+        self.logger.info("Reset training state for finetuning")
+
+    def prepare_for_finetuning(self, lr: float):
+        """
+        Create fresh optimizer with new learning rate for finetuning.
+
+        Args:
+            lr: Learning rate for finetuning
+        """
+        old_lr = float(self.optimizer.learning_rate.numpy())
+        self.optimizer = tf.keras.optimizers.Adam(learning_rate=lr)
+        self.logger.info(
+            f"Created fresh optimizer for finetuning: LR {old_lr:.2e} -> {lr:.2e}"
+        )
+
+        # Re-create checkpoint with new optimizer
+        self.checkpoint = tf.train.Checkpoint(
+            optimizer=self.optimizer,
+            model=self.model,
+            current_epoch=self.current_epoch,
+            global_step=self.global_step,
+            best_val_loss=self.best_val_loss,
+            epochs_without_improvement=self.epochs_without_improvement,
+        )
 
     def restore_best_checkpoint(self):
         """Restore the best model weights."""

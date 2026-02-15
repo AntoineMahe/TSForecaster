@@ -172,6 +172,16 @@ class TrainingConfig:
         True  # True: fast loss-based, False: slow gradient-based
     )
 
+    # Horizon weighting
+    horizon_weights: Optional[List[float]] = None  # Per-step loss weights
+    target_offset: int = 0  # Skip N timesteps before target starts
+
+    # Transfer learning
+    pretrain_product: Optional[str] = None  # Product for pretraining stage
+    finetune_product: Optional[str] = None  # Product for finetuning stage
+    finetune_epochs: Optional[int] = None  # Epochs for finetuning stage
+    finetune_learning_rate: Optional[float] = None  # LR for finetuning stage
+
     # Co-teaching parameters
     tau: Optional[float] = None
     k_iter: Optional[int] = None

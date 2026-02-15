@@ -40,6 +40,7 @@ class MultiGranularityAttention(tf.keras.Model):
         l2_reg: float = 1e-4,
         use_distributional: bool = False,
         quantiles: Optional[List[float]] = None,
+        combiner_type: str = "dense",
         **kwargs,
     ):
         """
@@ -55,6 +56,7 @@ class MultiGranularityAttention(tf.keras.Model):
             l2_reg: L2 regularization weight for all Dense layers
             use_distributional: Whether to use quantile regression
             quantiles: Quantiles for distributional forecasting
+            combiner_type: Type of combiner network ('dense', 'deep_dense', 'residual', 'gru')
         """
         super().__init__(**kwargs)
 
@@ -68,6 +70,7 @@ class MultiGranularityAttention(tf.keras.Model):
         self.use_distributional = use_distributional
         self.quantiles_list = quantiles or [0.1, 0.25, 0.5, 0.75, 0.9]
         self.n_quantiles = len(self.quantiles_list) if use_distributional else 1
+        self.combiner_type = combiner_type
 
         # Separate attention head for each granularity
         self.attention_heads = {}
@@ -79,22 +82,115 @@ class MultiGranularityAttention(tf.keras.Model):
                 name=f"attention_head_{gran}",
             )
 
-        # Combiner network: processes concatenated attention outputs
-        self.combiner_layers = []
+        # Build combiner network
+        self._build_combiner(hidden_units, dropout, l2_reg)
+
+        # Build position embeddings and output layer
+        self._build_output(
+            hidden_units,
+            l2_reg,
+            forecast_horizon,
+            output_dim,
+            use_distributional,
+            granularities,
+            attention_dim,
+        )
+
+    def _build_combiner(self, hidden_units: List[int], dropout: float, l2_reg: float):
+        """Build combiner network based on combiner_type."""
         regularizer = tf.keras.regularizers.L2(l2_reg) if l2_reg > 0 else None
-        for i, units in enumerate(hidden_units):
+        self.combiner_layers = []
+
+        if self.combiner_type == "dense":
+            for i, units in enumerate(hidden_units):
+                self.combiner_layers.append(
+                    tf.keras.layers.Dense(
+                        units,
+                        activation="relu",
+                        kernel_regularizer=regularizer,
+                        name=f"combiner_{i}",
+                    )
+                )
+                if dropout > 0:
+                    self.combiner_layers.append(
+                        tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
+                    )
+
+        elif self.combiner_type == "deep_dense":
+            for i, units in enumerate(hidden_units):
+                self.combiner_layers.append(
+                    tf.keras.layers.Dense(
+                        units,
+                        activation="relu",
+                        kernel_regularizer=regularizer,
+                        name=f"combiner_{i}",
+                    )
+                )
+                self.combiner_layers.append(
+                    tf.keras.layers.LayerNormalization(name=f"combiner_ln_{i}")
+                )
+                if dropout > 0:
+                    self.combiner_layers.append(
+                        tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
+                    )
+
+        elif self.combiner_type == "residual":
+            # Skip connection projects concat_dim -> final hidden dim
+            self.combiner_skip_projection = tf.keras.layers.Dense(
+                hidden_units[-1],
+                kernel_regularizer=regularizer,
+                name="combiner_skip_proj",
+            )
+            for i, units in enumerate(hidden_units):
+                self.combiner_layers.append(
+                    tf.keras.layers.Dense(
+                        units,
+                        activation="relu",
+                        kernel_regularizer=regularizer,
+                        name=f"combiner_{i}",
+                    )
+                )
+                if dropout > 0:
+                    self.combiner_layers.append(
+                        tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
+                    )
+
+        elif self.combiner_type == "gru":
+            # Use GRUCell to avoid cuDNN issues with seq_len=1
+            self.combiner_gru_cell = tf.keras.layers.GRUCell(
+                hidden_units[0], name="combiner_gru_cell"
+            )
             self.combiner_layers.append(
                 tf.keras.layers.Dense(
-                    units,
+                    hidden_units[-1],
                     activation="relu",
                     kernel_regularizer=regularizer,
-                    name=f"combiner_{i}",
+                    name="combiner_gru_dense",
                 )
             )
             if dropout > 0:
                 self.combiner_layers.append(
-                    tf.keras.layers.Dropout(dropout, name=f"combiner_dropout_{i}")
+                    tf.keras.layers.Dropout(dropout, name="combiner_gru_dropout")
                 )
+
+        else:
+            raise ValueError(
+                f"Unknown combiner_type: {self.combiner_type}. "
+                f"Supported: dense, deep_dense, residual, gru"
+            )
+
+    def _build_output(
+        self,
+        hidden_units,
+        l2_reg,
+        forecast_horizon,
+        output_dim,
+        use_distributional,
+        granularities,
+        attention_dim,
+    ):
+        """Build position embeddings and output layer (called from __init__)."""
+        regularizer = tf.keras.regularizers.L2(l2_reg) if l2_reg > 0 else None
 
         # Position embeddings for multi-step forecasting
         # Each forecast horizon step gets a unique learnable embedding
@@ -156,9 +252,21 @@ class MultiGranularityAttention(tf.keras.Model):
         combined = tf.concat(attention_outputs, axis=-1)  # (batch, concat_dim)
 
         # Pass through combiner network
-        x = combined
-        for layer in self.combiner_layers:
-            x = layer(x, training=training)
+        if self.combiner_type == "gru":
+            # Single-step GRU: use cell directly with zero initial state
+            batch_size = tf.shape(combined)[0]
+            initial_state = tf.zeros((batch_size, self.combiner_gru_cell.units))
+            x, _ = self.combiner_gru_cell(
+                combined, states=[initial_state], training=training
+            )
+            for layer in self.combiner_layers:
+                x = layer(x, training=training)
+        else:
+            x = combined
+            for layer in self.combiner_layers:
+                x = layer(x, training=training)
+            if self.combiner_type == "residual":
+                x = x + self.combiner_skip_projection(combined)
 
         # Generate predictions for each time step
         if self.use_distributional:
@@ -215,6 +323,7 @@ class MultiGranularityAttention(tf.keras.Model):
                 "dropout": self.dropout_rate,
                 "use_distributional": self.use_distributional,
                 "quantiles": self.quantiles_list,
+                "combiner_type": self.combiner_type,
             }
         )
         return config
