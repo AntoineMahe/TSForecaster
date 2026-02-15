@@ -152,6 +152,11 @@ class TrainingConfig:
     loss: str = "mse"
     patience: int = 10  # Early stopping patience
 
+    # Learning rate scheduling (reduce on plateau)
+    reduce_lr_patience: int = 5  # Reduce LR after N epochs without improvement
+    reduce_lr_factor: float = 0.5  # Multiply LR by this factor on plateau
+    min_learning_rate: float = 1e-6  # Floor for LR reduction
+
     # Advanced training schemes
     training_scheme: str = "uniform"  # 'uniform', 'per', 'grad', 'coteaching'
 
@@ -561,6 +566,24 @@ def parse_args() -> Config:
     train_group.add_argument("--loss", type=str, default="mse")
     train_group.add_argument("--patience", type=int, default=10)
     train_group.add_argument(
+        "--reduce-lr-patience",
+        type=int,
+        default=5,
+        help="Reduce LR after N epochs without improvement (default: 5)",
+    )
+    train_group.add_argument(
+        "--reduce-lr-factor",
+        type=float,
+        default=0.5,
+        help="Multiply LR by this factor on plateau (default: 0.5)",
+    )
+    train_group.add_argument(
+        "--min-learning-rate",
+        type=float,
+        default=1e-6,
+        help="Floor for LR reduction (default: 1e-6)",
+    )
+    train_group.add_argument(
         "--training-scheme",
         type=str,
         default="uniform",
@@ -680,6 +703,9 @@ def parse_args() -> Config:
             optimizer=args.optimizer,
             loss=args.loss,
             patience=args.patience,
+            reduce_lr_patience=args.reduce_lr_patience,
+            reduce_lr_factor=args.reduce_lr_factor,
+            min_learning_rate=args.min_learning_rate,
             training_scheme=args.training_scheme,
             per_alpha=args.per_alpha,
             per_beta=args.per_beta,

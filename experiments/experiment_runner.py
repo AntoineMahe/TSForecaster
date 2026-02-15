@@ -598,6 +598,9 @@ class ExperimentRunner:
             "learning_rate": exp_cfg["training"]["learning_rate"],
             "batch_size": exp_cfg["data"]["batch_size"],
             "patience": exp_cfg["training"].get("early_stopping_patience", 10),
+            "reduce_lr_patience": exp_cfg["training"].get("reduce_lr_patience", 5),
+            "reduce_lr_factor": exp_cfg["training"].get("reduce_lr_factor", 0.5),
+            "min_learning_rate": exp_cfg["training"].get("min_learning_rate", 1e-6),
             "training_scheme": exp.training_scheme,
         }
 

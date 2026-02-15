@@ -689,7 +689,7 @@ class Trainer:
                     train_mae=float(train_mae.numpy()),
                     val_loss=val_loss_value,
                     val_mae=float(val_mae.numpy()),
-                    learning_rate=self.config.training.learning_rate,
+                    learning_rate=float(self.optimizer.learning_rate.numpy()),
                     duration_seconds=epoch_time,
                 )
 
@@ -718,8 +718,22 @@ class Trainer:
             if self.power_metrics:
                 self.power_metrics.push()
 
-            # Early stopping
+            # Learning rate reduction on plateau
             epochs_no_improve = int(self.epochs_without_improvement.numpy())
+            reduce_lr_patience = getattr(self.config.training, "reduce_lr_patience", 5)
+            reduce_lr_factor = getattr(self.config.training, "reduce_lr_factor", 0.5)
+            min_lr = getattr(self.config.training, "min_learning_rate", 1e-6)
+
+            if epochs_no_improve > 0 and epochs_no_improve % reduce_lr_patience == 0:
+                old_lr = float(self.optimizer.learning_rate.numpy())
+                new_lr = max(old_lr * reduce_lr_factor, min_lr)
+                if new_lr < old_lr:
+                    self.optimizer.learning_rate.assign(new_lr)
+                    self.logger.info(
+                        f"  Reduced learning rate: {old_lr:.2e} -> {new_lr:.2e}"
+                    )
+
+            # Early stopping
             if epochs_no_improve >= self.config.training.patience:
                 self.logger.info(
                     f"Early stopping after {epoch+1} epochs "
