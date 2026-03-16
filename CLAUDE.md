@@ -8,7 +8,7 @@
 ```bash
 # Start services (once per session)
 cd ../timeseriesdb && docker compose up -d postgres
-cd /home/nol/Workspace/TSForecaster && docker compose up -d
+cd /home/nol/Workspace/projects/ml/TSForecaster && docker compose up -d
 
 # Execute commands via docker exec
 docker compose exec tsforecastertraining python3 train.py --model LSTM --product btc_eur_5m

@@ -5,7 +5,7 @@ This module imports the timeseriesdb package to access the shared
 PostgreSQL database with cryptocurrency and time series data.
 
 Installation:
-    cd /home/nol/Workspace/TSForecaster
+    cd /home/nol/Workspace/projects/ml/TSForecaster
     pip install -e ../timeseriesdb
 
 Usage:
@@ -22,7 +22,7 @@ Usage:
 """
 
 import logging
-from typing import Tuple, Optional
+from typing import Tuple
 from datetime import datetime
 import pandas as pd
 
@@ -38,19 +38,25 @@ try:
 except ImportError as e:
     logger = logging.getLogger(__name__)
     logger.error(f"Failed to import timeseriesdb: {e}")
-    logger.error("Install with: cd /home/nol/Workspace/TSForecaster && pip install -e ../timeseriesdb")
+    logger.error(
+        "Install with: cd /home/nol/Workspace/projects/ml/TSForecaster && pip install -e ../timeseriesdb"
+    )
     raise ImportError(
         "timeseriesdb package not found. Install with:\n"
-        "  cd /home/nol/Workspace/TSForecaster\n"
+        "  cd /home/nol/Workspace/projects/ml/TSForecaster\n"
         "  pip install -e ../timeseriesdb"
     ) from e
 
 
-def get_training_data(db: DBManager, table_name: str,
-                      start: datetime, end: datetime,
-                      train_ratio: float = 0.7,
-                      val_ratio: float = 0.2,
-                      test_ratio: float = 0.1) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def get_training_data(
+    db: DBManager,
+    table_name: str,
+    start: datetime,
+    end: datetime,
+    train_ratio: float = 0.7,
+    val_ratio: float = 0.2,
+    test_ratio: float = 0.1,
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Load data and split into train/val/test sets for time-series forecasting.
 
@@ -93,7 +99,9 @@ def get_training_data(db: DBManager, table_name: str,
     val_df = df.iloc[train_end:val_end]
     test_df = df.iloc[val_end:]
 
-    logger.info(f"Split {table_name}: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}")
+    logger.info(
+        f"Split {table_name}: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+    )
 
     return train_df, val_df, test_df
 
@@ -119,9 +127,9 @@ def get_available_products(db: DBManager) -> dict:
     # Group by product
     products = {}
     for table in tables:
-        parts = table.split('_')
+        parts = table.split("_")
         if len(parts) >= 3:  # e.g., btc_eur_5m
-            product = '_'.join(parts[:-1])  # btc_eur
+            product = "_".join(parts[:-1])  # btc_eur
             granularity = parts[-1]  # 5m
 
             if product not in products:
@@ -131,4 +139,4 @@ def get_available_products(db: DBManager) -> dict:
     return products
 
 
-__all__ = ['DBManager', 'get_training_data', 'get_available_products']
+__all__ = ["DBManager", "get_training_data", "get_available_products"]
