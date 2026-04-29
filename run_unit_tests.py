@@ -10,7 +10,27 @@ import sys
 import subprocess
 import time
 from pathlib import Path
-from typing import Tuple, Dict
+from typing import Tuple, Dict, Set
+
+
+def _load_script_only_files() -> Set[str]:
+    """Read ``collect_ignore`` from ``tests/conftest.py``.
+
+    pytest's ``collect_ignore`` is only honored during directory traversal,
+    so when we invoke pytest with an explicit file path it still tries to
+    collect — and explodes if the file uses fixture-shaped argument names
+    that aren't real fixtures (e.g. test_distributional_e2e.py). The runner
+    pre-filters those files and runs them as scripts directly.
+    """
+    conftest_path = Path(__file__).parent / "tests" / "conftest.py"
+    if not conftest_path.exists():
+        return set()
+    namespace: Dict[str, object] = {}
+    exec(conftest_path.read_text(), namespace)  # noqa: S102 — local trusted file
+    return {f"tests/{name}" for name in namespace.get("collect_ignore", []) or []}
+
+
+_SCRIPT_ONLY_FILES = _load_script_only_files()
 
 
 # ANSI color codes for terminal output
@@ -23,14 +43,21 @@ class Colors:
     RESET = "\033[0m"
 
 
-# List of unit test files
-# These tests run in the Docker environment with PostgreSQL and GPU available.
-# Tests are organized by category for clarity.
+# List of unit test files invoked by this runner.
 #
-# Excluded tests:
+# The runner now drives pytest under the hood (one subprocess per file), so
+# every test the file actually contains gets executed — including ones that
+# would never be reached via the file's ``__main__`` block.
+#
+# Files excluded from this list are also excluded from ``pytest tests/`` via
+# ``tests/conftest.py``'s ``collect_ignore`` (single source of truth):
 # - test_data_leakage.py: Requires specific experiment result files
-# - test_stratified_kfold.py: Requires specific experiment result files (redundant with test_stratified_kfold_integration.py)
+# - test_stratified_kfold.py: Requires specific experiment result files
+#   (redundant with test_stratified_kfold_integration.py)
 # - test_pipeline_integration.py: Long-running end-to-end test
+# - test_distributional_e2e.py: Runnable validation script, not pytest module.
+#   Still listed below — the runner falls back to direct script execution
+#   when pytest reports "no tests collected" (exit code 5).
 UNIT_TEST_FILES = [
     # Core functionality
     "tests/test_config_unit.py",
@@ -88,69 +115,260 @@ def print_separator():
     print(f"{Colors.BLUE}{'-' * 80}{Colors.RESET}")
 
 
+def print_failure_extract(output: str, max_lines: int = 80) -> None:
+    """Print the most useful slice of a failed run's output.
+
+    For pytest output: prints the FAILURES section (between ``=== FAILURES ===``
+    and ``=== short test summary info ===``) plus the short summary itself.
+    For unittest output: prints any FAIL/ERROR sections.
+    Falls back to the last ``max_lines`` lines if neither format is recognised.
+    """
+    lines = output.split("\n")
+
+    # --- pytest path: FAILURES section + short test summary info
+    fail_start = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if "= FAILURES =" in line or "= ERRORS =" in line
+        ),
+        None,
+    )
+    summary_start = next(
+        (i for i, line in enumerate(lines) if "short test summary info" in line),
+        None,
+    )
+    if fail_start is not None:
+        end = summary_start if summary_start is not None else len(lines)
+        chunk = lines[fail_start:end]
+        # Cap output length so a huge traceback doesn't dominate
+        if len(chunk) > max_lines:
+            chunk = (
+                chunk[: max_lines // 2]
+                + ["    ... (truncated) ..."]
+                + chunk[-max_lines // 2 :]
+            )
+        for line in chunk:
+            print(line)
+        if summary_start is not None:
+            # Print the short summary too — usually the most actionable bit
+            print()
+            for line in lines[summary_start:]:
+                if line.startswith("="):
+                    if "short test summary info" in line:
+                        print(f"{Colors.RED}{line}{Colors.RESET}")
+                        continue
+                    # next "===" header ends the summary section
+                    break
+                print(line)
+        return
+
+    # --- unittest fallback
+    in_error_section = False
+    printed = False
+    for line in lines:
+        if line.startswith("FAIL:") or line.startswith("ERROR:"):
+            in_error_section = True
+            printed = True
+            print(f"{Colors.RED}{line}{Colors.RESET}")
+        elif in_error_section:
+            if line.startswith("---") or line.startswith("==="):
+                in_error_section = False
+            print(line)
+
+    if not printed:
+        # Last-ditch: dump the tail
+        print(
+            f"{Colors.YELLOW}(no recognisable failure format — last lines):{Colors.RESET}"
+        )
+        for line in lines[-max_lines:]:
+            print(line)
+
+
 def run_test_file(test_file: str) -> Tuple[bool, str, float, Dict]:
     """
-    Run a single test file and return results.
+    Run a single test file via pytest and return results.
+
+    pytest exit codes (https://docs.pytest.org/en/stable/reference/exit-codes.html):
+        0  all tests passed
+        1  some tests failed
+        2  test execution interrupted (Ctrl+C, internal error)
+        3  internal error
+        4  pytest command-line usage error
+        5  no tests were collected
+
+    Exit code 5 means the file is not a pytest module (e.g. a runnable
+    validation script excluded via tests/conftest.py). For those files we
+    fall back to executing them directly so their ``__main__`` block runs.
 
     Returns:
         Tuple of (success, output, duration, stats)
-        stats is dict with keys: tests_run, failures, errors, skipped
+        stats is a dict with keys: tests_run, failures, errors, skipped
     """
     print(f"\n{Colors.BOLD}Running: {test_file}{Colors.RESET}")
 
+    cwd = Path(__file__).parent
     start_time = time.time()
+
+    # Files listed in tests/conftest.py:collect_ignore are not pytest modules
+    # — invoking pytest on them crashes at fixture resolution. Run as script.
+    if test_file in _SCRIPT_ONLY_FILES:
+        print(f"{Colors.YELLOW}  (script-only — running directly){Colors.RESET}")
+        result = subprocess.run(
+            [sys.executable, test_file],
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+        )
+        duration = time.time() - start_time
+        output = result.stdout + result.stderr
+        stats = parse_test_output(output)
+        success = result.returncode == 0
+        if success:
+            print(
+                f"{Colors.GREEN}✓ PASSED{Colors.RESET} ({duration:.2f}s) — script-mode"
+            )
+        else:
+            print(f"{Colors.RED}✗ FAILED{Colors.RESET} ({duration:.2f}s)")
+            print(f"  exit={result.returncode}")
+        return success, output, duration, stats
+
     result = subprocess.run(
-        [sys.executable, test_file, "-v"],
+        [sys.executable, "-m", "pytest", test_file, "-v", "--tb=short", "--no-header"],
         capture_output=True,
         text=True,
-        cwd=Path(__file__).parent,
+        cwd=cwd,
     )
     duration = time.time() - start_time
-
-    # Parse output for statistics
     output = result.stdout + result.stderr
-    stats = parse_test_output(output)
 
+    # Exit code 5 = no tests collected. Some files are runnable scripts whose
+    # functions don't match pytest's collection rules; fall back to direct exec.
+    if result.returncode == 5:
+        print(
+            f"{Colors.YELLOW}  (no pytest collection — running as script){Colors.RESET}"
+        )
+        script_start = time.time()
+        result = subprocess.run(
+            [sys.executable, test_file],
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+        )
+        duration += time.time() - script_start
+        output = result.stdout + result.stderr
+
+    stats = parse_test_output(output)
     success = result.returncode == 0
 
-    # Print immediate feedback
     if success:
-        print(
-            f"{Colors.GREEN}✓ PASSED{Colors.RESET} ({duration:.2f}s) - {stats['tests_run']} tests"
-        )
+        if stats["tests_run"]:
+            print(
+                f"{Colors.GREEN}✓ PASSED{Colors.RESET} ({duration:.2f}s) — "
+                f"{stats['tests_run']} tests"
+            )
+        else:
+            # Script-mode pass: pytest collected nothing AND fallback exit was 0
+            print(
+                f"{Colors.GREEN}✓ PASSED{Colors.RESET} ({duration:.2f}s) — script-mode"
+            )
     else:
         print(f"{Colors.RED}✗ FAILED{Colors.RESET} ({duration:.2f}s)")
-        print(f"  Failures: {stats['failures']}, Errors: {stats['errors']}")
+        print(
+            f"  Failures: {stats['failures']}, Errors: {stats['errors']}, "
+            f"exit={result.returncode}"
+        )
 
     return success, output, duration, stats
 
 
 def parse_test_output(output: str) -> Dict:
-    """Parse unittest output to extract statistics."""
+    """Parse unittest- or pytest-style output to extract statistics.
+
+    Handles both:
+    - unittest: ``Ran N tests in X.XXXs`` plus optional ``FAILED (failures=A, errors=B)``
+    - pytest:   ``===== N passed, N failed, N error(s), N skipped in X.XXs =====``
+    """
+    import re
+
     stats = {"tests_run": 0, "failures": 0, "errors": 0, "skipped": 0}
 
-    # Look for the summary line like "Ran 37 tests in 2.345s"
+    # --- pytest summary line (anchored, runs LAST so it wins on hybrid output)
+    # Examples:
+    #   "============= 15 passed, 5 errors in 3.71s ============="
+    #   "==== 1 failed, 12 passed, 2 skipped, 1 warning in 4.50s ===="
+    pytest_re = re.compile(r"^=+\s+(?P<body>[^=]+?)\s+in\s+[\d.]+s\s+=+\s*$")
+    keyword_map = {
+        "passed": None,  # contributes to tests_run
+        "failed": "failures",
+        "error": "errors",
+        "errors": "errors",
+        "skipped": "skipped",
+        "deselected": None,  # ignore
+        "xfailed": None,
+        "xpassed": None,
+        "warning": None,
+        "warnings": None,
+    }
+
+    pytest_matched = False
+    for line in output.split("\n"):
+        m = pytest_re.match(line.strip())
+        if not m:
+            continue
+        pytest_matched = True
+        # reset on the LAST pytest summary line (final wins)
+        local = {"passed": 0, "failures": 0, "errors": 0, "skipped": 0}
+        for chunk in m.group("body").split(","):
+            chunk = chunk.strip()
+            parts = chunk.split()
+            if len(parts) != 2:
+                continue
+            count_str, label = parts
+            if not count_str.isdigit():
+                continue
+            count = int(count_str)
+            target = keyword_map.get(label)
+            if target is None and label == "passed":
+                local["passed"] = count
+            elif target is not None:
+                local[target] = count
+        local_total = (
+            local["passed"] + local["failures"] + local["errors"] + local["skipped"]
+        )
+        stats = {
+            "tests_run": local_total,
+            "failures": local["failures"],
+            "errors": local["errors"],
+            "skipped": local["skipped"],
+        }
+
+    if pytest_matched:
+        return stats
+
+    # --- unittest fallback
+    failed_summary_re = re.compile(r"^FAILED\s*\((.+)\)\s*$")
     for line in output.split("\n"):
         if line.startswith("Ran "):
             try:
                 stats["tests_run"] = int(line.split()[1])
             except (IndexError, ValueError):
                 pass
-        elif "FAILED" in line:
-            # Parse "FAILED (failures=2, errors=1)"
-            parts = line.split("(")
-            if len(parts) > 1:
-                details = parts[1].rstrip(")")
-                for item in details.split(","):
-                    item = item.strip()
-                    if "=" in item:
-                        key, value = item.split("=")
-                        key = key.strip()
-                        if key in stats:
-                            try:
-                                stats[key] = int(value)
-                            except ValueError:
-                                pass
+            continue
+        m = failed_summary_re.match(line.strip())
+        if not m:
+            continue
+        for item in m.group(1).split(","):
+            item = item.strip()
+            if "=" not in item:
+                continue
+            key, value = item.split("=", 1)
+            key = key.strip()
+            if key in stats:
+                try:
+                    stats[key] = int(value.strip())
+                except ValueError:
+                    pass
 
     return stats
 
@@ -246,17 +464,7 @@ def main():
         for result in failed_results:
             print(f"\n{Colors.RED}{Colors.BOLD}Failed: {result['file']}{Colors.RESET}")
             print_separator()
-            # Extract and print relevant error information
-            output_lines = result["output"].split("\n")
-            in_error_section = False
-            for line in output_lines:
-                if line.startswith("FAIL:") or line.startswith("ERROR:"):
-                    in_error_section = True
-                    print(f"{Colors.RED}{line}{Colors.RESET}")
-                elif in_error_section:
-                    if line.startswith("---") or line.startswith("==="):
-                        in_error_section = False
-                    print(line)
+            print_failure_extract(result["output"])
             print()
 
     # Final status

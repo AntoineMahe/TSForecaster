@@ -5,6 +5,7 @@ LSTM and GRU models for time-series forecasting.
 
 import tensorflow as tf
 from .base import BaseForecaster
+from ._rnn_compat import USE_UNROLL
 
 
 def create_sequence_mask(inputs):
@@ -103,10 +104,9 @@ class LSTM(BaseForecaster):
                     )
                 )
             else:
-                # Note: cuDNN 9.0+ has strict requirements
-                # Using unroll=False with use_cudnn_on_gpu=False for compatibility
-                # This works on both CPU and GPU but doesn't use cuDNN acceleration
-                # For maximum GPU performance with cuDNN, would need explicit masking
+                # unroll chosen by _rnn_compat probe: True bypasses the broken
+                # TF 2.17 ↔ cuDNN 9 RNN dispatch; False keeps the cuDNN fast path
+                # on stacks where it works.
                 self.lstm_layers.append(
                     tf.keras.layers.LSTM(
                         units=units,
@@ -114,7 +114,7 @@ class LSTM(BaseForecaster):
                         dropout=0.0,
                         recurrent_dropout=0.0,
                         time_major=False,
-                        unroll=False,
+                        unroll=USE_UNROLL,
                         name=f"lstm_{i}",
                     )
                 )
@@ -255,11 +255,9 @@ class GRU(BaseForecaster):
         self.stateful = stateful
         self.batch_size = batch_size
 
-        # GRU configuration (uses same config as LSTM)
-        self.gru_units = getattr(
-            config.model, "lstm_units", [64, 32]
-        )  # Reuse lstm_units config
-        self.recurrent_dropout = getattr(config.model, "recurrent_dropout", 0.0)
+        # GRU configuration (reuses lstm_units from ModelConfig)
+        self.gru_units = config.model.lstm_units
+        self.recurrent_dropout = config.model.recurrent_dropout
 
         # Validate stateful configuration
         if self.stateful and self.batch_size is None:
@@ -285,15 +283,15 @@ class GRU(BaseForecaster):
                     )
                 )
             else:
-                # Note: dropout and recurrent_dropout disable cuDNN acceleration
-                # For GPU training, use dropout=0 or apply dropout layers separately
+                # unroll chosen by _rnn_compat probe (see lstm.py for context).
                 self.gru_layers.append(
                     tf.keras.layers.GRU(
                         units=units,
                         return_sequences=return_sequences,
-                        dropout=0.0,  # Don't use GRU's internal dropout (disables cuDNN)
-                        recurrent_dropout=0.0,  # Don't use recurrent dropout (disables cuDNN)
-                        time_major=False,  # Explicit time_major setting
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
+                        time_major=False,
+                        unroll=USE_UNROLL,
                         name=f"gru_{i}",
                     )
                 )

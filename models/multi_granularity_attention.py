@@ -241,6 +241,14 @@ class MultiGranularityAttention(tf.keras.Model):
             If distributional: (batch, horizon, output_dim, n_quantiles)
             Otherwise: (batch, horizon, output_dim)
         """
+        # Validate inputs cover every expected granularity
+        missing = [g for g in self.granularities if g not in inputs]
+        if missing:
+            raise ValueError(
+                f"inputs dict missing granularity keys: {missing}. "
+                f"Expected {list(self.granularities)}, got {list(inputs.keys())}."
+            )
+
         # Process each granularity through its attention head
         attention_outputs = []
         for gran in self.granularities:
@@ -371,11 +379,11 @@ class AttentionHead(tf.keras.layers.Layer):
             self.attention_dim, kernel_regularizer=regularizer, name="value"
         )
 
-        # Dropout
+        # Dropout (guarded — None when disabled, matches other models' pattern)
         self.dropout = (
             tf.keras.layers.Dropout(self.dropout_rate)
             if self.dropout_rate > 0
-            else lambda x, training=False: x
+            else None
         )
 
         # Output projection
@@ -412,8 +420,9 @@ class AttentionHead(tf.keras.layers.Layer):
         # Softmax to get attention weights
         attention_weights = tf.nn.softmax(scores, axis=-1)  # (batch, seq_len, seq_len)
 
-        # Apply dropout
-        attention_weights = self.dropout(attention_weights, training=training)
+        # Apply dropout (skipped when rate is 0)
+        if self.dropout is not None:
+            attention_weights = self.dropout(attention_weights, training=training)
 
         # Apply attention to values
         attended = tf.matmul(attention_weights, V)  # (batch, seq_len, attention_dim)
@@ -438,6 +447,10 @@ class AttentionHead(tf.keras.layers.Layer):
         """Return layer configuration."""
         config = super().get_config()
         config.update(
-            {"attention_dim": self.attention_dim, "dropout": self.dropout_rate}
+            {
+                "attention_dim": self.attention_dim,
+                "dropout": self.dropout_rate,
+                "l2_reg": self.l2_reg,
+            }
         )
         return config

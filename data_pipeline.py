@@ -378,6 +378,11 @@ class TimeSeriesDataPipeline:
         if self.feature_mean is None or self.feature_std is None:
             raise ValueError("Must normalize data first before denormalizing")
 
+        n_features = len(self.feature_mean)
+        if not 0 <= feature_idx < n_features:
+            raise IndexError(
+                f"feature_idx={feature_idx} out of range (have {n_features} features)"
+            )
         return (
             normalized_data * self.feature_std[feature_idx]
             + self.feature_mean[feature_idx]

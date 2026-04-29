@@ -853,7 +853,13 @@ class Trainer:
         )
 
     def restore_best_checkpoint(self):
-        """Restore the best model weights."""
+        """Restore the best model weights.
+
+        Falls back to the latest checkpoint when no best-weights path is set —
+        this is benign because the only paths that null-out best_model_weights_path
+        (load_pretrained_weights, fresh init) also have not yet recorded any
+        validation improvement, so "latest" and "best" are equivalent.
+        """
         if self.best_model_weights_path:
             self.model.load_weights(self.best_model_weights_path)
             self.logger.info(f"Restored best weights: {self.best_model_weights_path}")

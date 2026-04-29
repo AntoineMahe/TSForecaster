@@ -23,6 +23,13 @@ from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfi
 from models import MLP, CNN, LSTM, GRU, Attention  # noqa: E402
 
 
+# Skip the entire GPU suite when no GPU is visible to TensorFlow rather than
+# letting individual tests fail with cryptic device-placement errors.
+_HAS_GPU = bool(tf.config.list_physical_devices("GPU"))
+_REQUIRES_GPU = unittest.skipUnless(_HAS_GPU, "No GPU available — skipping GPU tests")
+
+
+@_REQUIRES_GPU
 class TestGPUAvailability(unittest.TestCase):
     """Test GPU availability and configuration."""
 
@@ -33,15 +40,25 @@ class TestGPUAvailability(unittest.TestCase):
         print(f"\n✅ Found {len(gpus)} GPU(s): {gpus}")
 
     def test_gpu_memory_growth(self):
-        """Test GPU memory growth is enabled."""
+        """Test GPU memory growth is enabled (or already initialized)."""
         gpus = tf.config.list_physical_devices("GPU")
-        if gpus:
-            # This should not raise an error
-            for gpu in gpus:
+        if not gpus:
+            return
+        for gpu in gpus:
+            try:
                 tf.config.experimental.set_memory_growth(gpu, True)
-            print("✅ GPU memory growth enabled")
+            except RuntimeError as exc:
+                # Once any earlier test has used the GPU,
+                # set_memory_growth raises "Physical devices cannot be
+                # modified after being initialized". Either growth was set
+                # earlier or the device is already in use — both are
+                # acceptable for this smoke test.
+                if "after being initialized" not in str(exc):
+                    raise
+        print("✅ GPU memory growth enabled (or device already initialized)")
 
 
+@_REQUIRES_GPU
 class TestModelsOnGPU(unittest.TestCase):
     """Test that all models work correctly on GPU."""
 

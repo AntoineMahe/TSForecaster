@@ -14,6 +14,12 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Anchor default output paths to the project root (this file's directory)
+# instead of the launcher's cwd, so scripts run from anywhere still write
+# outputs into the project tree rather than materialising stray folders
+# elsewhere on disk.
+_PROJECT_ROOT = Path(__file__).resolve().parent
+
 
 @dataclass
 class DataConfig:
@@ -201,10 +207,12 @@ class TrainingConfig:
 class LoggingConfig:
     """Logging and checkpointing configuration."""
 
-    log_dir: Path = field(default_factory=lambda: Path("./logs"))
-    checkpoint_dir: Path = field(default_factory=lambda: Path("./checkpoints"))
-    result_dir: Path = field(default_factory=lambda: Path("./results"))
-    tensorboard_dir: Path = field(default_factory=lambda: Path("./logs/tensorboard"))
+    log_dir: Path = field(default_factory=lambda: _PROJECT_ROOT / "logs")
+    checkpoint_dir: Path = field(default_factory=lambda: _PROJECT_ROOT / "checkpoints")
+    result_dir: Path = field(default_factory=lambda: _PROJECT_ROOT / "results")
+    tensorboard_dir: Path = field(
+        default_factory=lambda: _PROJECT_ROOT / "logs" / "tensorboard"
+    )
     log_frequency: int = 10  # Log every N batches
     save_best_only: bool = True
 
@@ -563,8 +571,8 @@ def parse_args() -> Config:
     dist_group.add_argument(
         "--crossing-penalty-weight",
         type=float,
-        default=0.1,
-        help="Penalty weight for quantile crossing (0 = disabled, default: 0.1)",
+        default=1.0,
+        help="Penalty weight for quantile crossing (0 = disabled, default: 1.0)",
     )
 
     # Training arguments
@@ -651,9 +659,11 @@ def parse_args() -> Config:
 
     # Logging arguments
     log_group = parser.add_argument_group("logging", "Logging configuration")
-    log_group.add_argument("--log-dir", type=Path, default=Path("./logs"))
-    log_group.add_argument("--checkpoint-dir", type=Path, default=Path("./checkpoints"))
-    log_group.add_argument("--result-dir", type=Path, default=Path("./results"))
+    log_group.add_argument("--log-dir", type=Path, default=_PROJECT_ROOT / "logs")
+    log_group.add_argument(
+        "--checkpoint-dir", type=Path, default=_PROJECT_ROOT / "checkpoints"
+    )
+    log_group.add_argument("--result-dir", type=Path, default=_PROJECT_ROOT / "results")
     log_group.add_argument("--experiment-name", type=str)
     log_group.add_argument("--log-frequency", type=int, default=10)
 

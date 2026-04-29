@@ -9,6 +9,7 @@ the memory mechanisms in LSTM/GRU are necessary.
 
 import tensorflow as tf
 from .base import BaseForecaster
+from ._rnn_compat import USE_UNROLL
 
 
 def create_sequence_mask(inputs):
@@ -110,16 +111,17 @@ class RNN(BaseForecaster):
                     )
                 )
             else:
-                # SimpleRNN is the vanilla RNN cell (just tanh, no gates)
-                # Note: dropout and recurrent_dropout disable cuDNN acceleration
+                # SimpleRNN doesn't dispatch to cuDNN, so the TF 2.17 ↔ cuDNN 9
+                # bug doesn't affect it — but we honour USE_UNROLL for behavioural
+                # parity with LSTM/GRU under the same env override.
                 self.rnn_layers.append(
                     tf.keras.layers.SimpleRNN(
                         units=units,
                         return_sequences=return_sequences,
-                        dropout=0.0,  # Don't use RNN's internal dropout
-                        recurrent_dropout=0.0,  # Don't use recurrent dropout
+                        dropout=0.0,
+                        recurrent_dropout=0.0,
                         time_major=False,
-                        unroll=False,  # Don't unroll the RNN
+                        unroll=USE_UNROLL,
                         name=f"rnn_{i}",
                     )
                 )

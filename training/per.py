@@ -42,12 +42,24 @@ class SumTree:
         """
         Initialize sum tree.
 
+        The tree is a balanced binary heap whose leaves count is rounded up
+        to the next power of two so traversal is well-defined for any
+        ``capacity``. ``self.capacity`` keeps the user-facing buffer size;
+        ``self.tree_capacity`` is the (>= ``capacity``) power-of-two leaf
+        count used for tree indexing. Leaf positions in
+        ``[capacity, tree_capacity)`` are padding — they stay at priority 0
+        and are never sampled because ``_retrieve`` descends along
+        cumulative-priority paths.
+
         Args:
             capacity: Maximum number of experiences to store
         """
+        if capacity < 1:
+            raise ValueError(f"capacity must be >= 1, got {capacity}")
         self.capacity = capacity
-        self.tree_levels = np.ceil(np.log2(capacity)).astype(int) + 1
-        self.tree_size = 2 ** self.tree_levels - 1
+        # Round up to next power of two so leaves form a balanced level
+        self.tree_capacity = 1 << int(np.ceil(np.log2(max(capacity, 2))))
+        self.tree_size = 2 * self.tree_capacity - 1
         self.tree = np.zeros(self.tree_size)
         self.data_pointer = 0
         self.num_entries = 0
@@ -62,7 +74,11 @@ class SumTree:
         """
         parent = (idx - 1) // 2
         # Extract scalar from numpy array if needed (handles 0-d arrays)
-        change_scalar = np.asarray(change).item() if isinstance(change, (np.ndarray, np.generic)) else float(change)
+        change_scalar = (
+            np.asarray(change).item()
+            if isinstance(change, (np.ndarray, np.generic))
+            else float(change)
+        )
         self.tree[parent] += change_scalar
 
         if parent != 0:
@@ -104,7 +120,8 @@ class SumTree:
             priority: Priority value (usually |TD-error| + epsilon)
             data_idx: Index in data buffer
         """
-        tree_idx = self.data_pointer + self.capacity - 1
+        # Leaves live in [tree_capacity - 1, 2*tree_capacity - 2]; map data_pointer to a leaf
+        tree_idx = self.data_pointer + self.tree_capacity - 1
 
         # Update data pointer
         self.data_pointer = (self.data_pointer + 1) % self.capacity
@@ -123,7 +140,11 @@ class SumTree:
             priority: New priority value
         """
         # Extract scalar from numpy array if needed (handles 0-d arrays)
-        priority_scalar = np.asarray(priority).item() if isinstance(priority, (np.ndarray, np.generic)) else float(priority)
+        priority_scalar = (
+            np.asarray(priority).item()
+            if isinstance(priority, (np.ndarray, np.generic))
+            else float(priority)
+        )
         change = priority_scalar - self.tree[tree_idx]
         self.tree[tree_idx] = priority_scalar
         self._propagate(tree_idx, change)
@@ -138,10 +159,11 @@ class SumTree:
         Returns:
             tree_idx: Index in tree
             priority: Priority value
-            data_idx: Index in data buffer
+            data_idx: Index in data buffer (always < ``self.num_entries`` for
+                non-empty trees because padding leaves have priority 0)
         """
         idx = self._retrieve(0, value)
-        data_idx = idx - self.capacity + 1
+        data_idx = idx - self.tree_capacity + 1
         return idx, self.tree[idx], data_idx
 
 
@@ -169,7 +191,7 @@ class PrioritizedReplayBuffer:
         alpha: float = 0.6,
         beta: float = 0.4,
         beta_increment: float = 0.001,
-        epsilon: float = 0.01
+        epsilon: float = 0.01,
     ):
         """
         Initialize PER buffer.
@@ -229,7 +251,9 @@ class PrioritizedReplayBuffer:
             self.data_X[idx] = X
             self.data_y[idx] = y
 
-    def sample(self, batch_size: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def sample(
+        self, batch_size: int
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Sample batch with prioritized sampling.
 
@@ -264,9 +288,13 @@ class PrioritizedReplayBuffer:
             # Get sample
             idx, priority, data_idx = self.tree.get(value)
 
-            # Validate data index
-            if data_idx >= len(self.data_X):
-                data_idx = len(self.data_X) - 1
+            # Validate data index — fail loudly on out-of-range rather than wrap silently
+            if not 0 <= data_idx < len(self.data_X):
+                raise IndexError(
+                    f"PER buffer returned out-of-range data_idx={data_idx} "
+                    f"(buffer size={len(self.data_X)}, tree_idx={idx}). "
+                    f"This indicates a SumTree corruption or sampling at fill < 1."
+                )
 
             # Calculate importance sampling weight with numeric stability
             total = self.tree.total()
@@ -301,7 +329,7 @@ class PrioritizedReplayBuffer:
             np.array(batch_X),
             np.array(batch_y),
             weights,  # Already numpy array
-            np.array(indices, dtype=np.int32)
+            np.array(indices, dtype=np.int32),
         )
 
     def update_priorities(self, indices: np.ndarray, errors: np.ndarray):
@@ -322,9 +350,7 @@ class PrioritizedReplayBuffer:
 
 
 def create_per_dataset_from_buffer(
-    buffer: PrioritizedReplayBuffer,
-    batch_size: int,
-    steps_per_epoch: int
+    buffer: PrioritizedReplayBuffer, batch_size: int, steps_per_epoch: int
 ) -> tf.data.Dataset:
     """
     Create tf.data.Dataset from PER buffer.
@@ -337,6 +363,7 @@ def create_per_dataset_from_buffer(
     Returns:
         tf.data.Dataset yielding (X, y, weights, indices)
     """
+
     def generator():
         for _ in range(steps_per_epoch):
             X, y, weights, indices = buffer.sample(batch_size)
@@ -351,8 +378,8 @@ def create_per_dataset_from_buffer(
             tf.TensorSpec(shape=X_sample.shape[1:], dtype=tf.float32),
             tf.TensorSpec(shape=y_sample.shape[1:], dtype=tf.float32),
             tf.TensorSpec(shape=(), dtype=tf.float32),
-            tf.TensorSpec(shape=(), dtype=tf.int32)
-        )
+            tf.TensorSpec(shape=(), dtype=tf.int32),
+        ),
     )
 
     return dataset.batch(batch_size).prefetch(tf.data.AUTOTUNE)

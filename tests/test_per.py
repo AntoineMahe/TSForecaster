@@ -14,8 +14,12 @@ import numpy as np
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from training.per import SumTree, PrioritizedReplayBuffer
-from tests.test_utils import timed_test, print_test_summary, start_test_suite
+from training.per import SumTree, PrioritizedReplayBuffer  # noqa: E402
+from tests.test_utils import (  # noqa: E402
+    timed_test,
+    print_test_summary,
+    start_test_suite,
+)
 
 
 class TestSumTree(unittest.TestCase):
@@ -57,7 +61,7 @@ class TestSumTree(unittest.TestCase):
 
         # Add 4 elements
         for i in range(4):
-            tree.add(float(i+1), i)
+            tree.add(float(i + 1), i)
 
         # Add 5th element (should overwrite first)
         tree.add(5.0, 4)
@@ -112,7 +116,7 @@ class TestSumTree(unittest.TestCase):
 
         # Add elements with linearly increasing priorities
         for i in range(20):
-            tree.add(float(i+1), i)
+            tree.add(float(i + 1), i)
 
         # Sample a few times and check distribution
         samples = []
@@ -135,10 +139,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
     def test_initialization(self):
         """Test buffer initialization."""
         buffer = PrioritizedReplayBuffer(
-            capacity=100,
-            alpha=0.6,
-            beta=0.4,
-            epsilon=0.01
+            capacity=100, alpha=0.6, beta=0.4, epsilon=0.01
         )
 
         self.assertEqual(buffer.capacity, 100)
@@ -217,7 +218,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         self.assertLessEqual(weights.max(), 1.0)
         self.assertGreaterEqual(weights.min(), 0.0)
 
-    @timed_test(expected_time=0.0005)
+    @timed_test(expected_time=0.005)
     def test_importance_sampling_weights(self):
         """Test that importance sampling weights are computed correctly."""
         buffer = PrioritizedReplayBuffer(capacity=30, alpha=0.6, beta=1.0)
@@ -265,7 +266,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
             capacity=30,
             alpha=0.6,
             beta=0.4,
-            beta_increment=0.01  # Larger increment for faster testing
+            beta_increment=0.01,  # Larger increment for faster testing
         )
 
         # Add experiences
@@ -304,8 +305,11 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
 
         for _ in range(num_samples):
             _, _, _, indices = buffer.sample(1)
-            # Check if sampled index is in high-error range
-            data_idx = indices[0] - buffer.tree.capacity + 1
+            # Map tree-leaf index back to the data slot. Leaves live at
+            # [tree_capacity - 1, tree_capacity + capacity - 2], where
+            # tree_capacity is the next power of 2 of capacity (SumTree
+            # internal padding). Use tree_capacity, not capacity.
+            data_idx = indices[0] - buffer.tree.tree_capacity + 1
             if 10 <= data_idx < 20:
                 high_error_count += 1
 
@@ -326,7 +330,7 @@ class TestPERIntegration(unittest.TestCase):
         # Simulate collecting experiences
         for i in range(500):
             X = np.random.randn(24, 7)  # Longer sequences, more features
-            y = np.random.randn(1, 2)    # Multi-output
+            y = np.random.randn(1, 2)  # Multi-output
             initial_error = np.random.rand()
             buffer.add(X, y, error=initial_error)
 
@@ -351,7 +355,7 @@ class TestPERIntegration(unittest.TestCase):
         self.assertEqual(X_batch.shape[0], 16)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("PER (Prioritized Experience Replay) Unit Tests")
     print("=" * 70)

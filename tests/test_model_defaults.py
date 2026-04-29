@@ -426,5 +426,68 @@ class TestConfigDefaultValues(unittest.TestCase):
         )
 
 
+class TestDistributionalDefaults(unittest.TestCase):
+    """Defaults for distributional forecasting (BUG-007 follow-up).
+
+    The B1 finding was a silent default mismatch: ModelConfig.crossing_penalty_weight
+    was 1.0 while the CLI default was 0.1. These tests pin both to the same value
+    and exercise the surrounding distributional defaults.
+    """
+
+    def test_use_distributional_defaults_off(self):
+        config = ModelConfig(model_type="LSTM")
+        self.assertFalse(config.use_distributional)
+
+    def test_distribution_type_default(self):
+        config = ModelConfig(model_type="LSTM")
+        self.assertEqual(config.distribution_type, "quantile")
+
+    def test_quantiles_default(self):
+        config = ModelConfig(model_type="LSTM")
+        self.assertEqual(config.quantiles, [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])
+
+    def test_quantiles_default_is_independent(self):
+        a = ModelConfig(model_type="LSTM")
+        b = ModelConfig(model_type="LSTM")
+        a.quantiles.append(0.99)
+        self.assertNotIn(0.99, b.quantiles)
+
+    def test_crossing_penalty_weight_default(self):
+        config = ModelConfig(model_type="LSTM")
+        self.assertEqual(config.crossing_penalty_weight, 1.0)
+
+    def test_cli_and_dataclass_distributional_defaults_match(self):
+        """Regression for B1: CLI default and dataclass default must agree.
+
+        The crypto-experiment lesson was that silent default divergence between
+        entry paths causes confusing results. This test runs parse_args() with
+        a minimal arg set and confirms the resulting Config matches the bare
+        dataclass defaults across all distributional parameters.
+        """
+        import sys
+        from unittest.mock import patch
+        from config import parse_args
+
+        argv = ["train.py", "--model", "LSTM", "--product", "test_product"]
+        with patch.object(sys, "argv", argv):
+            cli_config = parse_args()
+
+        dc_defaults = ModelConfig(model_type="LSTM")
+
+        self.assertEqual(
+            cli_config.model.crossing_penalty_weight,
+            dc_defaults.crossing_penalty_weight,
+            "CLI --crossing-penalty-weight default must match "
+            "ModelConfig.crossing_penalty_weight default",
+        )
+        self.assertEqual(cli_config.model.quantiles, dc_defaults.quantiles)
+        self.assertEqual(
+            cli_config.model.use_distributional, dc_defaults.use_distributional
+        )
+        self.assertEqual(
+            cli_config.model.distribution_type, dc_defaults.distribution_type
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,10 +51,10 @@ class BaseForecaster(tf.keras.Model):
             Dictionary of configuration parameters
         """
         return {
-            'model_type': self.__class__.__name__,
-            'hidden_units': getattr(self.config.model, 'hidden_units', None),
-            'dropout': getattr(self.config.model, 'dropout', None),
-            'activation': getattr(self.config.model, 'activation', None),
+            "model_type": self.__class__.__name__,
+            "hidden_units": self.config.model.hidden_units,
+            "dropout": self.config.model.dropout,
+            "activation": self.config.model.activation,
         }
 
     def summary_with_config(self):

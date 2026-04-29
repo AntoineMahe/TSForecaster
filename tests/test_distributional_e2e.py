@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-End-to-end tests for distributional forecasting with modern architectures.
+End-to-end validation script for distributional forecasting with modern architectures.
 
-Tests Attention, Informer, and Decoder models with quantile regression.
-Provides detailed terminal output for verification.
+This is a runnable validation harness, NOT a unittest/pytest module: helpers take
+positional arguments and are orchestrated by ``main()``. It runs Attention,
+Informer, and Decoder models with quantile regression and prints a structured
+report. Pytest is told to skip the helper functions (see __test__ = False below)
+so ``pytest tests/`` doesn't try to inject fixtures into them.
 """
 
 import sys
@@ -12,11 +15,17 @@ import numpy as np
 import tensorflow as tf
 from datetime import datetime
 
+# Note: this is a runnable validation script, not a pytest module.
+# ``tests/conftest.py`` adds it to ``collect_ignore`` so ``pytest tests/``
+# won't try to inject fixtures into its helpers. The file still runs
+# fine via ``python3 tests/test_distributional_e2e.py`` (the path
+# ``run_unit_tests.py`` uses).
+
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from models.distributional import create_distributional_model
-from models.distributional.quantile import quantile_loss
+from models.distributional import create_distributional_model  # noqa: E402
+from models.distributional.quantile import quantile_loss  # noqa: E402
 
 
 def print_section(title):
@@ -33,16 +42,17 @@ def print_subsection(title):
 
 def create_simple_config():
     """Create a simple configuration object for testing."""
+
     class SimpleConfig:
         class Data:
             sequence_length = 60
             forecast_horizon = 10
-            features = ['close', 'volume', 'high', 'low', 'open']
+            features = ["close", "volume", "high", "low", "open"]
 
         class Model:
             hidden_units = [64, 32]
             dropout = 0.1
-            activation = 'relu'
+            activation = "relu"
             attention_dim = 64
 
         data = Data()
@@ -70,7 +80,12 @@ def generate_synthetic_data(n_samples=100, seq_len=60, n_features=5):
         trend = 0.05 * t
 
         # Combine
-        data[:, i] = random_walk + seasonality + trend + np.random.randn(n_samples * seq_len) * 0.5
+        data[:, i] = (
+            random_walk
+            + seasonality
+            + trend
+            + np.random.randn(n_samples * seq_len) * 0.5
+        )
 
     # Create sequences
     X = []
@@ -82,12 +97,12 @@ def generate_synthetic_data(n_samples=100, seq_len=60, n_features=5):
 
         if end_idx + 10 < len(data):  # Ensure we have target data
             X.append(data[start_idx:end_idx, :])
-            y.append(data[end_idx:end_idx + 10, :])  # Next 10 steps
+            y.append(data[end_idx : end_idx + 10, :])  # Next 10 steps
 
     X = np.array(X, dtype=np.float32)
     y = np.array(y, dtype=np.float32)
 
-    print(f"✓ Generated data shapes:")
+    print("✓ Generated data shapes:")
     print(f"  Input (X): {X.shape} - (samples, seq_len, features)")
     print(f"  Target (y): {y.shape} - (samples, horizon, features)")
     print(f"  Data range: [{X.min():.2f}, {X.max():.2f}]")
@@ -105,10 +120,10 @@ def test_model_creation(model_type, config):
             model_type=model_type,
             config=config,
             output_dim=5,  # Predict all 5 features
-            quantiles=[0.1, 0.25, 0.5, 0.75, 0.9]
+            quantiles=[0.1, 0.25, 0.5, 0.75, 0.9],
         )
 
-        print(f"✓ Model created successfully")
+        print("✓ Model created successfully")
         print(f"  Model type: {model.__class__.__name__}")
         print(f"  Distribution type: {model.dist_type}")
         print(f"  Quantiles: {model.dist_head.quantiles}")
@@ -119,6 +134,7 @@ def test_model_creation(model_type, config):
     except Exception as e:
         print(f"✗ Error creating model: {e}")
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -135,14 +151,14 @@ def test_forward_pass(model, X):
         # Forward pass
         dist_params = model(batch, training=False)
 
-        print(f"✓ Forward pass successful")
+        print("✓ Forward pass successful")
         print(f"  Output shape: {dist_params.shape}")
-        print(f"  Expected: (batch=4, horizon=10, features=5, quantiles=5)")
+        print("  Expected: (batch=4, horizon=10, features=5, quantiles=5)")
 
         # Verify shape
         expected_shape = (4, 10, 5, 5)
         if tuple(dist_params.shape) == expected_shape:
-            print(f"  ✓ Shape matches expected!")
+            print("  ✓ Shape matches expected!")
         else:
             print(f"  ✗ Shape mismatch! Expected {expected_shape}")
 
@@ -163,6 +179,7 @@ def test_forward_pass(model, X):
     except Exception as e:
         print(f"✗ Forward pass failed: {e}")
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -177,18 +194,20 @@ def test_distribution_prediction(model, X):
         # Get distributional output
         dist_output = model.predict_distribution(batch)
 
-        print(f"✓ Distribution prediction successful")
+        print("✓ Distribution prediction successful")
 
         # Check if multi-step (list of distributions)
         if isinstance(dist_output, list):
             print(f"  Multi-step forecast: {len(dist_output)} horizons")
             dist = dist_output[0]  # First horizon
         else:
-            print(f"  Single-step forecast")
+            print("  Single-step forecast")
             dist = dist_output
 
         # Get statistics
-        print("\n  Distribution statistics (first sample, first horizon, first feature):")
+        print(
+            "\n  Distribution statistics (first sample, first horizon, first feature):"
+        )
         mean = dist.mean()[0, 0].numpy()
         std = dist.std()[0, 0].numpy()
         q10, q50, q90 = dist.quantile([0.1, 0.5, 0.9])[0, 0, :].numpy()
@@ -201,35 +220,36 @@ def test_distribution_prediction(model, X):
 
         # Risk metrics
         risk = dist.risk_metrics(alpha=0.1)
-        var = risk['VaR'][0, 0].numpy()
-        cvar = risk['CVaR'][0, 0].numpy()
+        var = risk["VaR"][0, 0].numpy()
+        cvar = risk["CVaR"][0, 0].numpy()
 
-        print(f"\n  Risk metrics (90% confidence):")
+        print("\n  Risk metrics (90% confidence):")
         print(f"    VaR (90%):  {var:.4f}")
         print(f"    CVaR (90%): {cvar:.4f}")
 
         # Sanity checks
         checks_passed = True
         if not (q10 < q50 < q90):
-            print(f"  ✗ Quantile ordering violated!")
+            print("  ✗ Quantile ordering violated!")
             checks_passed = False
 
         if not (cvar <= var):
-            print(f"  ✗ CVaR should be <= VaR!")
+            print("  ✗ CVaR should be <= VaR!")
             checks_passed = False
 
         if std < 0:
-            print(f"  ✗ Std is negative!")
+            print("  ✗ Std is negative!")
             checks_passed = False
 
         if checks_passed:
-            print(f"  ✓ All sanity checks passed!")
+            print("  ✓ All sanity checks passed!")
 
         return dist_output
 
     except Exception as e:
         print(f"✗ Distribution prediction failed: {e}")
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -263,23 +283,24 @@ def test_loss_computation(model, X, y):
         # Average loss across horizons
         total_loss = tf.reduce_mean(losses)
 
-        print(f"✓ Loss computation successful")
+        print("✓ Loss computation successful")
         print(f"  Total loss: {total_loss.numpy():.6f}")
-        print(f"  Loss per horizon (first 3):")
+        print("  Loss per horizon (first 3):")
         for h in range(min(3, len(losses))):
             print(f"    Horizon {h+1}: {tf.reduce_mean(losses[h]).numpy():.6f}")
 
         # Verify loss is non-negative
         if total_loss >= 0:
-            print(f"  ✓ Loss is non-negative")
+            print("  ✓ Loss is non-negative")
         else:
-            print(f"  ✗ Loss is negative!")
+            print("  ✗ Loss is negative!")
 
         return total_loss
 
     except Exception as e:
         print(f"✗ Loss computation failed: {e}")
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -316,34 +337,41 @@ def test_training_step(model, X, y):
         # Apply gradients
         optimizer.apply_gradients(zip(gradients, model.trainable_variables))
 
-        print(f"✓ Training step successful")
+        print("✓ Training step successful")
         print(f"  Loss: {total_loss.numpy():.6f}")
         print(f"  Number of trainable variables: {len(model.trainable_variables)}")
         print(f"  Total parameters: {model.count_params():,}")
 
         # Check gradient statistics
         grad_norms = [tf.norm(g).numpy() if g is not None else 0.0 for g in gradients]
-        print(f"\n  Gradient statistics:")
+        print("\n  Gradient statistics:")
         print(f"    Min norm:  {np.min(grad_norms):.6f}")
         print(f"    Max norm:  {np.max(grad_norms):.6f}")
         print(f"    Mean norm: {np.mean(grad_norms):.6f}")
 
         # Check for nan/inf gradients
-        has_nan = any(tf.reduce_any(tf.math.is_nan(g)).numpy() if g is not None else False for g in gradients)
-        has_inf = any(tf.reduce_any(tf.math.is_inf(g)).numpy() if g is not None else False for g in gradients)
+        has_nan = any(
+            tf.reduce_any(tf.math.is_nan(g)).numpy() if g is not None else False
+            for g in gradients
+        )
+        has_inf = any(
+            tf.reduce_any(tf.math.is_inf(g)).numpy() if g is not None else False
+            for g in gradients
+        )
 
         if has_nan:
-            print(f"  ✗ NaN gradients detected!")
+            print("  ✗ NaN gradients detected!")
         elif has_inf:
-            print(f"  ✗ Inf gradients detected!")
+            print("  ✗ Inf gradients detected!")
         else:
-            print(f"  ✓ No NaN/Inf gradients")
+            print("  ✓ No NaN/Inf gradients")
 
         return total_loss
 
     except Exception as e:
         print(f"✗ Training step failed: {e}")
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -355,31 +383,31 @@ def run_model_tests(model_type, config, X, y):
     # Test 1: Model creation
     model = test_model_creation(model_type, config)
     if model is None:
-        print(f"\n✗ Skipping remaining tests due to creation failure")
+        print("\n✗ Skipping remaining tests due to creation failure")
         return False
 
     # Test 2: Forward pass
     dist_params = test_forward_pass(model, X)
     if dist_params is None:
-        print(f"\n✗ Skipping remaining tests due to forward pass failure")
+        print("\n✗ Skipping remaining tests due to forward pass failure")
         return False
 
     # Test 3: Distribution prediction
     dist_output = test_distribution_prediction(model, X)
     if dist_output is None:
-        print(f"\n✗ Skipping remaining tests due to prediction failure")
+        print("\n✗ Skipping remaining tests due to prediction failure")
         return False
 
     # Test 4: Loss computation
     loss = test_loss_computation(model, X, y)
     if loss is None:
-        print(f"\n✗ Skipping remaining tests due to loss computation failure")
+        print("\n✗ Skipping remaining tests due to loss computation failure")
         return False
 
     # Test 5: Training step
     train_loss = test_training_step(model, X, y)
     if train_loss is None:
-        print(f"\n✗ Training step failed")
+        print("\n✗ Training step failed")
         return False
 
     print_section(f"{model_type.upper()} - ALL TESTS PASSED ✓")
@@ -408,7 +436,7 @@ def main():
     results = {}
 
     # Test each model type
-    model_types = ['attention', 'informer', 'decoder']
+    model_types = ["attention", "informer", "decoder"]
 
     for model_type in model_types:
         success = run_model_tests(model_type, config, X, y)
@@ -442,6 +470,6 @@ def main():
         return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     exit_code = main()
     sys.exit(exit_code)

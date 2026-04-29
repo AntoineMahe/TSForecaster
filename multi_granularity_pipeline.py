@@ -712,4 +712,10 @@ class MultiGranularityDataPipeline:
             raise ValueError(f"No normalization stats for granularity: {granularity}")
 
         stats = self.normalization_stats[granularity]
+        n_features = len(stats["mean"])
+        if not 0 <= feature_idx < n_features:
+            raise IndexError(
+                f"feature_idx={feature_idx} out of range for granularity '{granularity}' "
+                f"(have {n_features} features)"
+            )
         return normalized_data * stats["std"][feature_idx] + stats["mean"][feature_idx]
