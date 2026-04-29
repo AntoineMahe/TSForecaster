@@ -837,12 +837,25 @@ class Trainer:
             lr: Learning rate for finetuning
         """
         old_lr = float(self.optimizer.learning_rate.numpy())
-        self.optimizer = tf.keras.optimizers.Adam(learning_rate=lr)
+
+        # Honour the configured optimizer family — finetuning shouldn't
+        # silently swap the user's SGD/RMSprop choice for Adam.
+        optimizer_name = self.config.training.optimizer.lower()
+        if optimizer_name == "adam":
+            self.optimizer = tf.keras.optimizers.Adam(learning_rate=lr)
+        elif optimizer_name == "sgd":
+            self.optimizer = tf.keras.optimizers.SGD(learning_rate=lr)
+        elif optimizer_name == "rmsprop":
+            self.optimizer = tf.keras.optimizers.RMSprop(learning_rate=lr)
+        else:
+            raise ValueError(f"Unknown optimizer: {optimizer_name}")
+
         self.logger.info(
-            f"Created fresh optimizer for finetuning: LR {old_lr:.2e} -> {lr:.2e}"
+            f"Created fresh {optimizer_name} optimizer for finetuning: "
+            f"LR {old_lr:.2e} -> {lr:.2e}"
         )
 
-        # Re-create checkpoint with new optimizer
+        # Re-create checkpoint with new optimizer.
         self.checkpoint = tf.train.Checkpoint(
             optimizer=self.optimizer,
             model=self.model,
@@ -850,6 +863,17 @@ class Trainer:
             global_step=self.global_step,
             best_val_loss=self.best_val_loss,
             epochs_without_improvement=self.epochs_without_improvement,
+        )
+
+        # CheckpointManager keeps an internal reference to the original
+        # checkpoint object, so without this rebuild future ``manager.save``
+        # calls would persist the OLD optimizer state. Rebuild the manager
+        # against the new checkpoint, pointing at the same directory.
+        checkpoint_dir = (
+            self.config.logging.checkpoint_dir / self.config.experiment_name
+        )
+        self.checkpoint_manager = tf.train.CheckpointManager(
+            self.checkpoint, directory=str(checkpoint_dir), max_to_keep=3
         )
 
     def restore_best_checkpoint(self):

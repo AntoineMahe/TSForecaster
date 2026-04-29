@@ -142,9 +142,11 @@ class ModelConfig:
     quantiles: List[float] = field(
         default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
     )  # For quantile regression
-    crossing_penalty_weight: float = (
-        1.0  # Penalty weight for quantile crossing (0 = disabled) - increased from 0.1
-    )
+    # Penalty weight for quantile crossing (0 = disabled). Note: this only
+    # has effect when the quantile head's ``enforce_monotonicity=False`` —
+    # the default monotone head (cumsum-of-softplus) makes crossing
+    # impossible by construction, so the penalty term is identically zero.
+    crossing_penalty_weight: float = 1.0
 
 
 @dataclass

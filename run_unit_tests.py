@@ -87,6 +87,7 @@ UNIT_TEST_FILES = [
     "tests/test_kfold.py",
     "tests/test_stratified_kfold_integration.py",
     "tests/test_database_integration.py",
+    "tests/test_multi_granularity_causality.py",  # MGP-B1 regression
     # Distributional forecasting
     "tests/test_distributional/test_quantile.py",
     "tests/test_distributional_e2e.py",

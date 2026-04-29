@@ -50,6 +50,13 @@ def compute_granularity_from_base(
         - Low: minimum value in period
         - Close: last value in period
         - Volume: sum across period
+
+        Bars are timestamped at the END of their aggregation window
+        (``label="right", closed="right"``) so that a bar's timestamp marks
+        when its content first became fully observable. Combined with a
+        forward-fill alignment to the base timeline, this guarantees that
+        at base time ``t`` only coarse bars whose close time is ``<= t``
+        contribute to the model's input — no look-ahead.
     """
     # Ensure datetime index
     if not isinstance(base_df.index, pd.DatetimeIndex):
@@ -68,12 +75,16 @@ def compute_granularity_from_base(
         )
         return base_df.copy()
 
-    # Resample with proper OHLCV aggregation
+    # Resample with proper OHLCV aggregation. ``label="right"`` and
+    # ``closed="right"`` together make a bar at timestamp X cover the
+    # half-open interval (X - period, X] — i.e. the bar is timestamped at
+    # the moment its data becomes fully observable. This is the property
+    # downstream alignment relies on to avoid future-data leakage.
     logger.info(
         f"Resampling from {base_granularity} to {target_granularity}: {len(base_df)} -> ...",
     )
     resampled = (
-        base_df.resample(target_granularity)
+        base_df.resample(target_granularity, label="right", closed="right")
         .agg(
             {
                 "open": "first",

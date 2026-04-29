@@ -8,7 +8,7 @@ Supports:
 
 import tensorflow as tf
 import numpy as np
-from typing import List, Tuple, Callable
+from typing import List, Tuple
 from models.distributional.base import DistributionalOutput
 
 
@@ -22,11 +22,7 @@ class MultiStepPredictor:
     """
 
     def __init__(
-        self,
-        model,
-        horizon: int,
-        strategy: str = 'independent',
-        n_samples: int = 100
+        self, model, horizon: int, strategy: str = "independent", n_samples: int = 100
     ):
         """
         Args:
@@ -40,13 +36,13 @@ class MultiStepPredictor:
         self.strategy = strategy
         self.n_samples = n_samples
 
-        if strategy not in ['independent', 'autoregressive']:
-            raise ValueError(f"Unknown strategy: {strategy}. Must be 'independent' or 'autoregressive'")
+        if strategy not in ["independent", "autoregressive"]:
+            raise ValueError(
+                f"Unknown strategy: {strategy}. Must be 'independent' or 'autoregressive'"
+            )
 
     def predict(
-        self,
-        inputs: tf.Tensor,
-        return_distributions: bool = False
+        self, inputs: tf.Tensor, return_distributions: bool = False
     ) -> Tuple[tf.Tensor, ...]:
         """
         Multi-step prediction.
@@ -65,15 +61,13 @@ class MultiStepPredictor:
                 - samples: Full sample paths, shape (batch, n_samples, horizon, n_features)
                 - distributions: List of DistributionalOutput (if return_distributions=True)
         """
-        if self.strategy == 'independent':
+        if self.strategy == "independent":
             return self._predict_independent(inputs, return_distributions)
         else:  # autoregressive
             return self._predict_autoregressive(inputs, return_distributions)
 
     def _predict_independent(
-        self,
-        inputs: tf.Tensor,
-        return_distributions: bool
+        self, inputs: tf.Tensor, return_distributions: bool
     ) -> Tuple:
         """
         Independent multi-step prediction.
@@ -81,37 +75,27 @@ class MultiStepPredictor:
         Each horizon is predicted separately using the same input.
         This is faster but doesn't capture temporal dependencies between steps.
         """
-        batch_size = tf.shape(inputs)[0]
-        n_features = inputs.shape[-1]
-
-        predictions = []
-        distributions = [] if return_distributions else None
-
-        for h in range(self.horizon):
-            # Predict distribution for this horizon
-            # NOTE: Model should be trained with targets at different horizons
-            # or we need to shift the input window
-            dist_output = self.model.predict_distribution(inputs)
-
-            # Get mean prediction
-            pred_mean = dist_output.mean()  # (batch, n_features)
-            predictions.append(pred_mean)
-
-            if return_distributions:
-                distributions.append(dist_output)
-
-        # Stack predictions
-        predictions = tf.stack(predictions, axis=1)  # (batch, horizon, n_features)
-
-        if return_distributions:
-            return predictions, distributions
-        else:
-            return predictions
+        # The independent strategy as originally drafted called the model
+        # ``self.horizon`` times with the SAME input, producing identical
+        # predictions for every step — silently wrong. A correct
+        # implementation requires either a single multi-output model
+        # (which is what TSForecaster's main path already uses, with no
+        # need for this wrapper) or a family of per-horizon single-step
+        # models, which the rest of the framework does not produce.
+        #
+        # Raise rather than mislead. Callers wanting multi-step output
+        # should call the model directly — its output is already shaped
+        # ``(batch, horizon, n_features)``.
+        raise NotImplementedError(
+            "MultiStepPredictor._predict_independent is not implemented. "
+            "TSForecaster models output the full forecast horizon in one "
+            "call (shape (batch, horizon, n_features)); use the model's "
+            "predict_distribution(inputs) directly. The 'autoregressive' "
+            "strategy remains available on this class."
+        )
 
     def _predict_autoregressive(
-        self,
-        inputs: tf.Tensor,
-        return_distributions: bool
+        self, inputs: tf.Tensor, return_distributions: bool
     ) -> Tuple:
         """
         Autoregressive multi-step prediction.
@@ -120,10 +104,6 @@ class MultiStepPredictor:
 
         This captures temporal dependencies but requires sampling and is slower.
         """
-        batch_size = tf.shape(inputs)[0]
-        seq_len = tf.shape(inputs)[1]
-        n_features = inputs.shape[-1]
-
         # Store all sample paths
         all_samples = []  # Will be (n_samples, horizon) list
         distributions = [] if return_distributions else None
@@ -148,20 +128,27 @@ class MultiStepPredictor:
 
                 # Update input: shift window and append sampled value
                 # Remove first time step, append sampled value
-                current_input = tf.concat([
-                    current_input[:, 1:, :],  # (batch, seq_len-1, n_features)
-                    tf.expand_dims(sampled, axis=1)  # (batch, 1, n_features)
-                ], axis=1)  # (batch, seq_len, n_features)
+                current_input = tf.concat(
+                    [
+                        current_input[:, 1:, :],  # (batch, seq_len-1, n_features)
+                        tf.expand_dims(sampled, axis=1),  # (batch, 1, n_features)
+                    ],
+                    axis=1,
+                )  # (batch, seq_len, n_features)
 
             # Stack this sample path
             sample_path = tf.stack(sample_path, axis=1)  # (batch, horizon, n_features)
             all_samples.append(sample_path)
 
         # Stack all samples
-        all_samples = tf.stack(all_samples, axis=1)  # (batch, n_samples, horizon, n_features)
+        all_samples = tf.stack(
+            all_samples, axis=1
+        )  # (batch, n_samples, horizon, n_features)
 
         # Compute mean across samples
-        predictions = tf.reduce_mean(all_samples, axis=1)  # (batch, horizon, n_features)
+        predictions = tf.reduce_mean(
+            all_samples, axis=1
+        )  # (batch, horizon, n_features)
 
         if return_distributions:
             return predictions, all_samples, distributions
@@ -177,10 +164,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
     """
 
     def __init__(
-        self,
-        samples: tf.Tensor,
-        horizon: int,
-        feature_names: List[str] = None
+        self, samples: tf.Tensor, horizon: int, feature_names: List[str] = None
     ):
         """
         Args:
@@ -242,7 +226,9 @@ class MultiStepDistributionalOutput(DistributionalOutput):
 
         # Compute empirical quantiles
         # tf.nn.quantile requires sorted input along the quantile dimension (axis=1)
-        samples_sorted = tf.sort(self.samples_tensor, axis=1)  # (batch, n_samples, horizon, n_features)
+        samples_sorted = tf.sort(
+            self.samples_tensor, axis=1
+        )  # (batch, n_samples, horizon, n_features)
 
         # Compute quantile indices
         q_array = np.array(q)
@@ -258,8 +244,9 @@ class MultiStepDistributionalOutput(DistributionalOutput):
             if idx_lower == idx_upper:
                 q_value = samples_sorted[:, idx_lower, :, :]
             else:
-                q_value = (1 - weight) * samples_sorted[:, idx_lower, :, :] + \
-                         weight * samples_sorted[:, idx_upper, :, :]
+                q_value = (1 - weight) * samples_sorted[
+                    :, idx_lower, :, :
+                ] + weight * samples_sorted[:, idx_upper, :, :]
 
             quantiles.append(q_value)
 
@@ -285,7 +272,6 @@ class MultiStepDistributionalOutput(DistributionalOutput):
 
         # This is a placeholder - proper KDE would be better
         # For now, return uniform probability
-        batch_size = tf.shape(y)[0]
         return tf.ones_like(y) / tf.cast(self.n_samples, tf.float32)
 
     def cdf(self, y: tf.Tensor) -> tf.Tensor:
@@ -317,15 +303,18 @@ class MultiStepDistributionalOutput(DistributionalOutput):
         stats = []
 
         for h in range(self.horizon):
-            h_samples = self.samples_tensor[:, :, h, :]  # (batch, n_samples, n_features)
+            h_samples = self.samples_tensor[
+                :, :, h, :
+            ]  # (batch, n_samples, n_features)
+            h_samples_np = h_samples.numpy()
 
             h_stats = {
-                'horizon': h + 1,
-                'mean': tf.reduce_mean(h_samples, axis=1).numpy(),
-                'std': tf.math.reduce_std(h_samples, axis=1).numpy(),
-                'median': tfp.stats.percentile(h_samples, 50.0, axis=1).numpy() if 'tfp' in dir() else None,
-                'q05': tfp.stats.percentile(h_samples, 5.0, axis=1).numpy() if 'tfp' in dir() else None,
-                'q95': tfp.stats.percentile(h_samples, 95.0, axis=1).numpy() if 'tfp' in dir() else None,
+                "horizon": h + 1,
+                "mean": np.mean(h_samples_np, axis=1),
+                "std": np.std(h_samples_np, axis=1),
+                "median": np.percentile(h_samples_np, 50.0, axis=1),
+                "q05": np.percentile(h_samples_np, 5.0, axis=1),
+                "q95": np.percentile(h_samples_np, 95.0, axis=1),
             }
 
             stats.append(h_stats)
@@ -334,9 +323,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
 
 
 def compute_horizon_performance(
-    y_true: tf.Tensor,
-    predictions: tf.Tensor,
-    metrics: List[str] = None
+    y_true: tf.Tensor, predictions: tf.Tensor, metrics: List[str] = None
 ) -> dict:
     """
     Compute performance metrics at each forecast horizon.
@@ -353,10 +340,9 @@ def compute_horizon_performance(
             - etc.
     """
     if metrics is None:
-        metrics = ['mae', 'rmse']
+        metrics = ["mae", "rmse"]
 
     horizon = y_true.shape[1]
-    n_features = y_true.shape[2]
 
     results = {}
 
@@ -367,17 +353,17 @@ def compute_horizon_performance(
             y_h = y_true[:, h, :]  # (batch, n_features)
             pred_h = predictions[:, h, :]  # (batch, n_features)
 
-            if metric_name == 'mae':
+            if metric_name == "mae":
                 error = tf.reduce_mean(tf.abs(y_h - pred_h))
-            elif metric_name == 'rmse':
+            elif metric_name == "rmse":
                 error = tf.sqrt(tf.reduce_mean(tf.square(y_h - pred_h)))
-            elif metric_name == 'mape':
+            elif metric_name == "mape":
                 error = tf.reduce_mean(tf.abs((y_h - pred_h) / (y_h + 1e-8))) * 100
             else:
                 raise ValueError(f"Unknown metric: {metric_name}")
 
             per_horizon.append(error.numpy())
 
-        results[f'{metric_name}_per_horizon'] = np.array(per_horizon)
+        results[f"{metric_name}_per_horizon"] = np.array(per_horizon)
 
     return results

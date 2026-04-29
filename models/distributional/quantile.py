@@ -466,6 +466,12 @@ def quantile_loss(y_true, quantile_preds, quantile_levels, crossing_penalty_weig
         quantile_levels: Quantile levels, shape (n_quantiles,)
         crossing_penalty_weight: Weight for crossing penalty (default: 0.1)
                                 Set to 0 to disable crossing penalty.
+                                Note: this term is identically zero when the
+                                upstream quantile head enforces monotonicity
+                                (the default ``QuantileHead(enforce_monotonicity=True)``
+                                produces a strictly non-decreasing sequence by
+                                construction). Tune this only when the head's
+                                monotonicity is disabled.
 
     Returns:
         Loss tensor, shape (batch,)
