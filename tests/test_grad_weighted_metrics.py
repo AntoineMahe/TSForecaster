@@ -39,7 +39,7 @@ class TestGRADWeightedMetrics:
                 product="test",
                 forecast_horizon=1,
                 sequence_length=10,
-                target_columns=["price"],
+                features=["price"],
             ),
             model=ModelConfig(
                 model_type="MLP", hidden_units=[16], use_distributional=False
@@ -116,7 +116,7 @@ class TestGRADWeightedMetrics:
                 product="test",
                 forecast_horizon=1,
                 sequence_length=10,
-                target_columns=["price"],
+                features=["price"],
             ),
             model=ModelConfig(
                 model_type="MLP", hidden_units=[16], use_distributional=False
@@ -188,7 +188,7 @@ class TestGRADWeightedMetrics:
                 product="test",
                 forecast_horizon=1,
                 sequence_length=10,
-                target_columns=["price"],
+                features=["price"],
             ),
             model=ModelConfig(
                 model_type="MLP", hidden_units=[16], use_distributional=False
@@ -221,7 +221,7 @@ class TestGRADWeightedMetrics:
                 product="test",
                 forecast_horizon=1,
                 sequence_length=10,
-                target_columns=["price"],
+                features=["price"],
             ),
             model=ModelConfig(
                 model_type="MLP", hidden_units=[16], use_distributional=False

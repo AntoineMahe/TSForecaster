@@ -487,6 +487,196 @@ class TestDistributionalDefaults(unittest.TestCase):
         self.assertEqual(
             cli_config.model.distribution_type, dc_defaults.distribution_type
         )
+        # Pass-2 additions: --recurrent-dropout, --l2-regularization
+        self.assertEqual(
+            cli_config.model.recurrent_dropout, dc_defaults.recurrent_dropout
+        )
+        self.assertEqual(
+            cli_config.model.l2_regularization, dc_defaults.l2_regularization
+        )
+
+
+class TestConfigValidation(unittest.TestCase):
+    """Validation rules added in code-review pass 2 (CONFIG-B8/B9/B10/B11)."""
+
+    def test_grad_superbatch_must_be_at_least_batch(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "superbatch_size"):
+            Config(
+                data=DataConfig(product="synthetic_easy"),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(
+                    training_scheme="grad",
+                    batch_size=64,
+                    superbatch_size=32,  # < batch_size: invalid
+                ),
+                logging=LoggingConfig(),
+            )
+
+    def test_kfold_test_idx_out_of_range(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "test_idx"):
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    use_kfold=True,
+                    n_folds=5,
+                    test_idx=5,  # equal to n_folds, out of [0, 4]
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+
+    def test_kfold_val_idx_out_of_range(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "val_idx"):
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    use_kfold=True,
+                    n_folds=5,
+                    val_idx=4,  # n_folds-1 is invalid (post-test removal)
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+
+    def test_target_columns_must_subset_features(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "target_columns"):
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    features=["open", "close"],
+                    target_columns=["nope"],
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+
+    def test_target_column_and_columns_mutually_exclusive(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "target_column"):
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    features=["open", "close"],
+                    target_column="open",
+                    target_columns=["close"],
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+
+    def test_target_column_emits_deprecation_warning(self):
+        import warnings
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    features=["open", "close"],
+                    target_column="open",
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+        self.assertTrue(
+            any(issubclass(item.category, DeprecationWarning) for item in w),
+            "Setting DataConfig.target_column should emit a DeprecationWarning",
+        )
+
+    def test_multi_granularity_steps_keys_must_match(self):
+        from config import (
+            Config,
+            DataConfig,
+            ModelConfig,
+            TrainingConfig,
+            LoggingConfig,
+        )
+
+        with self.assertRaisesRegex(ValueError, "steps_per_granularity"):
+            Config(
+                data=DataConfig(
+                    product="synthetic_easy",
+                    use_multi_granularity=True,
+                    granularities=["5m", "1h"],
+                    steps_per_granularity={"5m": 10},  # missing '1h'
+                ),
+                model=ModelConfig(model_type="LSTM"),
+                training=TrainingConfig(),
+                logging=LoggingConfig(),
+            )
+
+    def test_from_dict_ignores_unknown_keys(self):
+        """Schema migration: an extra key from an older/newer schema should
+        log a warning, not crash."""
+        from config import Config, ModelConfig
+
+        config_dict = {
+            "data": {"product": "synthetic_easy"},
+            "model": {
+                "model_type": "LSTM",
+                "this_is_a_brand_new_field_we_do_not_know": True,
+            },
+            "training": {},
+            "logging": {},
+        }
+        config = Config.from_dict(config_dict)
+        # Round-trip succeeded and the known fields took dataclass defaults.
+        self.assertEqual(config.model.model_type, "LSTM")
+        self.assertEqual(
+            config.model.crossing_penalty_weight,
+            ModelConfig(model_type="LSTM").crossing_penalty_weight,
+        )
 
 
 if __name__ == "__main__":

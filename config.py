@@ -6,7 +6,8 @@ Combines environment variables (.env) with command-line arguments.
 
 import argparse
 import json
-from dataclasses import dataclass, field, asdict
+import warnings
+from dataclasses import dataclass, field, fields, asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any
@@ -237,6 +238,16 @@ class Config:
         if self.experiment_name is None:
             self.experiment_name = self._generate_experiment_name()
 
+        # Emit a deprecation warning if the old single-target field is used.
+        if self.data.target_column is not None and self.data.target_columns is None:
+            warnings.warn(
+                "DataConfig.target_column is deprecated; use target_columns "
+                "(a list) instead. The old field still works but will be "
+                "removed in a future release.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+
         self._create_directories()
         self._validate()
 
@@ -266,9 +277,8 @@ class Config:
             missing = [p for p in required if getattr(self.training, p) is None]
             if missing:
                 raise ValueError(f"PER training scheme requires: {', '.join(missing)}")
-            # Set defaults for optional PER parameters
-            if self.training.per_epsilon is None:
-                self.training.per_epsilon = 1e-6
+            # per_epsilon is non-Optional with a dataclass default; no need
+            # for a None fallback here (the dataclass is the source of truth).
             if self.training.per_refresh_rate is None:
                 self.training.per_refresh_rate = (
                     1000  # Default: refresh every 1000 steps
@@ -278,6 +288,11 @@ class Config:
             if self.training.superbatch_size is None:
                 raise ValueError(
                     "GRAD training scheme requires superbatch_size parameter"
+                )
+            if self.training.superbatch_size < self.training.batch_size:
+                raise ValueError(
+                    f"GRAD superbatch_size ({self.training.superbatch_size}) "
+                    f"must be >= batch_size ({self.training.batch_size})"
                 )
 
         elif scheme == "coteaching":
@@ -301,6 +316,69 @@ class Config:
                 raise ValueError(
                     f"stratified_ratio must be in range (0, 1.0], got {self.data.stratified_ratio}"
                 )
+
+        # Validate k-fold indices when k-fold is enabled
+        if self.data.use_kfold:
+            if self.data.n_folds < 2:
+                raise ValueError(f"n_folds must be >= 2, got {self.data.n_folds}")
+            if not 0 <= self.data.test_idx < self.data.n_folds:
+                raise ValueError(
+                    f"test_idx must be in [0, {self.data.n_folds - 1}], "
+                    f"got {self.data.test_idx}"
+                )
+            # val_idx indexes the remaining folds AFTER test removal,
+            # so the valid range is [0, n_folds - 2].
+            if not 0 <= self.data.val_idx < self.data.n_folds - 1:
+                raise ValueError(
+                    f"val_idx must be in [0, {self.data.n_folds - 2}] "
+                    f"(post-test-removal), got {self.data.val_idx}"
+                )
+
+        # Validate target columns are a subset of features (otherwise the
+        # ValueError is deferred to get_target_indices and is harder to
+        # diagnose). Same check for the deprecated single target_column.
+        if self.data.features is not None:
+            if self.data.target_columns is not None:
+                missing = [
+                    c for c in self.data.target_columns if c not in self.data.features
+                ]
+                if missing:
+                    raise ValueError(
+                        f"target_columns not found in features: {missing}. "
+                        f"Available features: {self.data.features}"
+                    )
+            if (
+                self.data.target_column is not None
+                and self.data.target_column not in self.data.features
+            ):
+                raise ValueError(
+                    f"target_column {self.data.target_column!r} not found "
+                    f"in features: {self.data.features}"
+                )
+
+        # Both target_column and target_columns set: ambiguous — pick one.
+        if self.data.target_column is not None and self.data.target_columns is not None:
+            raise ValueError(
+                "Set either target_column (deprecated) or target_columns, " "not both."
+            )
+
+        # Multi-granularity: granularities and steps_per_granularity must
+        # have the same keys.
+        if self.data.use_multi_granularity:
+            if not self.data.granularities:
+                raise ValueError(
+                    "use_multi_granularity=True requires a non-empty "
+                    "granularities list"
+                )
+            if self.data.steps_per_granularity is not None:
+                missing_keys = set(self.data.granularities) - set(
+                    self.data.steps_per_granularity.keys()
+                )
+                if missing_keys:
+                    raise ValueError(
+                        f"steps_per_granularity is missing entries for: "
+                        f"{sorted(missing_keys)}"
+                    )
 
     def to_dict(self) -> Dict[str, Any]:
         """
@@ -355,19 +433,6 @@ class Config:
             Config instance
         """
 
-        def convert_to_paths(obj, key):
-            """Convert specific string fields back to Path objects."""
-            path_keys = {
-                "log_dir",
-                "checkpoint_dir",
-                "result_dir",
-                "tensorboard_dir",
-                "data_dir",
-            }
-            if key in path_keys and isinstance(obj, str):
-                return Path(obj)
-            return obj
-
         # Convert logging paths
         if "logging" in config_dict:
             for key in ["log_dir", "checkpoint_dir", "result_dir", "tensorboard_dir"]:
@@ -379,11 +444,29 @@ class Config:
             if config_dict["data"]["data_dir"] is not None:
                 config_dict["data"]["data_dir"] = Path(config_dict["data"]["data_dir"])
 
+        # Filter out keys the dataclasses don't know about, so loading a
+        # config saved by an older or newer schema doesn't crash. Unknown
+        # keys are logged so silent drift is still visible.
+        def _filter(section_name: str, cls_obj, raw: Dict[str, Any]) -> Dict[str, Any]:
+            known = {f.name for f in fields(cls_obj)}
+            unknown = [k for k in raw if k not in known]
+            if unknown:
+                logger.warning(
+                    "Config section %r contains unknown keys (ignored): %s",
+                    section_name,
+                    sorted(unknown),
+                )
+            return {k: v for k, v in raw.items() if k in known}
+
         return cls(
-            data=DataConfig(**config_dict["data"]),
-            model=ModelConfig(**config_dict["model"]),
-            training=TrainingConfig(**config_dict["training"]),
-            logging=LoggingConfig(**config_dict["logging"]),
+            data=DataConfig(**_filter("data", DataConfig, config_dict["data"])),
+            model=ModelConfig(**_filter("model", ModelConfig, config_dict["model"])),
+            training=TrainingConfig(
+                **_filter("training", TrainingConfig, config_dict["training"])
+            ),
+            logging=LoggingConfig(
+                **_filter("logging", LoggingConfig, config_dict["logging"])
+            ),
             experiment_name=config_dict.get("experiment_name"),
             seed=config_dict.get("seed", 42),
         )
@@ -544,6 +627,18 @@ def parse_args() -> Config:
         help="LSTM/RNN hidden state sizes (default: [64, 32])",
     )
     model_group.add_argument("--dropout", type=float, default=0.0)
+    model_group.add_argument(
+        "--recurrent-dropout",
+        type=float,
+        default=0.0,
+        help="Dropout on RNN recurrent connections (default: 0.0)",
+    )
+    model_group.add_argument(
+        "--l2-regularization",
+        type=float,
+        default=1e-4,
+        help="L2 weight regularization (default: 1e-4, 0 disables)",
+    )
     model_group.add_argument("--activation", type=str, default="relu")
 
     # Distributional forecasting arguments
@@ -712,6 +807,8 @@ def parse_args() -> Config:
             hidden_units=args.hidden_units,
             lstm_units=args.lstm_units,
             dropout=args.dropout,
+            recurrent_dropout=args.recurrent_dropout,
+            l2_regularization=args.l2_regularization,
             activation=args.activation,
             use_distributional=args.use_distributional,
             distribution_type=args.distribution_type,

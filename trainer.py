@@ -5,6 +5,7 @@ Training infrastructure using TensorFlow 2.x eager execution and tf.GradientTape
 
 import tensorflow as tf
 import logging
+import random as _py_random
 from pathlib import Path
 from datetime import datetime
 from typing import Tuple
@@ -360,22 +361,86 @@ class Trainer:
         self._save_random_state(random_state_path)
 
     def _save_random_state(self, path: Path):
-        """Save NumPy and Python random state for deterministic resumption."""
+        """Save NumPy, Python and (best-effort) TF random state.
+
+        Earlier versions only saved the NumPy MT19937 key array and rebuilt
+        the rest of the state tuple from hardcoded constants on restore —
+        that produced a state that was *plausible* but not bit-equivalent
+        to the saved one, breaking the "deterministic resumption" claim.
+        We now persist the full state for both NumPy and Python's
+        ``random`` module, plus the TF global generator state when one is
+        active.
+        """
+        np_full = (
+            np.random.get_state()
+        )  # ('MT19937', key_array, pos, has_gauss, cached_gauss)
+        py_full = _py_random.getstate()
+
         state = {
-            "numpy": np.random.get_state()[1].tolist(),  # Convert array to list
-            # TensorFlow random state is managed by global seed, not saved here
+            "numpy": {
+                "bit_generator": np_full[0],
+                "key": np_full[1].tolist(),
+                "pos": int(np_full[2]),
+                "has_gauss": int(np_full[3]),
+                "cached_gauss": float(np_full[4]),
+            },
+            # Python's random.getstate() returns (version, internal_state_tuple, gauss_next).
+            # The internal state is itself a long tuple of ints; tolist
+            # would be a no-op but we explicitly cast for json safety.
+            "python": {
+                "version": py_full[0],
+                "state": list(py_full[1]),
+                "gauss_next": py_full[2],
+            },
         }
+
+        # TF global generator: only present if user (or a caller) created
+        # one. tf.random.set_seed alone uses the older legacy random
+        # source; its state isn't directly serialisable via the public API,
+        # so we save what we can and accept lower fidelity for that path.
+        try:
+            gen = tf.random.experimental.get_global_generator()
+            state["tf_global_generator"] = gen.state.numpy().tolist()
+        except (AttributeError, RuntimeError):
+            state["tf_global_generator"] = None
+
         with open(path, "w") as f:
             json.dump(state, f)
 
     def _restore_random_state(self, path: Path):
-        """Restore NumPy and Python random state."""
+        """Restore NumPy, Python and (best-effort) TF random state."""
         with open(path, "r") as f:
             state = json.load(f)
 
-        # Restore NumPy state
-        np_state = ("MT19937", np.array(state["numpy"], dtype=np.uint32), 624, 0, 0.0)
+        np_state = (
+            state["numpy"]["bit_generator"],
+            np.array(state["numpy"]["key"], dtype=np.uint32),
+            state["numpy"]["pos"],
+            state["numpy"]["has_gauss"],
+            state["numpy"]["cached_gauss"],
+        )
         np.random.set_state(np_state)
+
+        py_state = (
+            state["python"]["version"],
+            tuple(state["python"]["state"]),
+            state["python"]["gauss_next"],
+        )
+        _py_random.setstate(py_state)
+
+        tf_state = state.get("tf_global_generator")
+        if tf_state is not None:
+            try:
+                gen = tf.random.experimental.get_global_generator()
+                gen.state.assign(tf.constant(tf_state, dtype=gen.state.dtype))
+            except (AttributeError, RuntimeError):
+                # Restore best-effort: if we can't reach the generator now
+                # but did when saving, we lose the TF state. Logged but
+                # not fatal.
+                self.logger.warning(
+                    "Could not restore TF global generator state — "
+                    "TF-level randomness will diverge from the saved run."
+                )
 
         self.logger.info("Restored random state for deterministic resumption")
 
@@ -525,8 +590,8 @@ class Trainer:
         Returns:
             Average loss for the epoch
         """
-        self.train_loss_metric.reset_states()
-        self.train_mae_metric.reset_states()
+        self.train_loss_metric.reset_state()
+        self.train_mae_metric.reset_state()
 
         num_batches = 0
 
@@ -582,8 +647,8 @@ class Trainer:
         Returns:
             Average validation loss
         """
-        self.val_loss_metric.reset_states()
-        self.val_mae_metric.reset_states()
+        self.val_loss_metric.reset_state()
+        self.val_mae_metric.reset_state()
 
         for x_batch, y_batch in val_dataset:
             self.val_step(x_batch, y_batch)

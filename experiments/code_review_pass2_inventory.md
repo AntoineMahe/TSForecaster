@@ -71,3 +71,35 @@ Status legend: 🟥 unverified-high · 🟧 unverified-medium · 🟨 unverified
 4. CONFIG desync inventory — verify each claimed missing CLI flag against actual argparse + dataclass defaults
 
 Anything that survives verification gets a fix. Lower-priority items defer to Pass 3/4.
+
+---
+
+## Resolution status (post-batch-1 + batch-2)
+
+### Verified + fixed (batch 1)
+- MGP-B1, DIST-1, DIST-3, TRAINER-1, TRAINER-2, DIST-6 (doc clarification)
+
+### Verified + fixed (batch 2 — this commit)
+- TRAINER-3: `metric.reset_states()` → `reset_state()` (TF 2.16+ API)
+- TRAINER-5: random-state save/restore now persists full numpy state tuple,
+  Python `random.getstate()`, and TF global generator state (best-effort).
+  Previous version reconstructed numpy state from hardcoded constants.
+- CONFIG-B7: `from_dict` filters unknown keys with warning instead of crashing
+- CONFIG-B8 (partial): `_validate` now checks k-fold idx ranges, target_columns ⊆ features, multi-granularity keys cross-check
+- CONFIG-B9: `target_column` deprecation warning; mutual exclusion with `target_columns`
+- CONFIG-B10: removed dead `per_epsilon is None` branch (10× value disagreement)
+- CONFIG-B11: enforce `superbatch_size >= batch_size` for GRAD
+- CONFIG-B1 (partial): added `--recurrent-dropout`, `--l2-regularization` CLI flags + ModelConfig wiring
+- DIST-2: replaced incorrect CRPS approximation (was Brier-over-τ in
+  probability units²) with the Gneiting–Raftery pinball integral
+  estimator, `CRPS = 2·∫₀¹ pinball(y, Q(τ), τ) dτ`. Correct units (y).
+- DIST-7: docstring note on CDF clipping outside the predicted quantile envelope
+- DIST-8: package docstring trimmed to reflect that only `quantile` is implemented
+- 7 new regression tests in `tests/test_model_defaults.py::TestConfigValidation`
+
+### Deferred (low-priority / scope)
+- DIST-5: softplus(0)≈0.693 monotone bias (design choice; would change model behavior)
+- CONFIG-B2/B3/B4/B5: full CLI surface expansion — many small flags, deferred for a focused future pass
+- All TRAINER `getattr` (BUG-007 family) and bare-except patterns
+- All MGP "Suspect patterns" (S1–S5)
+- Style/nitpicks across all four targets — Pass 4 (hygiene)

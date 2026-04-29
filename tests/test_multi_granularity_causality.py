@@ -26,9 +26,15 @@ class TestCoarseBarCausality(unittest.TestCase):
     def _make_5m_frame(self, n_hours: int = 4) -> pd.DataFrame:
         """Build a 5-minute OHLCV frame whose 'close' equals the timestamp's
         minute-of-day. That gives a free oracle: the close of any coarse bar
-        is exactly the minute-of-day of its newest 5m component."""
+        is exactly the minute-of-day of its newest 5m component.
+
+        ``periods = n_hours * 12 + 1`` so the right edge of the final 1h
+        window (``00:00 + n_hours h``) is included as a 5m bar; otherwise
+        the last hour bar would be incomplete and miss its rightmost 5m
+        sample.
+        """
         start = pd.Timestamp("2026-01-01 00:00")
-        index = pd.date_range(start, periods=n_hours * 12, freq="5min")
+        index = pd.date_range(start, periods=n_hours * 12 + 1, freq="5min")
         minutes = np.array([ts.hour * 60 + ts.minute for ts in index], dtype=float)
         return pd.DataFrame(
             {

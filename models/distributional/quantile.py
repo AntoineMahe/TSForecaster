@@ -387,6 +387,14 @@ class QuantileDistOutput(DistributionalOutput):
 
         Returns:
             CDF values in [0, 1], same shape as y
+
+        Note:
+            For ``y`` outside the predicted quantile envelope (i.e. below
+            the smallest predicted quantile or above the largest), the
+            interpolated value is clipped to ``[0, 1]``. The numerical
+            derivative used by ``log_prob``/``pdf`` is therefore ~0 outside
+            the envelope. Treat the predicted distribution as informative
+            only within ``[Q(min_level), Q(max_level)]``.
         """
         # CDF is the inverse of the quantile function
         # F(y) = p such that Q(p) = y
@@ -539,7 +547,17 @@ def continuous_ranked_probability_score(y_true, dist_output: QuantileDistOutput)
     """
     Continuous Ranked Probability Score (CRPS) for distributional forecasts.
 
-    CRPS(F, y) = ∫ (F(x) - 1{x >= y})² dx
+    CRPS(F, y) = ∫ (F(x) - 1{x >= y})² dx     (definition, units of y)
+
+    Equivalent identity (Gneiting & Raftery, 2007) used here for a
+    quantile-based estimator:
+
+        CRPS(F, y) = 2 ∫_0^1 pinball(y, F⁻¹(τ), τ) dτ
+
+    where pinball(y, q, τ) = max(τ·(y - q), (τ - 1)·(y - q)). For a
+    discrete set of predicted quantiles {(τ_i, q_i)} the integral is
+    approximated by the trapezoid rule over τ. Units are those of ``y``,
+    making CRPS comparable to MAE.
 
     Lower is better. CRPS is a proper scoring rule.
 
@@ -550,29 +568,25 @@ def continuous_ranked_probability_score(y_true, dist_output: QuantileDistOutput)
     Returns:
         CRPS score per sample, shape (batch, n_features)
     """
-    # Approximate CRPS using quantiles
-    # CRPS ≈ Σ_i (F(q_i) - 1{q_i >= y})² * Δq_i
-
     q_values = dist_output.quantile_values  # (batch, n_features, n_quantiles)
-    q_levels = dist_output.quantile_levels
+    q_levels_np = np.asarray(dist_output.quantile_levels, dtype=np.float32)
+    q_levels = tf.constant(q_levels_np)  # (n_quantiles,)
 
-    # Indicator: 1 if q_i >= y
+    y_true = tf.cast(y_true, tf.float32)
     y_expanded = tf.expand_dims(y_true, axis=-1)  # (batch, n_features, 1)
-    indicator = tf.cast(
-        q_values >= y_expanded, tf.float32
+
+    errors = y_expanded - q_values  # (batch, n_features, n_quantiles)
+    pinball = tf.where(
+        errors >= 0, q_levels * errors, (q_levels - 1.0) * errors
     )  # (batch, n_features, n_quantiles)
 
-    # CDF values at quantiles = quantile levels
-    cdf_values = tf.constant(q_levels, dtype=tf.float32)  # (n_quantiles,)
+    # Trapezoid rule over τ ∈ [τ_0, τ_n-1]:
+    #   ∫_{τ_0}^{τ_n-1} f(τ) dτ ≈ Σ ((f_i + f_{i+1}) / 2) · (τ_{i+1} - τ_i)
+    dq = tf.constant(q_levels_np[1:] - q_levels_np[:-1])  # (n_quantiles-1,)
+    avg_pinball = (pinball[:, :, :-1] + pinball[:, :, 1:]) / 2.0
+    integral = tf.reduce_sum(avg_pinball * dq, axis=-1)  # (batch, n_features)
 
-    # Squared difference
-    squared_diff = tf.square(cdf_values - indicator)  # (batch, n_features, n_quantiles)
-
-    # Approximate integration (trapezoid rule on quantile levels)
-    dq = q_levels[1:] - q_levels[:-1]
-    avg_squared = (squared_diff[:, :, :-1] + squared_diff[:, :, 1:]) / 2
-
-    dq_tensor = tf.constant(dq, dtype=tf.float32)
-    crps = tf.reduce_sum(avg_squared * dq_tensor, axis=-1)  # (batch, n_features)
+    # Factor of 2 from the Gneiting–Raftery identity.
+    crps = 2.0 * integral
 
     return crps
