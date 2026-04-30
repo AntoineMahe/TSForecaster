@@ -263,11 +263,21 @@ class TimeSeriesDataPipeline:
         Returns:
             tf.data.Dataset
         """
-        dataset = tf.data.Dataset.from_tensor_slices((X, y))
+        # Pin source tensors to host memory. Without this, large windowed
+        # arrays (e.g. millions of timesteps in the RSS boat dataset) get
+        # uploaded to the GPU as a single block and OOM. The streaming
+        # batches still go to the GPU at iteration time via prefetch.
+        with tf.device("/CPU:0"):
+            dataset = tf.data.Dataset.from_tensor_slices((X, y))
 
         if shuffle:
-            # Shuffle with buffer size = dataset size
-            dataset = dataset.shuffle(buffer_size=len(X), reshuffle_each_iteration=True)
+            # Cap the shuffle buffer for very large datasets — a buffer of
+            # several million items has no quality benefit over a few
+            # hundred thousand and consumes proportional host memory.
+            buffer_size = min(len(X), 100_000)
+            dataset = dataset.shuffle(
+                buffer_size=buffer_size, reshuffle_each_iteration=True
+            )
 
         dataset = dataset.batch(batch_size)
         dataset = dataset.prefetch(tf.data.AUTOTUNE)

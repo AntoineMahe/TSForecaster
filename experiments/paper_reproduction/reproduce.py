@@ -43,8 +43,8 @@ sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config_uniform_mlp import build_paper_config  # noqa: E402
+from data_loader import build_paper_datasets  # noqa: E402
 
-from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
 from grad_trainer import GRADTrainer  # noqa: E402
 from models import MLP  # noqa: E402
 from per_trainer import PERTrainer  # noqa: E402
@@ -105,6 +105,8 @@ def _train_one_scheme(
     data_dir: str,
     epochs: int,
     superbatch_size: int,
+    max_trajectories: int | None,
+    h5_path: Path,
 ) -> dict:
     """Run end-to-end training for a single scheme.
 
@@ -124,8 +126,13 @@ def _train_one_scheme(
         superbatch_size=superbatch_size,
     )
 
-    pipeline = TimeSeriesDataPipeline(config)
-    train_ds, val_ds, test_ds = pipeline.build_datasets()
+    train_ds, val_ds, test_ds, _norm = build_paper_datasets(
+        h5_path,
+        sequence_length=config.data.sequence_length,
+        horizon=config.data.forecast_horizon,
+        batch_size=config.training.batch_size,
+        max_trajectories=max_trajectories,
+    )
 
     model = MLP(config, output_dim=len(config.data.target_columns))
 
@@ -140,14 +147,18 @@ def _train_one_scheme(
 
     start = time.time()
     if scheme == "per":
+        # Capacity matches the full training set so PER does the same
+        # number of gradient steps per epoch as uniform / GRAD. With a
+        # 5000-sample buffer PER otherwise does ~30x less compute and
+        # the comparison is meaningless.
         per_buffer = PrioritizedReplayBuffer(
-            capacity=10_000,
+            capacity=200_000,
             alpha=config.training.per_alpha,
             beta=config.training.per_beta,
             epsilon=config.training.per_epsilon,
             beta_increment=0.001,
         )
-        trainer.populate_per_buffer_from_dataset(train_ds, per_buffer, max_samples=5000)
+        trainer.populate_per_buffer_from_dataset(train_ds, per_buffer, max_samples=None)
         trainer.train_with_per(
             train_ds,
             val_ds,
@@ -262,12 +273,34 @@ def main() -> int:
         default=256,
         help="GRAD superbatch size (default: 256).",
     )
+    parser.add_argument(
+        "--session",
+        default="170217",
+        help="Boat session subdir under --data-dir (default: 170217).",
+    )
+    parser.add_argument(
+        "--max-trajectories",
+        type=int,
+        default=2000,
+        help=(
+            "Cap the number of trajectories used (default: 2000). "
+            "The full 170217 set has ~110k trajectories, vastly more "
+            "than the paper's compute budget. Set to 0 for no cap."
+        ),
+    )
     args = parser.parse_args()
 
     _setup_logging()
     workdir = Path(tempfile.mkdtemp(prefix="paper_repro_"))
-    logger.info("Workdir:    %s", workdir)
-    logger.info("Output dir: %s", OUTPUT_DIR)
+    h5_path = Path(args.data_dir) / args.session / "final_data.h5"
+    if not h5_path.exists():
+        logger.error("HDF5 file not found: %s", h5_path)
+        return 1
+    max_traj = None if args.max_trajectories <= 0 else args.max_trajectories
+    logger.info("Workdir:        %s", workdir)
+    logger.info("Output dir:     %s", OUTPUT_DIR)
+    logger.info("HDF5 file:      %s", h5_path)
+    logger.info("Max trajectories: %s", max_traj or "ALL")
 
     results: dict[str, dict] = {}
     try:
@@ -278,6 +311,8 @@ def main() -> int:
                 data_dir=args.data_dir,
                 epochs=args.epochs,
                 superbatch_size=args.superbatch_size,
+                max_trajectories=max_traj,
+                h5_path=h5_path,
             )
     finally:
         # Persist whatever we have, even if a later scheme failed.

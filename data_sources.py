@@ -16,8 +16,12 @@ import pandas as pd
 import numpy as np
 import h5py
 
-from database.dbmanager import DBManager, get_training_data, get_available_products
-from tests.synthetic_data import create_easy_pattern, create_medium_pattern, create_hard_pattern
+from database.dbmanager import DBManager, get_available_products
+from tests.synthetic_data import (
+    create_easy_pattern,
+    create_medium_pattern,
+    create_hard_pattern,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -31,7 +35,7 @@ class DataSource(ABC):
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """
         Load raw data for a product/time range.
@@ -61,7 +65,7 @@ class DataSource(ABC):
         df: pd.DataFrame,
         train_ratio: float = 0.7,
         val_ratio: float = 0.2,
-        test_ratio: float = 0.1
+        test_ratio: float = 0.1,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Split data chronologically into train/val/test.
@@ -73,8 +77,9 @@ class DataSource(ABC):
         Returns:
             Tuple of (train_df, val_df, test_df)
         """
-        assert abs(train_ratio + val_ratio + test_ratio - 1.0) < 1e-6, \
-            "Ratios must sum to 1.0"
+        assert (
+            abs(train_ratio + val_ratio + test_ratio - 1.0) < 1e-6
+        ), "Ratios must sum to 1.0"
 
         n = len(df)
         train_end = int(n * train_ratio)
@@ -84,7 +89,9 @@ class DataSource(ABC):
         val_df = df.iloc[train_end:val_end]
         test_df = df.iloc[val_end:]
 
-        logger.info(f"Split data: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}")
+        logger.info(
+            f"Split data: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+        )
 
         return train_df, val_df, test_df
 
@@ -101,7 +108,7 @@ class PostgresDataSource(DataSource):
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """Load data from PostgreSQL."""
         with DBManager() as db:
@@ -138,12 +145,12 @@ class SyntheticDataSource(DataSource):
     """Synthetic sinusoidal data source for testing."""
 
     PATTERNS = {
-        'easy': create_easy_pattern,
-        'medium': create_medium_pattern,
-        'hard': create_hard_pattern,
+        "easy": create_easy_pattern,
+        "medium": create_medium_pattern,
+        "hard": create_hard_pattern,
     }
 
-    FEATURE_NAMES = ['open', 'high', 'low', 'close', 'volume']
+    FEATURE_NAMES = ["open", "high", "low", "close", "volume"]
 
     def __init__(self, num_timesteps: int = 10000):
         """
@@ -160,7 +167,7 @@ class SyntheticDataSource(DataSource):
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """
         Load synthetic data.
@@ -186,13 +193,13 @@ class SyntheticDataSource(DataSource):
 
             # Create DataFrame with datetime index
             timestamps = pd.date_range(
-                start='2020-01-01',
+                start="2020-01-01",
                 periods=self.num_timesteps,
-                freq='5min'  # Same as real data
+                freq="5min",  # Same as real data
             )
 
             df = pd.DataFrame(data, columns=self.FEATURE_NAMES, index=timestamps)
-            df.index.name = 'time'
+            df.index.name = "time"
 
             self._cache[product] = df
             logger.info(f"Generated synthetic '{product}' pattern: {len(df)} timesteps")
@@ -237,7 +244,7 @@ class CSVDataSource(DataSource):
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """Load data from CSV file."""
         csv_file = self.data_dir / f"{product}.csv"
@@ -246,7 +253,7 @@ class CSVDataSource(DataSource):
             raise ValueError(f"CSV file not found: {csv_file}")
 
         # Read CSV with datetime index
-        df = pd.read_csv(csv_file, parse_dates=['time'], index_col='time')
+        df = pd.read_csv(csv_file, parse_dates=["time"], index_col="time")
 
         # Apply time filtering
         if start_time is not None:
@@ -264,9 +271,7 @@ class CSVDataSource(DataSource):
     def get_time_range(self, product: str) -> Tuple[datetime, datetime]:
         """Get time range from CSV."""
         df = pd.read_csv(
-            self.data_dir / f"{product}.csv",
-            parse_dates=['time'],
-            index_col='time'
+            self.data_dir / f"{product}.csv", parse_dates=["time"], index_col="time"
         )
         return df.index.min(), df.index.max()
 
@@ -302,7 +307,7 @@ class HDF5DataSource(DataSource):
         if self.use_pandas:
             # Try pandas first (supports pandas table format)
             try:
-                df = pd.read_hdf(file_path, key="train_X", mode='r')
+                df = pd.read_hdf(file_path, key="train_X", mode="r")
                 return df.to_numpy()
             except (TypeError, KeyError):
                 # Not a pandas table, fall back to h5py
@@ -310,9 +315,9 @@ class HDF5DataSource(DataSource):
                 pass
 
         # Use h5py directly (works for raw datasets)
-        with h5py.File(file_path, 'r') as f:
+        with h5py.File(file_path, "r") as f:
             # Try common keys
-            for key in ['train_X', 'data', 'dataset']:
+            for key in ["train_X", "data", "dataset"]:
                 if key in f:
                     return np.array(f[key])
             # If no known key, use first dataset
@@ -324,7 +329,7 @@ class HDF5DataSource(DataSource):
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """
         Load data from HDF5 file.
@@ -360,17 +365,17 @@ class HDF5DataSource(DataSource):
         # Create timestamps (assuming regular intervals starting from 2020-01-01)
         # In practice, if timestamps are in the file, we should extract them
         timestamps = pd.date_range(
-            start='2020-01-01',
+            start="2020-01-01",
             periods=len(data),
-            freq='5min'  # Default frequency
+            freq="5min",  # Default frequency
         )
 
         # Use generic column names - domain-agnostic
         # Users specify meaningful names in config.data.features
-        columns = [f'feature_{i}' for i in range(data.shape[1])]
+        columns = [f"feature_{i}" for i in range(data.shape[1])]
 
-        df = pd.DataFrame(data, columns=columns[:data.shape[1]], index=timestamps)
-        df.index.name = 'time'
+        df = pd.DataFrame(data, columns=columns[: data.shape[1]], index=timestamps)
+        df.index.name = "time"
 
         # Apply time filtering if specified (row-based)
         if start_time is not None:
@@ -404,8 +409,8 @@ class RSSBoatDataSource(DataSource):
 
     FEATURE_INDICES = [3, 4, 6, 7]  # v_lin, v_rot, cmd.linear.x, cmd.angular.z
     OUTPUT_INDICES = [0, 1]  # v_lin, v_rot (indices in extracted features)
-    FEATURE_NAMES = ['v_lin', 'v_rot', 'cmd_linear_x', 'cmd_angular_z']
-    OUTPUT_NAMES = ['v_lin', 'v_rot']
+    FEATURE_NAMES = ["v_lin", "v_rot", "cmd_linear_x", "cmd_angular_z"]
+    OUTPUT_NAMES = ["v_lin", "v_rot"]
     UNIT_SIZE = 9  # Features per timestep in raw data
 
     def __init__(self, data_dir: str, history_length: int = 125):
@@ -422,7 +427,9 @@ class RSSBoatDataSource(DataSource):
 
         self.history_length = history_length
         self._cache = {}
-        logger.info(f"RSS boat data source initialized: {data_dir} (history={history_length})")
+        logger.info(
+            f"RSS boat data source initialized: {data_dir} (history={history_length})"
+        )
 
     def _read_and_reshape(self, file_path: Path) -> np.ndarray:
         """
@@ -435,9 +442,9 @@ class RSSBoatDataSource(DataSource):
             Reshaped array (samples, history_length, UNIT_SIZE)
         """
         # Read raw data
-        with h5py.File(file_path, 'r') as f:
+        with h5py.File(file_path, "r") as f:
             # Try common keys
-            for key in ['train_X', 'data', 'dataset']:
+            for key in ["train_X", "data", "dataset"]:
                 if key in f:
                     data = np.array(f[key])
                     break
@@ -474,14 +481,16 @@ class RSSBoatDataSource(DataSource):
         """
         # Extract indices [3,4,6,7]: [v_lin, v_rot, cmd.linear.x, cmd.angular.z]
         extracted = data[:, :, self.FEATURE_INDICES]
-        logger.info(f"Extracted features: {extracted.shape} (indices {self.FEATURE_INDICES})")
+        logger.info(
+            f"Extracted features: {extracted.shape} (indices {self.FEATURE_INDICES})"
+        )
         return extracted
 
     def load_data(
         self,
         product: str,
         start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None
+        end_time: Optional[datetime] = None,
     ) -> pd.DataFrame:
         """
         Load RSS boat data and unfold into timeline format.
@@ -497,16 +506,32 @@ class RSSBoatDataSource(DataSource):
         Returns:
             DataFrame with features as columns, timesteps as rows
         """
-        # Find HDF5 file
-        h5_file = self.data_dir / "final_data.h5"
-        if not h5_file.exists():
-            # Try alternative locations
+        # Find HDF5 file. Resolution order:
+        #   1. data_dir/<session>/final_data.h5    (paper convention; product='boat_<session>')
+        #   2. data_dir/<product>/final_data.h5    (generic per-product subdir)
+        #   3. data_dir/final_data.h5              (flat layout)
+        #   4. first *.h5 in data_dir              (last-ditch fallback)
+        session = product[len("boat_") :] if product.startswith("boat_") else product
+        candidates = [
+            self.data_dir / session / "final_data.h5",
+            self.data_dir / product / "final_data.h5",
+            self.data_dir / "final_data.h5",
+        ]
+        h5_file = next((c for c in candidates if c.exists()), None)
+        if h5_file is None:
             h5_files = list(self.data_dir.glob("*.h5"))
-            if h5_files:
-                h5_file = h5_files[0]
-                logger.info(f"Using HDF5 file: {h5_file.name}")
-            else:
-                raise ValueError(f"HDF5 file not found in: {self.data_dir}")
+            if not h5_files:
+                raise ValueError(
+                    f"HDF5 file not found for product={product!r}. "
+                    f"Tried: {[str(c) for c in candidates]} and *.h5 glob in {self.data_dir}"
+                )
+            h5_file = h5_files[0]
+            logger.warning(
+                "Falling back to first *.h5 (%s) — product=%r did not match a session dir",
+                h5_file.name,
+                product,
+            )
+        logger.info("Using HDF5 file: %s", h5_file)
 
         # Check cache
         cache_key = f"{product}_{self.history_length}"
@@ -524,21 +549,27 @@ class RSSBoatDataSource(DataSource):
 
             # Reshape from (samples, timesteps, features) to (samples*timesteps, features)
             data_unfolded = data.reshape(-1, features)
-            logger.info(f"Unfolded {samples} trajectories of {timesteps} timesteps into {len(data_unfolded)} total timesteps")
+            logger.info(
+                f"Unfolded {samples} trajectories of {timesteps} timesteps into {len(data_unfolded)} total timesteps"
+            )
 
             # Create timestamps
             timestamps = pd.date_range(
-                start='2020-01-01',
+                start="2020-01-01",
                 periods=len(data_unfolded),
-                freq='40ms'  # RSS paper uses 40ms sampling (25 Hz)
+                freq="40ms",  # RSS paper uses 40ms sampling (25 Hz)
             )
 
             # Create DataFrame with simple feature names
-            df = pd.DataFrame(data_unfolded, columns=self.FEATURE_NAMES, index=timestamps)
-            df.index.name = 'time'
+            df = pd.DataFrame(
+                data_unfolded, columns=self.FEATURE_NAMES, index=timestamps
+            )
+            df.index.name = "time"
 
             self._cache[cache_key] = df
-            logger.info(f"Loaded RSS boat data: {len(df)} timesteps, {features} features {self.FEATURE_NAMES}")
+            logger.info(
+                f"Loaded RSS boat data: {len(df)} timesteps, {features} features {self.FEATURE_NAMES}"
+            )
 
         df = self._cache[cache_key]
 
@@ -552,7 +583,7 @@ class RSSBoatDataSource(DataSource):
 
     def get_available_products(self) -> List[str]:
         """List available RSS boat datasets."""
-        return ['boat_170303', 'boat_data', 'rss_boat']
+        return ["boat_170303", "boat_data", "rss_boat"]
 
     def get_time_range(self, product: str) -> Tuple[datetime, datetime]:
         """Get time range for RSS boat data."""
@@ -577,26 +608,26 @@ class DataSourceFactory:
         Raises:
             ValueError: If source_type is unknown
         """
-        source_type = getattr(config.data, 'source_type', 'postgres')
+        source_type = getattr(config.data, "source_type", "postgres")
 
-        if source_type == 'postgres':
+        if source_type == "postgres":
             return PostgresDataSource()
 
-        elif source_type == 'synthetic':
-            num_timesteps = getattr(config.data, 'num_timesteps', 10000)
+        elif source_type == "synthetic":
+            num_timesteps = getattr(config.data, "num_timesteps", 10000)
             return SyntheticDataSource(num_timesteps=num_timesteps)
 
-        elif source_type == 'csv':
-            data_dir = getattr(config.data, 'data_dir', './data')
+        elif source_type == "csv":
+            data_dir = getattr(config.data, "data_dir", "./data")
             return CSVDataSource(data_dir=data_dir)
 
-        elif source_type == 'hdf5' or source_type == 'h5':
-            data_dir = getattr(config.data, 'data_dir', './data')
-            use_pandas = getattr(config.data, 'use_pandas', True)
+        elif source_type == "hdf5" or source_type == "h5":
+            data_dir = getattr(config.data, "data_dir", "./data")
+            use_pandas = getattr(config.data, "use_pandas", True)
             return HDF5DataSource(data_dir=data_dir, use_pandas=use_pandas)
 
-        elif source_type == 'rss' or source_type == 'rss_boat':
-            data_dir = getattr(config.data, 'data_dir', None)
+        elif source_type == "rss" or source_type == "rss_boat":
+            data_dir = getattr(config.data, "data_dir", None)
             if data_dir is None:
                 raise ValueError("RSS boat data source requires --data-dir argument")
             # RSS boat data has 125 timesteps per sample (fixed)

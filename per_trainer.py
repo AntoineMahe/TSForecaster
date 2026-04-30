@@ -7,9 +7,7 @@ priority updates for experience replay.
 """
 
 import tensorflow as tf
-import numpy as np
-import logging
-from typing import Optional, Tuple
+from typing import Optional
 from trainer import Trainer
 from training.per import PrioritizedReplayBuffer
 
@@ -47,11 +45,13 @@ class PERTrainer(Trainer):
 
         # PER-specific configuration
         if use_per:
-            self.per_alpha = getattr(config.training, 'per_alpha', 0.6)
-            self.per_beta = getattr(config.training, 'per_beta', 0.4)
-            self.per_epsilon = getattr(config.training, 'per_epsilon', 1e-7)
+            self.per_alpha = getattr(config.training, "per_alpha", 0.6)
+            self.per_beta = getattr(config.training, "per_beta", 0.4)
+            self.per_epsilon = getattr(config.training, "per_epsilon", 1e-7)
 
-            self.logger.info(f"PER enabled - alpha={self.per_alpha}, beta={self.per_beta}")
+            self.logger.info(
+                f"PER enabled - alpha={self.per_alpha}, beta={self.per_beta}"
+            )
 
     @tf.function
     def train_step_per(self, x, y, weights):
@@ -75,7 +75,6 @@ class PERTrainer(Trainer):
                 from models.distributional.quantile import quantile_loss
 
                 horizon = tf.shape(predictions)[1]
-                batch_size = tf.shape(predictions)[0]
 
                 # Compute per-sample quantile losses for each horizon
                 per_sample_losses_per_horizon = []
@@ -83,22 +82,35 @@ class PERTrainer(Trainer):
                     preds_h = predictions[:, h, :, :]  # (batch, features, n_quantiles)
                     targets_h = y[:, h, :]  # (batch, features)
                     # quantile_loss returns per-sample losses (batch,)
-                    loss_h = quantile_loss(targets_h, preds_h, self.model.dist_head.quantiles,
-                                         crossing_penalty_weight=self.config.model.crossing_penalty_weight)
+                    loss_h = quantile_loss(
+                        targets_h,
+                        preds_h,
+                        self.model.dist_head.quantiles,
+                        crossing_penalty_weight=self.config.model.crossing_penalty_weight,
+                    )
                     per_sample_losses_per_horizon.append(loss_h)
 
                 # Average across horizons: (batch,)
-                per_sample_losses = tf.reduce_mean(tf.stack(per_sample_losses_per_horizon, axis=1), axis=1)
+                per_sample_losses = tf.reduce_mean(
+                    tf.stack(per_sample_losses_per_horizon, axis=1), axis=1
+                )
 
                 # Use median for MAE metric
                 # Convert ListWrapper to Tensor for arithmetic operations
-                quantiles = tf.constant(self.model.dist_head.quantiles, dtype=tf.float32)
+                quantiles = tf.constant(
+                    self.model.dist_head.quantiles, dtype=tf.float32
+                )
                 median_idx = tf.argmin(tf.abs(quantiles - 0.5))
                 median_preds = predictions[:, :, :, median_idx]
             else:
-                # Standard point-estimate models
-                # Compute per-sample losses (not reduced)
-                per_sample_losses = tf.keras.losses.mean_squared_error(y, predictions)
+                # Standard point-estimate models — reduce all non-batch
+                # axes so this works for both 2D outputs (B, T) and 3D
+                # multi-horizon outputs (B, H, T). Without this the
+                # weights tensor (B,) cannot broadcast against the
+                # mean_squared_error result (B, H).
+                sq = tf.square(tf.cast(y, predictions.dtype) - predictions)
+                reduce_axes = list(range(1, len(sq.shape)))
+                per_sample_losses = tf.reduce_mean(sq, axis=reduce_axes)
                 median_preds = predictions
 
             # Apply importance sampling weights
@@ -175,7 +187,7 @@ class PERTrainer(Trainer):
         train_dataset,
         val_dataset,
         per_buffer: PrioritizedReplayBuffer,
-        batch_size: Optional[int] = None
+        batch_size: Optional[int] = None,
     ):
         """
         Main training loop with PER.
@@ -196,6 +208,7 @@ class PERTrainer(Trainer):
 
         for epoch in range(self.config.training.epochs):
             import time
+
             epoch_start_time = time.time()
 
             # Train with PER
@@ -216,16 +229,20 @@ class PERTrainer(Trainer):
 
             # Log to TensorBoard
             with self.train_writer.as_default():
-                tf.summary.scalar('loss', train_loss, step=epoch)
-                tf.summary.scalar('mae', train_mae, step=epoch)
-                tf.summary.scalar('per_beta', per_buffer.beta, step=epoch)
+                tf.summary.scalar("loss", train_loss, step=epoch)
+                tf.summary.scalar("mae", train_mae, step=epoch)
+                tf.summary.scalar("per_beta", per_buffer.beta, step=epoch)
 
             with self.val_writer.as_default():
-                tf.summary.scalar('loss', val_loss, step=epoch)
-                tf.summary.scalar('mae', val_mae, step=epoch)
+                tf.summary.scalar("loss", val_loss, step=epoch)
+                tf.summary.scalar("mae", val_mae, step=epoch)
 
             # Check for improvement
-            val_loss_value = float(val_loss.numpy()) if hasattr(val_loss, 'numpy') else float(val_loss)
+            val_loss_value = (
+                float(val_loss.numpy())
+                if hasattr(val_loss, "numpy")
+                else float(val_loss)
+            )
             best_val_loss_value = float(self.best_val_loss.numpy())
 
             if val_loss_value < best_val_loss_value:
@@ -248,14 +265,16 @@ class PERTrainer(Trainer):
                 break
 
         self.logger.info("=" * 70)
-        self.logger.info(f"PER training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}")
+        self.logger.info(
+            f"PER training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}"
+        )
         self.logger.info("=" * 70)
 
     def populate_per_buffer_from_dataset(
         self,
         dataset,
         per_buffer: PrioritizedReplayBuffer,
-        max_samples: Optional[int] = None
+        max_samples: Optional[int] = None,
     ) -> int:
         """
         Populate PER buffer from a tf.data.Dataset.
@@ -278,28 +297,21 @@ class PERTrainer(Trainer):
             # Get predictions for initial error estimation
             predictions = self.model(X_batch, training=False)
 
-            # Compute per-sample errors
-            errors = tf.keras.losses.mean_squared_error(y_batch, predictions)
-            errors = tf.sqrt(errors + self.per_epsilon).numpy()
+            # Per-sample RMSE — reduce all non-batch axes so this works for
+            # both 2D point-estimate outputs (B, T) and 3D multi-horizon
+            # outputs (B, H, T).
+            sq = tf.square(tf.cast(y_batch, predictions.dtype) - predictions)
+            reduce_axes = list(range(1, len(sq.shape)))
+            per_sample_mse = tf.reduce_mean(sq, axis=reduce_axes)
+            errors = tf.sqrt(per_sample_mse + self.per_epsilon).numpy()
 
-            # Add each sample to buffer
             for i in range(X_batch.shape[0]):
                 if max_samples is not None and count >= max_samples:
                     break
-
-                # Extract scalar from error array (errors[i] might be TensorFlow tensor or numpy array)
-                error_val = errors[i]
-                if hasattr(error_val, 'numpy'):  # TensorFlow tensor
-                    error_scalar = error_val.numpy().item()
-                elif isinstance(error_val, (np.ndarray, np.generic)):  # NumPy array
-                    error_scalar = np.asarray(error_val).item()
-                else:  # Already a scalar
-                    error_scalar = float(error_val)
-
                 per_buffer.add(
                     X_batch[i].numpy(),
                     y_batch[i].numpy(),
-                    error=error_scalar
+                    error=float(errors[i]),
                 )
                 count += 1
 

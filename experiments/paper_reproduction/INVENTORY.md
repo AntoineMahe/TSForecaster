@@ -83,6 +83,33 @@ Three training schemes evaluated in the paper:
 2. **PER** — prioritized experience replay, `α = 0.2, β = 0.2`, init from uniform NN, 5000 extra iters
 3. **GRAD** — gradient-upper-bound importance sampling, 10 000 iters from scratch
 
+## Data pipeline (v1, post-fix)
+
+The framework's standard `TimeSeriesDataPipeline` flattens all
+trajectories into a single continuous timeline before windowing. For
+the RSS boat data that is wrong on two counts: (a) it stitches
+independent 125-step trajectories end-to-end, creating
+physically-meaningless windows that span trajectory boundaries; (b) it
+splits by row instead of by trajectory, so the same trajectory leaks
+into multiple splits. An initial run on this layout was killed mid-
+training once the issue was caught.
+
+`experiments/paper_reproduction/data_loader.py` bypasses the standard
+pipeline for this experiment. It splits trajectories 70 / 15 / 15 with
+no boundary leakage, normalizes using train-trajectory statistics
+only, and builds windows that stay inside each trajectory.
+
+By default we cap at **2000 trajectories** (`--max-trajectories 2000`).
+The full 110 k trajectories yield ~12 M training windows, three orders
+of magnitude more than the paper's compute budget (~320 k samples
+seen). Use `--max-trajectories 0` to disable the cap and do a full
+sweep.
+
+We currently split *within* the 170217 session (intra-session). The
+paper used 170217 for train and 170223 for test (inter-session). For
+v1 we accept the intra-session split as a documented difference; a
+cleaner inter-session reproduction is on the v2 backlog.
+
 ## Framework gap analysis
 
 | Paper component | TSForecaster equivalent | Status |

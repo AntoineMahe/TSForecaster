@@ -2,6 +2,7 @@
 
 **Last Updated**: 2026-04-29
 **Project Status**: Stabilization — preparing `develop` → `main` merge for publication
+**Last Run**: 2026-04-30 — Step 5 v1 reproduction gate **hit** (GRAD/PER both beat uniform on v_rot)
 
 ---
 
@@ -87,22 +88,43 @@ End-to-end script that a newcomer can run inside the container:
 
 ---
 
-### 5. Reproduce the earlier benchmark paper — 🔜 NEXT
+### 5. Reproduce the earlier benchmark paper — ✅ v1 GATE HIT
 
-Hard publication gate. Setup is in place; awaiting first run.
+Single-seed run on 2000 trajectories from session 170217:
 
-- [x] Located and inventoried recovered paper data (`/home/nol/Data/Workspace/archive/thesis/rss_boat_paper/rss-kingfisher-drone/data/datasets/boat/`) — the empty `bibliothèque/` placeholder is **not** the live data
-- [x] Documented original experimental setup (uniform_nn_5s.py: MLP[32,32], 12-step input, 5-step horizon, AR with cmd injection, sum-MSE loss, Adam 1e-3, 10 000 iters)
-- [x] Identified framework gaps (only one: AR-head + cmd injection — accepted as known difference for v1)
-- [x] Defined success criteria (PER and GRAD each beat uniform on at least one of v_lin / v_rot step-1 MSE)
-- [x] Built reproduction harness: `experiments/paper_reproduction/{INVENTORY.md, config_uniform_mlp.py, reproduce.py}`
-- [ ] Set `EXTERNAL_DATA_PATH` in `.env` to the boat dataset directory and restart the container
-- [ ] Run reproduction (`bash /tmp/run_paper_repro.sh`)
-- [ ] Fill in `experiments/paper_reproduction/REPORT.md` with results + interpretation
+| Scheme | step-1 v_lin | step-1 v_rot | Δ v_rot |
+|---|---:|---:|---:|
+| uniform | 0.02306 | 0.00405 | — |
+| GRAD | 0.03011 | 0.00293 | **−28%** ✓ |
+| PER | 0.02879 | 0.00330 | **−19%** ✓ |
 
-**Deliverable:** reproduction harness (built) + report (after run)
+**Both PER and GRAD beat uniform on v_rot — success criterion hit.**
+Both lose on v_lin (importance sampling helps the harder output but
+not the easier one — coherent pattern).
 
-**Note:** Plan this carefully when reached. May expose framework bugs (history suggests it will), which loops back to steps 2–3.
+- [x] Located and inventoried recovered paper data
+- [x] Documented original experimental setup
+- [x] Defined success criteria
+- [x] Built reproduction harness
+- [x] Set `EXTERNAL_DATA_PATH` and restarted container
+- [x] Trajectory-aware data loader (`experiments/paper_reproduction/data_loader.py`) — bypasses the standard pipeline because flattening trajectories into a continuous timeline causes (a) windows that span trajectory boundaries and (b) train/val/test leakage by-row
+- [x] Ran reproduction; all 30 epochs × 3 schemes complete
+- [x] `experiments/paper_reproduction/REPORT.md` written with headline numbers, run-to-run variance notes, and accepted-difference list
+
+**Framework bugs surfaced and fixed during the reproduction (see REPORT.md):**
+
+- `RSSBoatDataSource` ignored `product` and globbed for any `*.h5` — picked up the test fixture instead of session HDF5
+- `TimeSeriesDataPipeline` flattened trajectories into a continuous timeline → boundary-spanning windows + split leakage
+- `PERTrainer` used `mean_squared_error` (last-axis only) where it needed per-sample reduction — broke `populate_per_buffer_from_dataset` and `train_step_per` on multi-horizon outputs
+- `tf.data.Dataset.from_tensor_slices` placed full windowed tensors on GPU → OOM on 9.6M-window inputs
+
+**Open follow-ups (not gating publication):**
+
+- Multi-seed evaluation with `TF_DETERMINISTIC_OPS=1` for variance bars (one exploratory single-seed run landed an outlier)
+- Inter-session evaluation (170217 train, 170223 test) — currently intra-session
+- Custom AR-head MLP with cmd-future injection — paper's exact architecture
+
+**Deliverable:** reproduction harness + filled REPORT.md ✅
 
 ---
 
