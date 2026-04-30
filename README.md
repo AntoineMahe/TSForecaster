@@ -45,6 +45,19 @@ docker compose up -d
 docker compose exec tsforecastertraining python3 run_unit_tests.py
 ```
 
+### End-to-End Tutorial
+
+The fastest way to see the framework in action is the end-to-end tutorial.
+It walks through data loading, training a baseline plus an MLP, an LSTM,
+and an Attention quantile model on a self-contained synthetic dataset,
+then prints a comparison table and saves a fan chart for the
+distributional model:
+
+```bash
+docker compose exec tsforecastertraining python3 examples/tutorial.py
+# Outputs: results/tutorial/{metrics.txt, attention_fan_chart_h1.png}
+```
+
 ### Basic Training
 
 ```bash

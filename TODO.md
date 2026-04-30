@@ -53,45 +53,54 @@ Bug-fix areas reviewed via parallel agent deep-dives + direct verification.
 
 ---
 
-### 3. Test coverage audit — 🔜 NEXT
+### 3. Test coverage audit — ✅ DONE
 
-- [ ] Run the full suite under Docker; record pass/fail/skip counts
-- [ ] Generate coverage report (line + branch) for `models/`, `training/`, `data/`, `visualization/`
-- [ ] Identify gaps in BUG-fix areas — these MUST have regression tests
-- [ ] Flag any test marked skip/xfail and decide: fix or remove
-- [ ] Add missing tests where coverage is thin
-- [ ] Re-run, confirm green
+- [x] Run the full suite under Docker — 443 passed / 3 skipped
+- [x] Generate coverage report — baseline 70 %, post-P1 **76 %**
+- [x] Identify gaps → `experiments/test_coverage_audit.md`
+- [x] Flag skip/xfail — 3 unrelated skips, kept
+- [x] P0 + P1 regression tests added (multi-granularity pipeline, distributional multistep / wrappers / base, trainer train_step/val_step smoke). +25 tests total.
 
-**Deliverable:** coverage report + new regression tests
+**Deliverables produced:**
+- `experiments/test_coverage_audit.md` — coverage by area + priority list
+- `tests/test_distributional/test_multistep.py` (DIST-1, DIST-3 regressions)
+- `tests/test_distributional/test_wrappers.py` (factory + DistributionalForecaster smoke)
+- `tests/test_multi_granularity_pipeline.py` (pipeline smoke + M7 regression)
+- `tests/test_trainer_loop_smoke.py` (point + distributional train/val loops)
+- 5 new tests in `tests/test_distributional/test_quantile.py` (`get_statistics`, `prediction_interval`, `expected_shortfall_contribution`, `to_dict`, `sortino_ratio`)
 
----
-
-### 4. Tutorial example (Google TS-prediction style)
-
-A single end-to-end runnable notebook/script that a newcomer can follow:
-- [ ] Pick the dataset (synthetic or one of the real ones — keep it self-contained)
-- [ ] Walk through: load → prepare → train → evaluate → visualize
-- [ ] Show at least one model and one training scheme
-- [ ] Brief narrative explaining each step
-- [ ] Make it the landing example in the README
-
-**Deliverable:** `examples/tutorial.ipynb` (or `.py`) + README link
+`trainer.py` still reports lines 470-527, 541-580 as missing — known coverage.py limitation with `@tf.function` decorated methods. Tests do exercise them.
 
 ---
 
-### 5. Reproduce the earlier benchmark paper — 🎯 BIGGEST STEP
+### 4. Tutorial example (Google TS-prediction style) — ✅ DONE
 
-Hard publication gate. Data was recovered from Bahamut storage.
+End-to-end script that a newcomer can run inside the container:
 
-- [ ] Locate and inventory the recovered paper data (HDF5 files, splits, preprocessing scripts)
-- [ ] Document the original paper's experimental setup (models, schemes, hyperparams, metrics)
-- [ ] Identify any framework gaps (architectures/schemes used in paper but not in current repo)
-- [ ] Define success criteria (e.g. match published results within X%)
-- [ ] Build a reproduction harness: configs + run script + metric comparison
-- [ ] Run reproduction; iterate on discrepancies
-- [ ] Write `PAPER_REPRODUCTION_REPORT.md` documenting matches and any unexplained gaps
+- [x] Self-contained on synthetic data (`product='easy'` via `SyntheticDataSource`)
+- [x] Real framework path: `Config` + `TimeSeriesDataPipeline` + `Trainer`
+- [x] Walks through baseline → MLP → LSTM → Attention/quantile
+- [x] Comparison table + fan chart for the distributional model
+- [x] Linked from README "End-to-End Tutorial" section
 
-**Deliverable:** reproduction harness + report demonstrating scientific validity
+**Deliverable:** `examples/tutorial.py` + run script `/tmp/run_tutorial.sh`
+
+---
+
+### 5. Reproduce the earlier benchmark paper — 🔜 NEXT
+
+Hard publication gate. Setup is in place; awaiting first run.
+
+- [x] Located and inventoried recovered paper data (`/home/nol/Data/Workspace/archive/thesis/rss_boat_paper/rss-kingfisher-drone/data/datasets/boat/`) — the empty `bibliothèque/` placeholder is **not** the live data
+- [x] Documented original experimental setup (uniform_nn_5s.py: MLP[32,32], 12-step input, 5-step horizon, AR with cmd injection, sum-MSE loss, Adam 1e-3, 10 000 iters)
+- [x] Identified framework gaps (only one: AR-head + cmd injection — accepted as known difference for v1)
+- [x] Defined success criteria (PER and GRAD each beat uniform on at least one of v_lin / v_rot step-1 MSE)
+- [x] Built reproduction harness: `experiments/paper_reproduction/{INVENTORY.md, config_uniform_mlp.py, reproduce.py}`
+- [ ] Set `EXTERNAL_DATA_PATH` in `.env` to the boat dataset directory and restart the container
+- [ ] Run reproduction (`bash /tmp/run_paper_repro.sh`)
+- [ ] Fill in `experiments/paper_reproduction/REPORT.md` with results + interpretation
+
+**Deliverable:** reproduction harness (built) + report (after run)
 
 **Note:** Plan this carefully when reached. May expose framework bugs (history suggests it will), which loops back to steps 2–3.
 
