@@ -64,6 +64,7 @@ UNIT_TEST_FILES = [
     "tests/test_models_unit.py",
     "tests/test_model_defaults.py",  # BUG-007 non-regression tests
     "tests/test_trainer_unit.py",
+    "tests/test_trainer_loop_smoke.py",  # train_step/val_step P1 smoke (point + dist)
     "tests/test_utils.py",
     "tests/test_model_registry.py",
     # Training schemes

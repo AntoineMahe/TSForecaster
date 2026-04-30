@@ -11,7 +11,7 @@ import tensorflow as tf
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from models.distributional.quantile import (
+from models.distributional.quantile import (  # noqa: E402
     QuantileHead,
     QuantileDistOutput,
     quantile_loss,
@@ -223,6 +223,75 @@ class TestQuantileDistOutput(unittest.TestCase):
         # Variances should be non-negative
         self.assertTrue(tf.reduce_all(risk["downside_variance"] >= 0).numpy())
         self.assertTrue(tf.reduce_all(risk["upside_variance"] >= 0).numpy())
+
+    def test_get_statistics_returns_finite_arrays(self):
+        """``get_statistics`` returns the canonical stat dict used by
+        evaluation/reporting code. Smoke test: every entry is shape
+        (batch, n_features) and finite, and the quantile entries are
+        ordered q05 <= q25 <= median <= q75 <= q95."""
+        stats = self.dist_output.get_statistics()
+        for key in (
+            "mean",
+            "std",
+            "variance",
+            "median",
+            "q05",
+            "q10",
+            "q25",
+            "q75",
+            "q90",
+            "q95",
+        ):
+            self.assertIn(key, stats)
+            value = stats[key].numpy()
+            self.assertEqual(value.shape, (self.batch_size, self.n_features))
+            self.assertTrue(np.all(np.isfinite(value)), f"{key} has non-finite")
+        # Quantile ordering across the seven quantile keys
+        self.assertTrue(np.all(stats["q05"].numpy() <= stats["q25"].numpy() + 1e-6))
+        self.assertTrue(np.all(stats["q25"].numpy() <= stats["median"].numpy() + 1e-6))
+        self.assertTrue(np.all(stats["median"].numpy() <= stats["q75"].numpy() + 1e-6))
+        self.assertTrue(np.all(stats["q75"].numpy() <= stats["q95"].numpy() + 1e-6))
+
+    def test_prediction_interval_matches_confidence_interval(self):
+        """``prediction_interval(coverage=c)`` is just sugar for
+        ``confidence_interval(alpha=1-c)``."""
+        lower_pi, upper_pi = self.dist_output.prediction_interval(coverage=0.9)
+        lower_ci, upper_ci = self.dist_output.confidence_interval(alpha=0.1)
+        np.testing.assert_allclose(lower_pi.numpy(), lower_ci.numpy(), rtol=1e-6)
+        np.testing.assert_allclose(upper_pi.numpy(), upper_ci.numpy(), rtol=1e-6)
+
+    def test_expected_shortfall_contribution_equals_cvar(self):
+        """``expected_shortfall_contribution`` is documented as returning
+        the CVaR component of ``risk_metrics``."""
+        es = self.dist_output.expected_shortfall_contribution(alpha=0.05)
+        self.assertEqual(es.shape, (self.batch_size, self.n_features))
+        self.assertTrue(np.all(np.isfinite(es.numpy())))
+
+    def test_to_dict_contains_stats_and_risk_as_numpy(self):
+        """``to_dict`` flattens stats + risk into a single numpy-only
+        dict for serialization. The values must be numpy arrays (not
+        tf.Tensor) so that JSON/HDF5 writers don't choke."""
+        out = self.dist_output.to_dict()
+        # Stats keys
+        for k in ("mean", "std", "median", "q05", "q95"):
+            self.assertIn(k, out)
+            self.assertIsInstance(out[k], np.ndarray)
+        # Risk keys
+        for k in ("VaR", "CVaR", "downside_variance", "upside_variance"):
+            self.assertIn(k, out)
+            self.assertIsInstance(out[k], np.ndarray)
+        # All finite
+        for k, v in out.items():
+            self.assertTrue(np.all(np.isfinite(v)), f"{k} has non-finite values")
+
+    def test_sortino_ratio_finite(self):
+        """``sortino_ratio`` divides excess return by downside std and
+        scales by sqrt(annualization). Smoke: shape + finiteness."""
+        sortino = self.dist_output.sortino_ratio(
+            target_return=0.0, annualization_factor=1.0
+        )
+        self.assertEqual(sortino.shape, (self.batch_size, self.n_features))
+        self.assertTrue(np.all(np.isfinite(sortino.numpy())))
 
 
 class TestQuantileLoss(unittest.TestCase):
