@@ -52,15 +52,21 @@ class GRADTrainer(Trainer):
             if self.superbatch_size is None:
                 raise ValueError("GRAD training requires superbatch_size parameter")
 
-            # Choose between gradient-based and loss-based sampling
+            # Choose between gradient-based and loss-based sampling.
+            # Default False: use the paper's gradient-upper-bound (∂L/∂ŷ)
+            # — the JINT v3 reproduction showed that the loss-based proxy
+            # makes GRAD functionally equivalent to PER and breaks the
+            # paper's algorithmic claim. The proxy is still available for
+            # users who deliberately want a cheap loss-magnitude
+            # prioritization (set grad_use_loss_based=True).
             self.grad_use_loss_based = getattr(
-                config.training, "grad_use_loss_based", True
+                config.training, "grad_use_loss_based", False
             )
 
             sampling_method = (
-                "loss-based (fast)"
+                "loss-based (fast proxy; not the paper's GRAD)"
                 if self.grad_use_loss_based
-                else "gradient-based (slow)"
+                else "gradient-upper-bound (paper's GRAD: ∂L/∂ŷ)"
             )
             self.logger.info(
                 f"GRAD enabled - superbatch_size={self.superbatch_size}, method={sampling_method}"

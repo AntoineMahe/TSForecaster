@@ -177,9 +177,30 @@ class TrainingConfig:
 
     # GRAD (Gradient-based) parameters
     superbatch_size: Optional[int] = None
-    grad_use_loss_based: bool = (
-        True  # True: fast loss-based, False: slow gradient-based
-    )
+    # False: paper's gradient-upper-bound (∂L/∂ŷ; Katharopoulos & Fleuret
+    # 2018), what the JINT paper actually evaluates and what the GRADTrainer
+    # rewrite computes in one batched backward pass. True: cheap loss-
+    # magnitude proxy — historically the default, but it makes GRAD
+    # functionally equivalent to PER. Default flipped to False after the
+    # JINT v3 reproduction (paper claim wasn't reproducible with the
+    # proxy on by default).
+    grad_use_loss_based: bool = False
+
+    # tf.data pipeline OOM-prevention knobs. Defaults are conservative for
+    # the multi-million-window datasets the JINT reproduction exercised;
+    # smaller setups (<100k windows) won't hit either limit.
+    #
+    # pin_dataset_to_cpu: when True, source tensors for from_tensor_slices
+    #   are created on /CPU:0 so the whole windowed array doesn't get
+    #   uploaded to the GPU as one block. Streamed batches still go to GPU
+    #   via prefetch. Set False if you have a small dataset, large GPU
+    #   memory, and want the (modest) speedup from GPU-resident sources.
+    # shuffle_buffer_size: cap for tf.data shuffle buffer size (proportional
+    #   to host memory). 0 means "no cap, buffer = full dataset" — only do
+    #   that if the dataset fits comfortably in RAM. Default 100_000 has no
+    #   quality cost beyond ~hundreds of thousands of items.
+    pin_dataset_to_cpu: bool = True
+    shuffle_buffer_size: int = 100_000
 
     # Horizon weighting
     horizon_weights: Optional[List[float]] = None  # Per-step loss weights

@@ -349,12 +349,22 @@ class HDF5DataSource(DataSource):
         if not h5_file.exists():
             h5_file = self.data_dir / "final_data.h5"
 
-        # 3. If still not found, look for any .h5 file in directory
+        # 3. If still not found, look for any .h5 file in directory.
+        # WARNING-level: silent first-match was the root cause of the JINT
+        # v1 reproduction bug, where a 9-trajectory test fixture was
+        # picked up instead of the real session HDF5.
         if not h5_file.exists():
             h5_files = list(self.data_dir.glob("*.h5"))
             if h5_files:
-                h5_file = h5_files[0]  # Use first .h5 file found
-                logger.info(f"Using HDF5 file: {h5_file.name}")
+                h5_file = h5_files[0]
+                logger.warning(
+                    "HDF5 fallback: product=%r and final_data.h5 not found in %s; "
+                    "using first matching *.h5 = %s. Consider naming the file %s.h5.",
+                    product,
+                    self.data_dir,
+                    h5_file.name,
+                    product,
+                )
 
         if not h5_file.exists():
             raise ValueError(f"HDF5 file not found: {h5_file}")

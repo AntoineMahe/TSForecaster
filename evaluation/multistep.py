@@ -23,7 +23,6 @@ import tensorflow as tf
 import numpy as np
 import logging
 from typing import Tuple, Dict, Optional
-from pathlib import Path
 
 
 class MultiStepEvaluator:
@@ -52,14 +51,14 @@ class MultiStepEvaluator:
         # Trajectory settings
         self.sequence_length = config.data.sequence_length
         self.forecast_horizon = config.data.forecast_horizon
-        self.output_dim = getattr(model, 'output_dim', 1)
+        self.output_dim = getattr(model, "output_dim", 1)
 
     def predict_trajectory(
         self,
         initial_sequence: tf.Tensor,
         trajectory_length: int,
         ground_truth: Optional[tf.Tensor] = None,
-        use_stateful: bool = False
+        use_stateful: bool = False,
     ) -> Tuple[tf.Tensor, Optional[Dict[str, float]]]:
         """
         Autoregressive trajectory prediction.
@@ -87,7 +86,7 @@ class MultiStepEvaluator:
         current_sequence = initial_sequence
 
         # Reset states for stateful RNNs
-        if use_stateful and hasattr(self.model, 'reset_states'):
+        if use_stateful and hasattr(self.model, "reset_states"):
             self.model.reset_states()
 
         # Iteratively predict trajectory
@@ -109,7 +108,9 @@ class MultiStepEvaluator:
 
             if self.output_dim == feature_dim:
                 # All features are predicted - simple case
-                new_sequence = tf.concat([current_sequence[:, 1:, :], next_step], axis=1)
+                new_sequence = tf.concat(
+                    [current_sequence[:, 1:, :], next_step], axis=1
+                )
             else:
                 # Partial prediction - need to combine prediction with ground truth or zeros
                 # This handles cases like predicting velocity but input includes position
@@ -118,15 +119,23 @@ class MultiStepEvaluator:
                     # ground_truth: [batch, traj_len, output_dim]
                     # We need full feature vector but only have output_dim predictions
                     # Strategy: Use prediction for output dims, pad with zeros for extra dims
-                    padding = tf.zeros([batch_size, 1, feature_dim - self.output_dim], dtype=next_step.dtype)
+                    padding = tf.zeros(
+                        [batch_size, 1, feature_dim - self.output_dim],
+                        dtype=next_step.dtype,
+                    )
                     next_features = tf.concat([next_step, padding], axis=-1)
                 else:
                     # Pad prediction to match input dimensionality
                     # Assumes predicted features come first
-                    padding = tf.zeros([batch_size, 1, feature_dim - self.output_dim], dtype=next_step.dtype)
+                    padding = tf.zeros(
+                        [batch_size, 1, feature_dim - self.output_dim],
+                        dtype=next_step.dtype,
+                    )
                     next_features = tf.concat([next_step, padding], axis=-1)
 
-                new_sequence = tf.concat([current_sequence[:, 1:, :], next_features], axis=1)
+                new_sequence = tf.concat(
+                    [current_sequence[:, 1:, :], next_features], axis=1
+                )
 
             current_sequence = new_sequence
 
@@ -142,9 +151,7 @@ class MultiStepEvaluator:
         return predictions, metrics
 
     def _compute_trajectory_metrics(
-        self,
-        predictions: tf.Tensor,
-        ground_truth: tf.Tensor
+        self, predictions: tf.Tensor, ground_truth: tf.Tensor
     ) -> Dict[str, float]:
         """
         Compute error metrics for trajectory predictions.
@@ -189,12 +196,12 @@ class MultiStepEvaluator:
         rmse_std = tf.math.reduce_std(per_traj_rmse, axis=0)
 
         metrics = {
-            'rmse': float(tf.reduce_mean(overall_rmse).numpy()),
-            'mae': float(mae.numpy()),
-            'rmse_per_dim': overall_rmse.numpy().tolist(),
-            'rmse_std': float(tf.reduce_mean(rmse_std).numpy()),
-            'worst_case_rmse': float(tf.reduce_max(per_traj_rmse).numpy()),
-            'per_step_rmse': per_step_rmse.numpy().tolist(),
+            "rmse": float(tf.reduce_mean(overall_rmse).numpy()),
+            "mae": float(mae.numpy()),
+            "rmse_per_dim": overall_rmse.numpy().tolist(),
+            "rmse_std": float(tf.reduce_mean(rmse_std).numpy()),
+            "worst_case_rmse": float(tf.reduce_max(per_traj_rmse).numpy()),
+            "per_step_rmse": per_step_rmse.numpy().tolist(),
         }
 
         return metrics
@@ -204,7 +211,7 @@ class MultiStepEvaluator:
         dataset: tf.data.Dataset,
         trajectory_length: int = 20,
         num_trajectories: Optional[int] = None,
-        use_stateful: bool = False
+        use_stateful: bool = False,
     ) -> Dict[str, float]:
         """
         Evaluate model on multiple trajectories.
@@ -240,7 +247,7 @@ class MultiStepEvaluator:
                 initial_sequence=batch_x,
                 trajectory_length=trajectory_length,
                 ground_truth=batch_y,
-                use_stateful=use_stateful
+                use_stateful=use_stateful,
             )
 
             all_predictions.append(predictions)
@@ -249,7 +256,10 @@ class MultiStepEvaluator:
             trajectories_evaluated += tf.shape(batch_x)[0].numpy()
 
             # Check if we've evaluated enough
-            if num_trajectories is not None and trajectories_evaluated >= num_trajectories:
+            if (
+                num_trajectories is not None
+                and trajectories_evaluated >= num_trajectories
+            ):
                 break
 
         # Concatenate all batches
@@ -263,7 +273,7 @@ class MultiStepEvaluator:
 
         # Compute final metrics
         metrics = self._compute_trajectory_metrics(all_predictions, all_ground_truths)
-        metrics['num_trajectories'] = int(all_predictions.shape[0])
+        metrics["num_trajectories"] = int(all_predictions.shape[0])
 
         self.logger.info(
             f"Trajectory evaluation complete: {metrics['num_trajectories']} trajectories, "
@@ -273,9 +283,7 @@ class MultiStepEvaluator:
         return metrics
 
     def evaluate_direct_multistep(
-        self,
-        dataset: tf.data.Dataset,
-        num_batches: Optional[int] = None
+        self, dataset: tf.data.Dataset, num_batches: Optional[int] = None
     ) -> Dict[str, float]:
         """
         Evaluate direct multi-step predictions.
@@ -313,8 +321,8 @@ class MultiStepEvaluator:
         all_ground_truths = tf.concat(all_ground_truths, axis=0)
 
         metrics = self._compute_trajectory_metrics(all_predictions, all_ground_truths)
-        metrics['num_samples'] = int(all_predictions.shape[0])
-        metrics['forecast_horizon'] = self.forecast_horizon
+        metrics["num_samples"] = int(all_predictions.shape[0])
+        metrics["forecast_horizon"] = self.forecast_horizon
 
         self.logger.info(
             f"Direct multi-step evaluation: {metrics['num_samples']} samples, "
@@ -330,7 +338,8 @@ def create_trajectory_dataset(
     sequence_length: int,
     trajectory_length: int,
     batch_size: int = 32,
-    stride: int = 1
+    stride: int = 1,
+    pin_to_cpu: bool = True,
 ) -> tf.data.Dataset:
     """
     Create dataset for trajectory evaluation.
@@ -357,10 +366,10 @@ def create_trajectory_dataset(
     total_length = sequence_length + trajectory_length
     for i in range(0, len(x_data) - total_length + 1, stride):
         # Input sequence
-        seq_x = x_data[i:i + sequence_length]
+        seq_x = x_data[i : i + sequence_length]
 
         # Target trajectory (next trajectory_length steps)
-        seq_y = y_data[i + sequence_length:i + total_length]
+        seq_y = y_data[i + sequence_length : i + total_length]
 
         sequences_x.append(seq_x)
         sequences_y.append(seq_y)
@@ -369,8 +378,16 @@ def create_trajectory_dataset(
     sequences_x = np.array(sequences_x, dtype=np.float32)
     sequences_y = np.array(sequences_y, dtype=np.float32)
 
-    # Create dataset
-    dataset = tf.data.Dataset.from_tensor_slices((sequences_x, sequences_y))
+    # Pin source tensors to host memory by default — without this, large
+    # evaluation arrays get uploaded to GPU as a single block and OOM
+    # (same as data_pipeline.py; the JINT v3 repro hit this on 9.6M
+    # windows). Pass pin_to_cpu=False to skip if you have a small dataset
+    # and want GPU-resident sources.
+    if pin_to_cpu:
+        with tf.device("/CPU:0"):
+            dataset = tf.data.Dataset.from_tensor_slices((sequences_x, sequences_y))
+    else:
+        dataset = tf.data.Dataset.from_tensor_slices((sequences_x, sequences_y))
     dataset = dataset.batch(batch_size, drop_remainder=True)
 
     return dataset

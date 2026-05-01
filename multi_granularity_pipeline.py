@@ -576,22 +576,25 @@ class MultiGranularityDataPipeline:
         Returns:
             tf.data.Dataset yielding (X_dict, y) tuples
         """
-        # Create dataset on CPU to avoid GPU memory issues with large datasets
-        # Data will be moved to GPU batch-by-batch during training
-        with tf.device("/CPU:0"):
-            # Create dataset that yields (dict, y) tuples
-            dataset = tf.data.Dataset.from_tensor_slices((X_dict, y))
+        # OOM-prevention via TrainingConfig.{pin_dataset_to_cpu,
+        # shuffle_buffer_size}. See data_pipeline.py for the rationale and
+        # config.py for the knob docs.
+        pin_to_cpu = getattr(self.config.training, "pin_dataset_to_cpu", True)
+        cap = getattr(self.config.training, "shuffle_buffer_size", 100_000)
+        num_samples = y.shape[0]
+        buffer_size = num_samples if cap == 0 else min(num_samples, cap)
 
+        def _build():
+            ds = tf.data.Dataset.from_tensor_slices((X_dict, y))
             if shuffle:
-                # Shuffle with buffer size = dataset size
-                num_samples = y.shape[0]
-                dataset = dataset.shuffle(
-                    buffer_size=num_samples, reshuffle_each_iteration=True
-                )
+                ds = ds.shuffle(buffer_size=buffer_size, reshuffle_each_iteration=True)
+            return ds.batch(batch_size).prefetch(tf.data.AUTOTUNE)
 
-            dataset = dataset.batch(batch_size)
-            dataset = dataset.prefetch(tf.data.AUTOTUNE)
-
+        if pin_to_cpu:
+            with tf.device("/CPU:0"):
+                dataset = _build()
+        else:
+            dataset = _build()
         return dataset
 
     def build_datasets(

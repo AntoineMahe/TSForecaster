@@ -267,14 +267,22 @@ class TimeSeriesDataPipeline:
         # arrays (e.g. millions of timesteps in the RSS boat dataset) get
         # uploaded to the GPU as a single block and OOM. The streaming
         # batches still go to the GPU at iteration time via prefetch.
-        with tf.device("/CPU:0"):
+        # Configurable via TrainingConfig.pin_dataset_to_cpu (default True).
+        pin_to_cpu = getattr(self.config.training, "pin_dataset_to_cpu", True)
+        if pin_to_cpu:
+            with tf.device("/CPU:0"):
+                dataset = tf.data.Dataset.from_tensor_slices((X, y))
+        else:
             dataset = tf.data.Dataset.from_tensor_slices((X, y))
 
         if shuffle:
-            # Cap the shuffle buffer for very large datasets — a buffer of
-            # several million items has no quality benefit over a few
-            # hundred thousand and consumes proportional host memory.
-            buffer_size = min(len(X), 100_000)
+            # Cap the shuffle buffer; an unbounded buffer consumes
+            # proportional host memory and there's no quality benefit
+            # beyond a few hundred thousand items. Configurable via
+            # TrainingConfig.shuffle_buffer_size (default 100_000;
+            # 0 = use full dataset size).
+            cap = getattr(self.config.training, "shuffle_buffer_size", 100_000)
+            buffer_size = len(X) if cap == 0 else min(len(X), cap)
             dataset = dataset.shuffle(
                 buffer_size=buffer_size, reshuffle_each_iteration=True
             )
