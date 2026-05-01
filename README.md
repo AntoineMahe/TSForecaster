@@ -155,20 +155,22 @@ docker compose exec tsforecastertraining python3 train.py \
 mkdir -p user_data/csv
 cp /path/to/your/timeseries.csv user_data/csv/
 
-# 2. Configure environment
+# 2. Configure environment (the defaults — USER_DATA_PATH=./user_data —
+#    work out of the box; edit .env only if your data lives elsewhere)
 cp .env.example .env
-# Edit .env: Set USER_DATA_PATH=./user_data
 
 # 3. Start TSForecaster (standalone mode)
 docker compose -f docker-compose.user-data.yaml up -d
 
-# 4. Train a model
-docker exec tsforecaster_training python train.py \
-  --source-type csv \
-  --data-dir /app/data/csv \
-  --product timeseries \
-  --model LSTM \
-  --epochs 50
+# 4. Train a model (replace `your_dataset` with your CSV's filename
+#    minus the .csv extension)
+docker compose -f docker-compose.user-data.yaml exec tsforecaster \
+  python3 train.py \
+    --source-type csv \
+    --data-dir /app/data/csv \
+    --product your_dataset \
+    --model LSTM \
+    --epochs 50
 ```
 
 ### Supported Data Formats
