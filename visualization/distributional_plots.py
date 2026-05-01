@@ -7,7 +7,6 @@ Provides fan charts, calibration plots, and other distributional visualizations.
 
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.patches import Polygon
 from pathlib import Path
 from typing import Optional, List, Tuple, Dict, Union
 import logging
@@ -27,7 +26,7 @@ def plot_fan_chart(
     figsize: Tuple[int, int] = (14, 10),
     colors: Optional[Dict[str, str]] = None,
     show_legend: bool = True,
-    max_points: int = 500
+    max_points: int = 500,
 ) -> plt.Figure:
     """
     Create fan chart showing quantile-based uncertainty bands.
@@ -77,7 +76,9 @@ def plot_fan_chart(
     """
     # Input validation
     if actual.ndim != 2:
-        raise ValueError(f"actual must be 2D (n_timesteps, n_features), got shape {actual.shape}")
+        raise ValueError(
+            f"actual must be 2D (n_timesteps, n_features), got shape {actual.shape}"
+        )
     if quantile_predictions.ndim != 3:
         raise ValueError(
             f"quantile_predictions must be 3D (n_timesteps, n_features, n_quantiles), "
@@ -87,7 +88,10 @@ def plot_fan_chart(
     n_timesteps, n_features = actual.shape
     n_quantiles = quantile_predictions.shape[2]
 
-    if quantile_predictions.shape[0] != n_timesteps or quantile_predictions.shape[1] != n_features:
+    if (
+        quantile_predictions.shape[0] != n_timesteps
+        or quantile_predictions.shape[1] != n_features
+    ):
         raise ValueError(
             f"Shape mismatch: actual {actual.shape} vs quantile_predictions {quantile_predictions.shape}"
         )
@@ -105,14 +109,14 @@ def plot_fan_chart(
     # Default colors
     if colors is None:
         colors = {
-            'actual': '#2E86AB',      # Blue
-            'median': '#A23B72',      # Purple
-            'bands': '#F18F01'        # Orange
+            "actual": "#2E86AB",  # Blue
+            "median": "#A23B72",  # Purple
+            "bands": "#F18F01",  # Orange
         }
 
     # Feature names
     if feature_names is None:
-        feature_names = [f'Feature {i+1}' for i in range(n_features)]
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
 
     # Time index
     if time_index is None:
@@ -159,6 +163,20 @@ def plot_fan_chart(
             lower_idx = np.argmin(np.abs(quantile_levels - lower_q))
             upper_idx = np.argmin(np.abs(quantile_levels - upper_q))
 
+            # If the closest available quantiles don't actually bracket
+            # ``conf_level``, the band would be mislabeled. Compute the
+            # *actual* coverage of the picked indices and use that for
+            # the legend so the figure caption can't accidentally claim
+            # an 80% CI when the model only outputs the 90% one.
+            actual_conf = float(quantile_levels[upper_idx] - quantile_levels[lower_idx])
+            if abs(actual_conf - conf_level) > 0.02 and feat_idx == 0:
+                logger.warning(
+                    "fan-chart: requested %.0f%% CI but closest quantile pair gives "
+                    "%.0f%% — labeling band with the actual level.",
+                    conf_level * 100,
+                    actual_conf * 100,
+                )
+
             lower_band = preds[:, lower_idx]
             upper_band = preds[:, upper_idx]
 
@@ -169,8 +187,8 @@ def plot_fan_chart(
                 lower_band,
                 upper_band,
                 alpha=alpha,
-                color=colors['bands'],
-                label=f'{int(conf_level * 100)}% CI' if feat_idx == 0 else None
+                color=colors["bands"],
+                label=f"{int(round(actual_conf * 100))}% CI" if feat_idx == 0 else None,
             )
 
         # Plot median prediction
@@ -178,46 +196,46 @@ def plot_fan_chart(
         ax.plot(
             time_index,
             median_pred,
-            color=colors['median'],
+            color=colors["median"],
             linewidth=2,
-            label='Median Prediction' if feat_idx == 0 else None,
-            zorder=5
+            label="Median Prediction" if feat_idx == 0 else None,
+            zorder=5,
         )
 
         # Plot actual values
         ax.plot(
             time_index,
             y_true,
-            color=colors['actual'],
+            color=colors["actual"],
             linewidth=2,
-            label='Actual' if feat_idx == 0 else None,
+            label="Actual" if feat_idx == 0 else None,
             alpha=0.8,
-            zorder=6
+            zorder=6,
         )
 
         # Formatting
-        ax.set_title(f'{feature_names[feat_idx]}', fontsize=12, fontweight='bold')
-        ax.set_xlabel('Time Step')
-        ax.set_ylabel('Value')
-        ax.grid(True, alpha=0.3, linestyle='--')
+        ax.set_title(f"{feature_names[feat_idx]}", fontsize=12, fontweight="bold")
+        ax.set_xlabel("Time Step")
+        ax.set_ylabel("Value")
+        ax.grid(True, alpha=0.3, linestyle="--")
 
         # Add legend to first subplot
         if feat_idx == 0 and show_legend:
-            ax.legend(loc='upper left', framealpha=0.9)
+            ax.legend(loc="upper left", framealpha=0.9)
 
     # Hide extra subplots
     for idx in range(n_features, len(axes)):
-        axes[idx].axis('off')
+        axes[idx].axis("off")
 
     # Overall title
-    fig.suptitle(title, fontsize=16, fontweight='bold', y=0.995)
+    fig.suptitle(title, fontsize=16, fontweight="bold", y=0.995)
     plt.tight_layout()
 
     # Save if path provided
     if save_path:
         save_path = Path(save_path)
         save_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(save_path, dpi=150, bbox_inches='tight')
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Fan chart saved to: {save_path}")
 
     return fig
@@ -234,7 +252,7 @@ def plot_multi_step_fan_chart(
     title: Optional[str] = None,
     save_path: Optional[Union[str, Path]] = None,
     figsize: Tuple[int, int] = (14, 8),
-    max_examples: int = 6
+    max_examples: int = 6,
 ) -> plt.Figure:
     """
     Create fan charts for multi-step ahead predictions.
@@ -266,13 +284,15 @@ def plot_multi_step_fan_chart(
     n_features = actual.shape[2]
 
     if feature_idx >= n_features:
-        raise ValueError(f"feature_idx {feature_idx} out of range for {n_features} features")
+        raise ValueError(
+            f"feature_idx {feature_idx} out of range for {n_features} features"
+        )
 
     if horizon_steps is None:
         horizon_steps = list(range(1, horizon + 1))
 
     if feature_names is None:
-        feature_names = [f'Feature {i+1}' for i in range(n_features)]
+        feature_names = [f"Feature {i+1}" for i in range(n_features)]
 
     if title is None:
         title = f"Multi-Step Forecast Fan Chart - {feature_names[feature_idx]}"
@@ -302,7 +322,9 @@ def plot_multi_step_fan_chart(
         # Collect quantile predictions across horizons
         horizon_quantiles = []
         for h in range(horizon):
-            preds_h = multi_step_quantile_predictions[h][sample_idx, feature_idx, :]  # (n_quantiles,)
+            preds_h = multi_step_quantile_predictions[h][
+                sample_idx, feature_idx, :
+            ]  # (n_quantiles,)
             preds_h_sorted = preds_h[sorted_indices]
             horizon_quantiles.append(preds_h_sorted)
 
@@ -325,8 +347,8 @@ def plot_multi_step_fan_chart(
                 lower_band,
                 upper_band,
                 alpha=alpha,
-                color='#F18F01',
-                label=f'{int(conf_level * 100)}% CI' if plot_idx == 0 else None
+                color="#F18F01",
+                label=f"{int(conf_level * 100)}% CI" if plot_idx == 0 else None,
             )
 
         # Plot median prediction
@@ -334,49 +356,49 @@ def plot_multi_step_fan_chart(
         ax.plot(
             horizon_steps,
             median_pred,
-            color='#A23B72',
+            color="#A23B72",
             linewidth=2,
-            marker='o',
+            marker="o",
             markersize=4,
-            label='Median Forecast' if plot_idx == 0 else None,
-            zorder=5
+            label="Median Forecast" if plot_idx == 0 else None,
+            zorder=5,
         )
 
         # Plot actual values
         ax.plot(
             horizon_steps,
             y_true,
-            color='#2E86AB',
+            color="#2E86AB",
             linewidth=2,
-            marker='s',
+            marker="s",
             markersize=4,
-            label='Actual' if plot_idx == 0 else None,
+            label="Actual" if plot_idx == 0 else None,
             alpha=0.8,
-            zorder=6
+            zorder=6,
         )
 
         # Calculate MAE for this example
         mae = np.mean(np.abs(y_true - median_pred))
 
-        ax.set_title(f'Example {sample_idx+1} (MAE: {mae:.3f})', fontsize=10)
-        ax.set_xlabel('Horizon Step')
-        ax.set_ylabel('Value')
-        ax.grid(True, alpha=0.3, linestyle='--')
+        ax.set_title(f"Example {sample_idx+1} (MAE: {mae:.3f})", fontsize=10)
+        ax.set_xlabel("Horizon Step")
+        ax.set_ylabel("Value")
+        ax.grid(True, alpha=0.3, linestyle="--")
 
         if plot_idx == 0:
-            ax.legend(loc='best', framealpha=0.9, fontsize=9)
+            ax.legend(loc="best", framealpha=0.9, fontsize=9)
 
     # Hide extra subplots
     for idx in range(n_examples, len(axes)):
-        axes[idx].axis('off')
+        axes[idx].axis("off")
 
-    fig.suptitle(title, fontsize=14, fontweight='bold', y=0.995)
+    fig.suptitle(title, fontsize=14, fontweight="bold", y=0.995)
     plt.tight_layout()
 
     if save_path:
         save_path = Path(save_path)
         save_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(save_path, dpi=150, bbox_inches='tight')
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Multi-step fan chart saved to: {save_path}")
 
     return fig
@@ -386,7 +408,7 @@ def compute_coverage_statistics(
     actual: np.ndarray,
     quantile_predictions: np.ndarray,
     quantile_levels: List[float],
-    confidence_levels: Optional[List[float]] = None
+    confidence_levels: Optional[List[float]] = None,
 ) -> Dict[str, float]:
     """
     Compute empirical coverage statistics for calibration assessment.
@@ -411,7 +433,6 @@ def compute_coverage_statistics(
     if confidence_levels is None:
         confidence_levels = [0.5, 0.8, 0.9]
 
-    n_samples = actual.shape[0]
     quantile_levels = np.array(quantile_levels)
 
     # Sort quantiles
@@ -437,10 +458,10 @@ def compute_coverage_statistics(
         observed_coverage = np.mean(within_band)
 
         ci_label = int(conf_level * 100)
-        stats[f'expected_{ci_label}'] = conf_level
-        stats[f'observed_{ci_label}'] = observed_coverage
-        stats[f'coverage_error_{ci_label}'] = observed_coverage - conf_level
-        stats[f'is_calibrated_{ci_label}'] = abs(observed_coverage - conf_level) < 0.05
+        stats[f"expected_{ci_label}"] = conf_level
+        stats[f"observed_{ci_label}"] = observed_coverage
+        stats[f"coverage_error_{ci_label}"] = observed_coverage - conf_level
+        stats[f"is_calibrated_{ci_label}"] = abs(observed_coverage - conf_level) < 0.05
 
     return stats
 
@@ -457,18 +478,24 @@ def print_coverage_statistics(stats: Dict[str, float]):
     print("=" * 70)
 
     # Extract confidence levels
-    conf_levels = sorted(set(
-        int(key.split('_')[1]) for key in stats.keys() if key.startswith('expected_')
-    ))
+    conf_levels = sorted(
+        set(
+            int(key.split("_")[1])
+            for key in stats.keys()
+            if key.startswith("expected_")
+        )
+    )
 
-    print(f"\n{'Confidence':<12} {'Expected':<12} {'Observed':<12} {'Error':<12} {'Calibrated':<12}")
+    print(
+        f"\n{'Confidence':<12} {'Expected':<12} {'Observed':<12} {'Error':<12} {'Calibrated':<12}"
+    )
     print("-" * 70)
 
     for ci in conf_levels:
-        expected = stats[f'expected_{ci}']
-        observed = stats[f'observed_{ci}']
-        error = stats[f'coverage_error_{ci}']
-        calibrated = stats[f'is_calibrated_{ci}']
+        expected = stats[f"expected_{ci}"]
+        observed = stats[f"observed_{ci}"]
+        error = stats[f"coverage_error_{ci}"]
+        calibrated = stats[f"is_calibrated_{ci}"]
 
         calibrated_str = "✓ Yes" if calibrated else "✗ No"
         error_sign = "+" if error >= 0 else ""
@@ -481,11 +508,13 @@ def print_coverage_statistics(stats: Dict[str, float]):
     print("=" * 70)
 
     # Overall calibration assessment
-    all_calibrated = all(stats[f'is_calibrated_{ci}'] for ci in conf_levels)
+    all_calibrated = all(stats[f"is_calibrated_{ci}"] for ci in conf_levels)
     if all_calibrated:
         print("\n✓ Model is well-calibrated across all confidence levels!")
     else:
-        miscalibrated = [ci for ci in conf_levels if not stats[f'is_calibrated_{ci}']]
-        print(f"\n✗ Model is miscalibrated at: {', '.join(map(str, miscalibrated))}% confidence levels")
+        miscalibrated = [ci for ci in conf_levels if not stats[f"is_calibrated_{ci}"]]
+        print(
+            f"\n✗ Model is miscalibrated at: {', '.join(map(str, miscalibrated))}% confidence levels"
+        )
 
     print("=" * 70 + "\n")

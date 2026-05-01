@@ -394,13 +394,21 @@ def plot_error_analysis(
         ax1.set_ylabel("Error (Actual - Predicted)")
         ax1.grid(True, alpha=0.3)
 
-        # Add metrics
+        # Add metrics. When the input was multi-step, the errors are
+        # pooled across both samples and horizons (the flattening above);
+        # label them as such so a paper figure can't be misread as
+        # per-step error.
         mae = np.mean(np.abs(errors))
         rmse = np.sqrt(np.mean(errors**2))
+        metric_label = (
+            f"MAE: {mae:.6f}\nRMSE: {rmse:.6f}\n(pooled over horizon)"
+            if is_multi_step
+            else f"MAE: {mae:.6f}\nRMSE: {rmse:.6f}"
+        )
         ax1.text(
             0.02,
             0.98,
-            f"MAE: {mae:.6f}\nRMSE: {rmse:.6f}",
+            metric_label,
             transform=ax1.transAxes,
             verticalalignment="top",
             bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.7),

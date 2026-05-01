@@ -540,13 +540,20 @@ def analyze_predictions(
                 save_path=output_dir / "distributional_fan_chart.png",
             )
         else:
-            # Single-step: (samples, features, quantiles)
-            # The plot_fan_chart expects (n_samples, n_features, n_quantiles)
+            # Single-step: collapse the horizon=1 axis specifically. The
+            # naive ``.squeeze()`` (no axis) would also collapse the
+            # feature axis when n_features=1, breaking single-feature
+            # distributional runs because plot_fan_chart asserts
+            # ``actual.ndim == 2``.
+            actual_for_fan = actual.squeeze(axis=1) if actual.ndim == 3 else actual
+            quantiles_for_fan = (
+                quantiles_data.squeeze(axis=1)
+                if quantiles_data.ndim == 4
+                else quantiles_data
+            )
             plot_fan_chart(
-                actual=actual.squeeze() if len(actual.shape) == 3 else actual,
-                quantile_predictions=quantiles_data.squeeze()
-                if len(quantiles_data.shape) == 4
-                else quantiles_data,
+                actual=actual_for_fan,
+                quantile_predictions=quantiles_for_fan,
                 quantile_levels=quantile_levels,
                 feature_names=feature_names,
                 time_index=timestamps_data,
@@ -822,12 +829,20 @@ def generate_report(
 # ============================================================================
 
 
-def create_denormalization_function(pipeline):
+def create_denormalization_function(pipeline, target_indices=None):
     """
     Create a denormalization function from a data pipeline.
 
     Args:
         pipeline: Data pipeline with normalization parameters
+        target_indices: Optional sequence of indices into the
+            normalization stats that correspond to the predicted
+            features. When provided and the input ``data`` has the same
+            number of features, the function uses ``mean[target_indices]``
+            and ``std[target_indices]`` instead of the leading-N slice.
+            Required when targets aren't the leading features (e.g.
+            predicting ``volume`` over ``[open, high, low, close, volume]``)
+            — without it, denormalization picks the wrong stats.
 
     Returns:
         Function that denormalizes data
@@ -872,18 +887,37 @@ def create_denormalization_function(pipeline):
 
             # Handle case where data has fewer features than normalization stats
             # (e.g., predicting OHLC but normalized with OHLCV)
-            # Determine number of features in data (last dimension)
             if len(data.shape) >= 2:
                 n_features_data = data.shape[-1]
                 n_features_stats = len(mean)
 
                 if n_features_data < n_features_stats:
-                    logger.info(
-                        f"Data has {n_features_data} features but normalization stats have {n_features_stats}. "
-                        f"Using first {n_features_data} features from stats."
-                    )
-                    mean = mean[:n_features_data]
-                    std = std[:n_features_data]
+                    if (
+                        target_indices is not None
+                        and len(target_indices) == n_features_data
+                    ):
+                        idx = list(target_indices)
+                        logger.info(
+                            "Data has %d features and normalization stats have %d. "
+                            "Using target_indices=%s for stats slice.",
+                            n_features_data,
+                            n_features_stats,
+                            idx,
+                        )
+                        mean = mean[idx]
+                        std = std[idx]
+                    else:
+                        logger.warning(
+                            "Data has %d features but normalization stats have %d, "
+                            "and target_indices was not supplied. Using leading-%d "
+                            "stats — this is only correct when the predicted features "
+                            "are the leading columns of the normalization stats.",
+                            n_features_data,
+                            n_features_stats,
+                            n_features_data,
+                        )
+                        mean = mean[:n_features_data]
+                        std = std[:n_features_data]
 
             # Denormalize: data * std + mean (broadcast across appropriate dimensions)
             # Supports shapes: (samples, features), (samples, horizon, features), (samples, seq, features), etc.
@@ -897,19 +931,24 @@ def create_denormalization_function(pipeline):
         return denormalize_multi_gran
     # Case 2: Single-granularity pipeline with normalizer object
     elif hasattr(pipeline, "normalizer") and pipeline.normalizer is not None:
-        mean = pipeline.normalizer.mean
-        std = pipeline.normalizer.std
+        full_mean = pipeline.normalizer.mean
+        full_std = pipeline.normalizer.std
         logger.info(
-            f"Denormalization: Using pipeline.normalizer - mean shape={mean.shape}, std shape={std.shape}"
-        )
-        logger.info(
-            f"Denormalization: mean sample values={mean[:min(3, len(mean))]}, std sample values={std[:min(3, len(std))]}"
+            f"Denormalization: Using pipeline.normalizer - mean shape={full_mean.shape}, std shape={full_std.shape}"
         )
 
         def denormalize(data):
-            """Denormalize data using mean and std."""
+            """Denormalize data using mean and std (target_indices-aware)."""
             import numpy as np
 
+            mean, std = full_mean, full_std
+            if data.ndim >= 2 and data.shape[-1] != len(mean):
+                if target_indices is not None and len(target_indices) == data.shape[-1]:
+                    mean = full_mean[list(target_indices)]
+                    std = full_std[list(target_indices)]
+                else:
+                    mean = full_mean[: data.shape[-1]]
+                    std = full_std[: data.shape[-1]]
             result = data * std + mean
             logger.debug(
                 f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
@@ -919,19 +958,24 @@ def create_denormalization_function(pipeline):
         return denormalize
     # Case 3: Pipeline with direct mean/std attributes
     elif hasattr(pipeline, "mean") and hasattr(pipeline, "std"):
-        mean = pipeline.mean
-        std = pipeline.std
+        full_mean = pipeline.mean
+        full_std = pipeline.std
         logger.info(
-            f"Denormalization: Using pipeline.mean/std - mean shape={mean.shape}, std shape={std.shape}"
-        )
-        logger.info(
-            f"Denormalization: mean sample values={mean[:min(3, len(mean))]}, std sample values={std[:min(3, len(std))]}"
+            f"Denormalization: Using pipeline.mean/std - mean shape={full_mean.shape}, std shape={full_std.shape}"
         )
 
         def denormalize(data):
-            """Denormalize data using mean and std."""
+            """Denormalize data using mean and std (target_indices-aware)."""
             import numpy as np
 
+            mean, std = full_mean, full_std
+            if data.ndim >= 2 and data.shape[-1] != len(mean):
+                if target_indices is not None and len(target_indices) == data.shape[-1]:
+                    mean = full_mean[list(target_indices)]
+                    std = full_std[list(target_indices)]
+                else:
+                    mean = full_mean[: data.shape[-1]]
+                    std = full_std[: data.shape[-1]]
             result = data * std + mean
             logger.debug(
                 f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"

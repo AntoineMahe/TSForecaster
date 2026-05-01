@@ -160,29 +160,34 @@ def plot_multistep_with_context(
                 quantiles_sample = quantiles_future[sample_idx, :, f_idx, :]
                 q_levels = np.array(quantile_levels)
 
-                # 80% CI
+                # 80% CI — labeled with the *actual* coverage of the
+                # closest available quantile pair, so the legend stays
+                # truthful when the model's quantile set doesn't include
+                # 0.1/0.9 exactly.
                 q10_idx = np.argmin(np.abs(q_levels - 0.1))
                 q90_idx = np.argmin(np.abs(q_levels - 0.9))
+                actual_80 = float(q_levels[q90_idx] - q_levels[q10_idx])
                 ax.fill_between(
                     future_times,
                     quantiles_sample[:, q10_idx],
                     quantiles_sample[:, q90_idx],
                     alpha=0.2,
                     color=color,
-                    label="80% CI",
+                    label=f"{int(round(actual_80 * 100))}% CI",
                 )
 
                 # 50% CI
                 if len(q_levels) >= 5:
                     q25_idx = np.argmin(np.abs(q_levels - 0.25))
                     q75_idx = np.argmin(np.abs(q_levels - 0.75))
+                    actual_50 = float(q_levels[q75_idx] - q_levels[q25_idx])
                     ax.fill_between(
                         future_times,
                         quantiles_sample[:, q25_idx],
                         quantiles_sample[:, q75_idx],
                         alpha=0.3,
                         color=color,
-                        label="50% CI",
+                        label=f"{int(round(actual_50 * 100))}% CI",
                     )
 
         # Mark prediction start on both subplots
@@ -267,13 +272,15 @@ def plot_multistep_with_context(
                     sample_idx, :, f_idx, :
                 ]  # (horizon, n_quantiles)
 
-                # Find quantile indices for bands
-                # Typically: 0.1, 0.25, 0.5, 0.75, 0.9
+                # Find quantile indices for bands. We label each band with
+                # its *actual* coverage (computed from the picked indices)
+                # so the legend stays truthful when the model's quantile
+                # set doesn't include 0.1 / 0.9 / 0.25 / 0.75 exactly.
                 q_levels = np.array(quantile_levels)
 
-                # 80% CI (10% - 90%)
                 q10_idx = np.argmin(np.abs(q_levels - 0.1))
                 q90_idx = np.argmin(np.abs(q_levels - 0.9))
+                actual_80 = float(q_levels[q90_idx] - q_levels[q10_idx])
 
                 ax.fill_between(
                     future_times,
@@ -281,13 +288,13 @@ def plot_multistep_with_context(
                     quantiles_sample[:, q90_idx],
                     alpha=0.2,
                     color="#1976D2",
-                    label="80% Confidence Interval",
+                    label=f"{int(round(actual_80 * 100))}% Confidence Interval",
                 )
 
-                # 50% CI (25% - 75%)
                 if len(q_levels) >= 5:
                     q25_idx = np.argmin(np.abs(q_levels - 0.25))
                     q75_idx = np.argmin(np.abs(q_levels - 0.75))
+                    actual_50 = float(q_levels[q75_idx] - q_levels[q25_idx])
 
                     ax.fill_between(
                         future_times,
@@ -295,7 +302,7 @@ def plot_multistep_with_context(
                         quantiles_sample[:, q75_idx],
                         alpha=0.3,
                         color="#1976D2",
-                        label="50% Confidence Interval",
+                        label=f"{int(round(actual_50 * 100))}% Confidence Interval",
                     )
 
             # Mark prediction start point
