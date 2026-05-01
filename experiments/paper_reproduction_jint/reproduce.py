@@ -283,6 +283,36 @@ def _train_one(
     test_loss, test_mae = trainer.validate(test_ds)
     metrics = _eval_metrics(model, test_ds)
 
+    # Autoregressive trajectory RMSE (paper's "multi-step RMSE" metric).
+    # Only meaningful for h=1 single-step models — for direct-multi-step
+    # models we already have a per-horizon RMSE in _eval_metrics. Adds
+    # ``ar_rmse_aggregate`` and per-step / per-target arrays to the
+    # entry so downstream comparisons can use the paper's actual metric.
+    ar_metrics: dict = {}
+    if horizon == 1:
+        from ar_eval import autoregressive_rmse
+        from data_loader import discover_files, kfold_split_files
+
+        ar_steps = max(20, sequence_length * 2)
+        files = discover_files(data_dir, pattern=file_glob)
+        _, _, test_files = kfold_split_files(
+            files, n_folds=n_folds, test_idx=test_idx, val_idx=val_idx
+        )
+        try:
+            ar_metrics = autoregressive_rmse(
+                model,
+                test_files,
+                sequence_length=sequence_length,
+                ar_steps=ar_steps,
+                state_indices=state_indices,
+                norm_mean=norm.mean,
+                norm_std=norm.std,
+                max_starts_per_file=200,
+            )
+        except Exception as exc:  # pragma: no cover — never block the run on AR eval
+            logger.warning("AR eval failed: %s", exc)
+            ar_metrics = {"ar_eval_error": str(exc)}
+
     return {
         "scheme": scheme,
         "seed": seed,
@@ -306,6 +336,7 @@ def _train_one(
         ),
         "test_mae": float(test_mae.numpy() if hasattr(test_mae, "numpy") else test_mae),
         **metrics,
+        **ar_metrics,
     }
 
 
@@ -413,41 +444,55 @@ def _write_report(results: list[dict], output: Path) -> None:
 
 def _build_combos(args) -> list[dict]:
     """Return list of dicts, each describing one combo to run."""
+    # Resolve fold list. --test-folds wins; otherwise single fold from
+    # --test-idx/--val-idx.
+    if args.test_folds:
+        fold_pairs = [(t, (t % args.n_folds) + 1) for t in args.test_folds]
+    else:
+        fold_pairs = [(args.test_idx, args.val_idx)]
+
     combos: list[dict] = []
-    for seed in args.seeds:
-        for scheme in args.schemes:
-            if scheme == "per" and args.grid_search == "per":
-                for a, b in itertools.product(PAPER_PER_ALPHAS, PAPER_PER_BETAS):
+    for test_idx, val_idx in fold_pairs:
+        for seed in args.seeds:
+            for scheme in args.schemes:
+                if scheme == "per" and args.grid_search == "per":
+                    for a, b in itertools.product(PAPER_PER_ALPHAS, PAPER_PER_BETAS):
+                        combos.append(
+                            {
+                                "scheme": "per",
+                                "seed": seed,
+                                "super_batch_size": args.super_batch_size,
+                                "per_alpha": a,
+                                "per_beta": b,
+                                "test_idx": test_idx,
+                                "val_idx": val_idx,
+                            }
+                        )
+                elif scheme == "grad" and args.grid_search == "grad":
+                    for sbs in PAPER_GRAD_SBS:
+                        combos.append(
+                            {
+                                "scheme": "grad",
+                                "seed": seed,
+                                "super_batch_size": sbs,
+                                "per_alpha": args.per_alpha,
+                                "per_beta": args.per_beta,
+                                "test_idx": test_idx,
+                                "val_idx": val_idx,
+                            }
+                        )
+                else:
                     combos.append(
                         {
-                            "scheme": "per",
+                            "scheme": scheme,
                             "seed": seed,
                             "super_batch_size": args.super_batch_size,
-                            "per_alpha": a,
-                            "per_beta": b,
-                        }
-                    )
-            elif scheme == "grad" and args.grid_search == "grad":
-                for sbs in PAPER_GRAD_SBS:
-                    combos.append(
-                        {
-                            "scheme": "grad",
-                            "seed": seed,
-                            "super_batch_size": sbs,
                             "per_alpha": args.per_alpha,
                             "per_beta": args.per_beta,
+                            "test_idx": test_idx,
+                            "val_idx": val_idx,
                         }
                     )
-            else:
-                combos.append(
-                    {
-                        "scheme": scheme,
-                        "seed": seed,
-                        "super_batch_size": args.super_batch_size,
-                        "per_alpha": args.per_alpha,
-                        "per_beta": args.per_beta,
-                    }
-                )
     return combos
 
 
@@ -467,6 +512,19 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--iterations", type=int, default=5000)
     parser.add_argument("--n-folds", type=int, default=5)
+    parser.add_argument(
+        "--test-folds",
+        type=int,
+        nargs="+",
+        default=None,
+        help=(
+            "List of test_idx values to iterate over (1-indexed). For each "
+            "test_idx, val_idx is set to (test_idx %% n_folds) + 1 so "
+            "val and test are different. Defaults to a single fold defined "
+            "by --test-idx / --val-idx (paper does 5-fold CV; pass "
+            "--test-folds 1 2 3 4 5 to match)."
+        ),
+    )
     parser.add_argument("--test-idx", type=int, default=1)
     parser.add_argument("--val-idx", type=int, default=2)
     parser.add_argument(
@@ -601,8 +659,8 @@ def main() -> int:
                     else None,
                 },
                 "fold": {
-                    "test_idx": args.test_idx,
-                    "val_idx": args.val_idx,
+                    "test_idx": c["test_idx"],
+                    "val_idx": c["val_idx"],
                     "n_folds": args.n_folds,
                 },
             }
@@ -621,7 +679,7 @@ def main() -> int:
         for i, c in enumerate(pending, 1):
             logger.info("=" * 70)
             logger.info(
-                "[%d/%d] scheme=%s seed=%d sbs=%s α=%s β=%s",
+                "[%d/%d] scheme=%s seed=%d sbs=%s α=%s β=%s fold=%d/%d (val=%d)",
                 i,
                 len(pending),
                 c["scheme"],
@@ -629,6 +687,9 @@ def main() -> int:
                 c["super_batch_size"] if c["scheme"] == "grad" else "—",
                 c["per_alpha"] if c["scheme"] == "per" else "—",
                 c["per_beta"] if c["scheme"] == "per" else "—",
+                c["test_idx"],
+                args.n_folds,
+                c["val_idx"],
             )
             logger.info("=" * 70)
             entry = _train_one(
@@ -641,8 +702,8 @@ def main() -> int:
                 horizon=args.horizon,
                 batch_size=args.batch_size,
                 n_folds=args.n_folds,
-                test_idx=args.test_idx,
-                val_idx=args.val_idx,
+                test_idx=c["test_idx"],
+                val_idx=c["val_idx"],
                 super_batch_size=c["super_batch_size"],
                 per_alpha=c["per_alpha"],
                 per_beta=c["per_beta"],
