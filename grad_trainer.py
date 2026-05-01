@@ -82,80 +82,65 @@ class GRADTrainer(Trainer):
                 )
 
     def compute_sample_gradients(self, x, y: tf.Tensor) -> tf.Tensor:
-        """
-        Compute per-sample gradient norms.
+        """Per-sample gradient-upper-bound priorities.
 
-        This computes the gradient of loss w.r.t. each sample by computing
-        gradients for each sample individually.
+        Implements the Katharopoulos & Fleuret (2018) upper-bound used in
+        the paper: norm of the gradient of each per-sample loss with
+        respect to the network's predicted output (the last activation
+        layer). This bounds the per-sample parameter-gradient norm and is
+        what the paper's reference implementation computes — see
+        ``RSS-2020`` branch ``networks/models.py:92, 169``::
+
+            self.grad = tf.norm(tf.gradients(self.s_loss, self.y_), axis=2)
+
+        Crucially this is *not* the gradient w.r.t. ``self.model.trainable_variables``
+        (which the previous version of this method computed). The
+        parameter-gradient norm is a different signal, expensive to obtain
+        per-sample, and not what the paper claims.
+
+        Implementation: one batched forward pass + one batched backward
+        pass. ``tf.GradientTape.watch(predictions)`` makes the predictions
+        tensor a gradient source even though it is not a ``tf.Variable``.
+        Because each per-sample loss only depends on its own row of
+        ``predictions``, the gradient of the *sum* of per-sample losses
+        w.r.t. predictions equals the per-sample gradients stacked on the
+        batch axis.
+
+        Distributional models still fall back to the loss-based proxy —
+        differentiating the quantile loss through the model's quantile
+        head adds machinery the paper does not address.
 
         Args:
-            x: Input batch - either tensor (superbatch_size, sequence_length, features)
-               or dict of tensors for multi-granularity
-            y: Target batch (superbatch_size, horizon, output_dim)
+            x: Superbatch inputs — tensor ``(B, seq, feat)`` or dict thereof.
+            y: Superbatch targets ``(B, horizon, n_targets)``.
 
         Returns:
-            Gradient norms for each sample (superbatch_size,)
+            Per-sample priorities ``(B,)``.
         """
-        # Handle both tensor and dictionary inputs
-        if isinstance(x, dict):
-            # Multi-granularity: get batch size from any granularity
-            batch_size = list(x.values())[0].shape[0]
-        else:
-            batch_size = x.shape[0]
+        if self.is_distributional:
+            # Distributional priors: keep the cheap loss proxy (paper had
+            # no distributional output, so no equivalent upper-bound is defined).
+            return self.compute_sample_priorities_loss_based(x, y)
 
-        grad_norms = []
+        with tf.GradientTape() as tape:
+            predictions = self.model(x, training=True)
+            tape.watch(predictions)
+            y_cast = tf.cast(y, predictions.dtype)
+            sq = tf.square(y_cast - predictions)
+            reduce_axes = list(range(1, len(sq.shape)))
+            per_sample_losses = tf.reduce_mean(sq, axis=reduce_axes)
+            # Sum-then-tape pattern: each sample's loss is independent of
+            # other samples' predictions, so the gradient w.r.t.
+            # predictions partitions cleanly along the batch axis.
+            scalar_loss = tf.reduce_sum(per_sample_losses)
 
-        # Compute gradient for each sample individually
-        for i in range(batch_size):
-            # Extract single sample
-            if isinstance(x, dict):
-                # Multi-granularity: extract i-th sample from each granularity
-                x_i = {gran: tf.expand_dims(tensor[i], 0) for gran, tensor in x.items()}
-            else:
-                x_i = tf.expand_dims(x[i], 0)  # (1, seq, features)
-
-            y_i = tf.expand_dims(y[i], 0)  # (1, horizon, output_dim)
-
-            with tf.GradientTape() as tape:
-                pred_i = self.model(x_i, training=True)
-                # Ensure consistent dtypes
-                y_i = tf.cast(y_i, pred_i.dtype)
-
-                if self.is_distributional:
-                    # For distributional models: pred_i = (1, horizon, features, n_quantiles)
-                    from models.distributional.quantile import quantile_loss
-
-                    horizon = tf.shape(pred_i)[1]
-                    losses_per_horizon = []
-
-                    for h in tf.range(horizon):
-                        preds_h = pred_i[:, h, :, :]  # (1, features, n_quantiles)
-                        targets_h = y_i[:, h, :]  # (1, features)
-                        loss_h = quantile_loss(
-                            targets_h,
-                            preds_h,
-                            self.model.dist_head.quantiles,
-                            crossing_penalty_weight=self.config.model.crossing_penalty_weight,
-                        )
-                        losses_per_horizon.append(loss_h)
-
-                    loss_i = tf.reduce_mean(tf.stack(losses_per_horizon))
-                else:
-                    # Standard MSE loss
-                    loss_i = tf.reduce_mean(tf.square(y_i - pred_i))
-
-            # Compute gradients
-            grads = tape.gradient(loss_i, self.model.trainable_variables)
-
-            # Compute total gradient norm across all parameters
-            total_norm = 0.0
-            for grad in grads:
-                if grad is not None:
-                    total_norm += tf.reduce_sum(tf.square(grad))
-
-            grad_norms.append(tf.sqrt(total_norm))
-
-        return tf.stack(grad_norms)
+        grad_wrt_pred = tape.gradient(scalar_loss, predictions)
+        norm_axes = list(range(1, len(grad_wrt_pred.shape)))
+        grad_norms = tf.sqrt(
+            tf.reduce_sum(tf.square(grad_wrt_pred), axis=norm_axes)
+            + tf.constant(1e-12, dtype=grad_wrt_pred.dtype)
+        )
+        return grad_norms
 
     def compute_sample_priorities_loss_based(self, x, y: tf.Tensor) -> tf.Tensor:
         """

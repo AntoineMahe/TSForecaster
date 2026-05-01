@@ -305,16 +305,18 @@ class PERTrainer(Trainer):
             per_sample_mse = tf.reduce_mean(sq, axis=reduce_axes)
             errors = tf.sqrt(per_sample_mse + self.per_epsilon).numpy()
 
-            for i in range(X_batch.shape[0]):
-                if max_samples is not None and count >= max_samples:
-                    break
-                per_buffer.add(
-                    X_batch[i].numpy(),
-                    y_batch[i].numpy(),
-                    error=float(errors[i]),
-                )
-                count += 1
-
+            # Materialize the whole batch to numpy once instead of per-sample.
+            # On a 700k-window dataset, the per-sample tensor->numpy roundtrip
+            # was the dominant cost (~hour scale). The buffer's add() is still
+            # O(log n) per call but operates on numpy arrays now.
+            X_np = X_batch.numpy()
+            y_np = y_batch.numpy()
+            n_in_batch = X_np.shape[0]
+            if max_samples is not None:
+                n_in_batch = min(n_in_batch, max_samples - count)
+            for i in range(n_in_batch):
+                per_buffer.add(X_np[i], y_np[i], error=float(errors[i]))
+            count += n_in_batch
             if max_samples is not None and count >= max_samples:
                 break
 
