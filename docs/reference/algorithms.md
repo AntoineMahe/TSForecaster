@@ -36,35 +36,49 @@ Prioritizes training samples based on prediction error magnitude, focusing learn
 
 ### Gradient-Based Sampling (GRAD)
 
-**Source Implementation:** Deep-Model-Identification-Toolbox
-**TSForecaster Enhancement:** Loss-based approximation for 50x speedup
+**Source Implementation:** Deep-Model-Identification-Toolbox (RSS-2020 branch)
+**Reference:** Katharopoulos & Fleuret (2018), "Not All Samples Are Created Equal: Deep Learning with Importance Sampling"
 
-**Algorithm Overview:**
-Two-stage sampling: large superbatch for priority computation, then resample based on gradient/loss magnitude.
+**Algorithm Overview (default since v0.2):**
+Two-stage sampling: a superbatch is forwarded once, the gradient of the
+per-sample loss with respect to the *predicted output* (not the parameters)
+is taken in a single batched backward pass, and that vector's L2 norm
+is used as the per-sample priority. This is the Katharopoulos & Fleuret
+gradient-upper-bound — it bounds the per-parameter gradient norm without
+having to compute it per sample, making prioritization tractable.
 
-**Original (Gradient-Based):**
 ```
-1. Sample superbatch (e.g., 256 samples)
-2. Compute per-sample gradients: g_i = ∇_θ L_i
+1. Sample superbatch (e.g., 512 samples, paper default)
+2. Forward + backward once: g_i = ∇_{ŷ_i} L_i
 3. Priority: p_i = ||g_i||_2
-4. Resample batch based on priorities
-5. Apply importance weights
+4. Resample batch from superbatch with probability ∝ p_i
+5. Apply importance sampling weights to debias the gradient
 ```
 
-**TSForecaster Innovation (Loss-Based):**
+**Why ∂L/∂ŷ and not ∂L/∂θ:**
+The actual per-sample parameter gradient norm requires N forward+backward
+passes (slow, scales linearly with superbatch size). Katharopoulos & Fleuret
+showed `‖∂L/∂ŷ‖` upper-bounds `‖∂L/∂θ‖` and induces the same ranking up to
+a constant — so it's the right quantity to use for prioritization.
+
+**Loss-based fast mode (opt-in):**
+For experimentation / quick iteration, a loss-magnitude proxy is exposed:
+
 ```
-1. Sample superbatch (e.g., 256 samples)
-2. Compute per-sample losses: L_i
-3. Priority: p_i = |L_i| (loss magnitude as gradient proxy)
-4. Resample batch based on priorities
-5. Apply importance weights
+2'. Compute per-sample losses: L_i
+3'. Priority: p_i = |L_i| (cheaper but theoretically weaker)
 ```
 
-**Performance:** 58.6x speedup on CPU (measured on btc_eur_5m dataset)
+This is what TSForecaster used as the default in v0.1; it makes the GRAD
+trainer functionally similar to PER-with-importance-weights and is *not*
+the paper algorithm. Enable explicitly with
+``grad_use_loss_based=True`` (or ``--grad-use-loss-based`` on the CLI).
 
-**Implementation:** `grad_trainer.py`
+**Implementation:** `grad_trainer.py:GRADTrainer.compute_sample_gradients`
+(uses `tape.watch(predictions)` + sum-then-tape pattern for the
+upper-bound; one batched forward + one batched backward per superbatch).
 
-**Rationale:** High loss magnitude correlates with high gradient magnitude in convex-like regions, avoiding expensive per-sample gradient computation.
+**Default:** `grad_use_loss_based=False` (paper-correct ∂L/∂ŷ).
 
 ## Model Architectures
 
@@ -259,7 +273,7 @@ Files adapted from Deep-Model-Identification-Toolbox:
 - `models/cnn.py` - Based on original CNN implementation  
 - `models/lstm.py` - Based on original LSTM implementation
 - `training/per.py` - Based on original PER implementation
-- `training/grad_trainer.py` - Enhanced from original GRAD implementation
+- `grad_trainer.py` - Enhanced from original GRAD implementation
 
 ### Novel Implementations
 TSForecaster-specific innovations:
@@ -274,10 +288,11 @@ TSForecaster-specific innovations:
 
 ### Core Papers
 1. **Schaul, T., et al. (2015).** Prioritized experience replay. *arXiv:1511.05952*
-2. **Zhou, H., et al. (2021).** Informer: Beyond efficient transformer for long sequence time-series forecasting. *AAAI*
-3. **Vaswani, A., et al. (2017).** Attention is all you need. *NIPS*
-4. **Koenker, R., & Bassett Jr, G. (1978).** Regression quantiles. *Econometrica*
-5. **Hochreiter, S., & Schmidhuber, J. (1997).** Long short-term memory. *Neural computation*
+2. **Katharopoulos, A., & Fleuret, F. (2018).** Not all samples are created equal: Deep learning with importance sampling. *ICML*. (Source for GRAD's ∂L/∂ŷ upper-bound priority.)
+3. **Zhou, H., et al. (2021).** Informer: Beyond efficient transformer for long sequence time-series forecasting. *AAAI*
+4. **Vaswani, A., et al. (2017).** Attention is all you need. *NIPS*
+5. **Koenker, R., & Bassett Jr, G. (1978).** Regression quantiles. *Econometrica*
+6. **Hochreiter, S., & Schmidhuber, J. (1997).** Long short-term memory. *Neural computation*
 
 ### Supporting Literature
 6. **Wen, R., et al. (2017).** A multi-horizon quantile recurrent forecaster. *arXiv:1711.11053*

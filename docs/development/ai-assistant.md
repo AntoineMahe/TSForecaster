@@ -34,7 +34,7 @@ TSForecaster/
 ├── trainer.py           # Main training loop
 ├── experiments/         # Experiment framework
 ├── visualization/       # Plotting and reporting
-└── tests/              # 242+ unit tests
+└── tests/              # 443+ unit tests
 ```
 
 ## Key Commands

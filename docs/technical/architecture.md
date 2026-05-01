@@ -131,14 +131,14 @@ Same Format  Same Norm.    Same Windows    Loaded Model    Original Scale   Pred
 Each component has a clear interface and can be used independently:
 ```python
 # Independent usage
-from data_pipeline import DataPipeline
+from data_pipeline import TimeSeriesDataPipeline
 from models import LSTM
-from training import UniformTrainer
+from trainer import Trainer
 
 # Compose as needed
-pipeline = DataPipeline(config)
+pipeline = TimeSeriesDataPipeline(config)
 model = LSTM(config)
-trainer = UniformTrainer(model, pipeline)
+trainer = Trainer(model, config)
 ```
 
 ### 2. Configuration-Driven
@@ -164,7 +164,7 @@ def train_model(
 ```
 
 ### 4. Testability
-Extensive test coverage (242+ tests):
+Extensive test coverage (443+ tests):
 ```
 tests/
 ├── test_models_unit.py      # Model architecture tests

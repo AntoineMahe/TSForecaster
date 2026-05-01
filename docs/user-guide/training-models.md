@@ -61,7 +61,10 @@ python3 train.py --model LSTM --training-scheme per \
 ```
 
 ### GRAD (Gradient-Based Sampling)
-Samples based on gradient magnitudes (~50x speedup).
+Per-sample priorities via the Katharopoulos & Fleuret (2018) gradient
+upper-bound `‖∂L/∂ŷ‖₂`, computed in one batched backward pass per
+superbatch. This is the v0.2 default; pass `--grad-use-loss-based` to
+fall back to the v0.1 loss-magnitude proxy.
 ```bash
 python3 train.py --model LSTM --training-scheme grad \
   --superbatch-size 256 --batch-size 64

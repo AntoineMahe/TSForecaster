@@ -102,13 +102,46 @@ data:
 --training-scheme per \
   --per-alpha 0.6 \
   --per-beta 0.4 \
-  --per-epsilon 1e-6
+  --per-epsilon 1e-6 \
+  --per-refresh-rate 3000   # paper protocol: refresh priorities every 3k iters
 
-# Gradient-based sampling
+# Gradient-based sampling (default uses Katharopoulos & Fleuret ∂L/∂ŷ
+# upper-bound; opt into the v0.1 loss-magnitude proxy with
+# --grad-use-loss-based)
 --training-scheme grad \
   --superbatch-size 256 \
   --batch-size 64
 ```
+
+### Memory & data-pipeline knobs (v0.2+)
+
+The `TrainingConfig` exposes two OOM-prevention knobs that ship with
+paper-safe defaults; tune them when your dataset or hardware is at the
+edges of those defaults.
+
+```python
+@dataclass
+class TrainingConfig:
+    # ... other fields ...
+    pin_dataset_to_cpu: bool = True
+    shuffle_buffer_size: int = 100_000
+    grad_use_loss_based: bool = False
+```
+
+- **`pin_dataset_to_cpu`** (default `True`) — when True, source tensors
+  for `tf.data.Dataset.from_tensor_slices` are created on `/CPU:0` so
+  multi-million-window datasets don't get uploaded to the GPU as one
+  block and OOM. Streamed batches still go to the GPU at iteration
+  time via `prefetch`. Set False if you have a small dataset and a big
+  GPU and want the (modest) speedup from GPU-resident sources.
+- **`shuffle_buffer_size`** (default `100_000`) — cap on the
+  `tf.data.shuffle` buffer. There's no quality benefit beyond
+  ~hundreds of thousands of items, and the buffer consumes
+  proportional host memory. Set to `0` for "no cap, buffer = full
+  dataset" (only do that if it fits in RAM).
+- **`grad_use_loss_based`** (default `False`) — see the
+  [training schemes algorithms doc](../technical/training-schemes.md)
+  for the full discussion.
 
 ## Data Configuration
 

@@ -9,6 +9,12 @@ Welcome to the TSForecaster documentation. This guide will help you navigate thr
 - [Quick Start](getting-started/quickstart.md) - Basic usage examples
 - [Docker Setup](getting-started/docker-setup.md) - Docker configuration
 
+### 🎓 Tutorials & Reproduction
+- [End-to-End Tutorial](../examples/tutorial.py) - Newcomer walkthrough on synthetic data: baseline → MLP → LSTM → Attention/quantile + fan chart, all using the real `Config` + `Trainer` framework path.
+- [JINT Paper Reproduction](../experiments/paper_reproduction_jint/REPORT.md) - 5-fold × 5-seed reproduction of the JINT paper's prioritized-sampling claim (PER −15.6%, GRAD −13.7% vs uniform). Complete harness at `experiments/paper_reproduction_jint/`.
+- [PER Training Example](../examples/train_with_per.py) - Standalone PER training script.
+- [Distributional Visualization Example](../examples/distributional_visualization_example.py) - Fan chart + calibration plots from a quantile model.
+
 ### 📖 User Guide
 - [Training Models](user-guide/training-models.md) - How to train models
 - [Data Formats](user-guide/data-formats.md) - Supported data formats and requirements
@@ -61,4 +67,4 @@ TSForecaster is an experimental time-series forecasting framework featuring:
 
 This documentation is actively maintained and updated. If you find any issues or have suggestions for improvement, please open an issue or submit a pull request.
 
-Last updated: December 27, 2025
+Last updated: 2026-05-01 (v0.2.0 — JINT paper reproduction landed; see [CHANGELOG](../CHANGELOG.md) for the full release notes).

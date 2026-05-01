@@ -74,9 +74,28 @@ python3 train.py [OPTIONS]
 --per-alpha FLOAT           # PER priority exponent (default: 0.6)
 --per-beta FLOAT            # PER importance sampling (default: 0.4)
 --per-epsilon FLOAT         # PER priority offset (default: 1e-6)
+--per-refresh-rate INT      # Refresh PER priorities every N iterations
+                            # (paper's protocol uses 3000)
 --superbatch-size INT       # GRAD superbatch size (default: 256)
 --grad-alpha FLOAT          # GRAD priority exponent (default: 1.0)
 --grad-beta FLOAT           # GRAD importance sampling (default: 0.4)
+--grad-use-loss-based       # Use the v0.1 loss-magnitude proxy instead of
+                            # the v0.2 default (Katharopoulos & Fleuret
+                            # ∂L/∂ŷ upper-bound). Faster but theoretically
+                            # weaker; produces ~PER-like behaviour.
+```
+
+#### Memory & data-pipeline
+```bash
+--pin-dataset-to-cpu        # (default ON) Pin source tensors of
+                            # `tf.data.Dataset.from_tensor_slices` to /CPU:0
+                            # so large windowed arrays don't OOM the GPU.
+                            # Set the TrainingConfig knob to False if you
+                            # have a small dataset and want GPU-resident
+                            # sources.
+--shuffle-buffer-size INT   # (default 100_000) Cap for the shuffle buffer.
+                            # 0 = use the full dataset size (only do this
+                            # if it fits comfortably in host memory).
 ```
 
 #### Advanced Features

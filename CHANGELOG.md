@@ -7,6 +7,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-05-01
+
+Publication-readiness release. Major feature: end-to-end reproduction of
+the JINT paper's prioritized-sampling claim on the simulated Heron USV
+dataset. Five framework bugs uncovered along the way; the framework now
+correctly implements the paper's GRAD method and PER protocol.
+
+### Added
+- **JINT paper reproduction harness**
+  (`experiments/paper_reproduction_jint/`) — 5-fold × 5-seed
+  cross-validation reproducing the paper's quantitative claim:
+  PER warm-start −15.6% vs uniform (paper: −9 to −17%), GRAD −13.7%
+  (paper: −15 to −21%). Async-friendly, resumable, and supports both
+  the JINT hyperparameter set and paper-exact RSS-2020 hyperparameters
+  via `--paper-hparams`.
+- **Autoregressive trajectory evaluation** (`ar_eval.py`): rolls out
+  a horizon=1 model with command injection from ground-truth — bridges
+  to the paper's "multi-step RMSE" metric.
+- **End-to-end tutorial** (`examples/tutorial.py`) — newcomer-facing
+  walkthrough on synthetic data covering baseline → MLP → LSTM →
+  Attention/quantile + fan chart.
+- **Test coverage audit** at `experiments/test_coverage_audit.md`:
+  baseline 70 % → 76 % overall after P0+P1 regression tests added.
+- **OOM-prevention knobs** in `TrainingConfig`:
+  `pin_dataset_to_cpu`, `shuffle_buffer_size`. Defaults are paper-safe;
+  configurable for power users.
+- **Multi-fold CV support** in the JINT harness via `--test-folds`.
+- **Paper-exact GRAD** mode via `grad_use_loss_based=False` (now the
+  default). Computes the Katharopoulos & Fleuret (2018) gradient
+  upper-bound `∂L/∂ŷ` in one batched forward + one batched backward.
+- **PER warm-start protocol** matching the paper's
+  `per_grid_search_loaded_NN.sh`: train uniform for N iterations,
+  then PER on top of the same model.
+- **`HDF5DataSource` glob-fallback warning** — silent first-match was
+  the root cause of the JINT v1 reproduction picking up a test fixture
+  instead of the real dataset.
+
+### Changed
+- `GRADTrainer.compute_sample_gradients` rewritten to compute
+  `∂L/∂ŷ` instead of `∂L/∂θ`. This is the actual paper algorithm; the
+  pre-fix per-parameter gradient norm was a different quantity that
+  silently made GRAD ≈ PER under the loss-based-default.
+- `grad_use_loss_based` default flipped `True → False`.
+- `PERTrainer.populate_per_buffer_from_dataset` vectorized to a
+  per-batch `.numpy()` materialization. Drops populate time from
+  hours to seconds at full-dataset scale.
+- `TimeSeriesDataPipeline.create_dataset` and
+  `MultiGranularityDataPipeline.create_dataset` now pin source tensors
+  to `/CPU:0` (configurable). Prevents GPU OOM on large windowed
+  datasets.
+- `evaluation/multistep.py:create_trajectory_dataset` — same CPU pin.
+- `RSSBoatDataSource.load_data` resolves `boat_<session>` to
+  `data_dir/<session>/final_data.h5` instead of globbing.
+
+### Fixed
+- `PERTrainer.populate_per_buffer_from_dataset` and
+  `PERTrainer.train_step_per` previously called
+  `tf.keras.losses.mean_squared_error` which only reduces the last
+  axis — broke per-sample shape contract on multi-horizon outputs.
+- Visualization `quantile_diagnostics.plot_calibration` PIT
+  computation: undefined-variable + division-by-zero on non-monotone
+  quantile predictions; now sorts levels, enforces per-sample
+  monotonicity, and guards the divisor.
+- Visualization quantile-diagnostics functions
+  (`plot_calibration` / `plot_coverage_analysis` / `plot_interval_width`)
+  silently mis-indexed when callers passed unsorted `quantile_levels`.
+  All three now sort by level at function entry.
+- Single-feature distributional fan charts crashed because
+  `actual.squeeze()` (no axis) collapsed the feature dim. Now squeezes
+  axis=1 explicitly.
+- Distributional / enhanced fan-chart confidence-interval band labels
+  now report the *actual* coverage of the picked quantile pair, not
+  the requested coverage. Prevents mislabeled "80% CI" when only 90%
+  is available.
+- Visualization `create_denormalization_function` now accepts
+  `target_indices` to slice normalization stats by predicted-feature
+  index rather than `mean[:n_features_data]`. Fixes silent
+  miscalibration when target features aren't the leading columns.
+- Multi-step pooled-RMSE annotation in `plot_error_analysis` now
+  labels the metric "(pooled over horizon)" so paper figures can't
+  be misread as per-step error.
+
+### Removed
+- Dead pre-Config legacy: `training/settings.py` and
+  `training/reader.py` (both unimported, broken syntax / superseded).
+
+### Performance
+- PER buffer populate: ~700k samples / hour-scale Python loop →
+  seconds (vectorized batch materialization).
+- GRAD priorities: per-sample `∂L/∂θ` Python loop → one batched
+  `∂L/∂ŷ` pass.
+- Iteration accounting: scheme-aware in JINT harness; uniform/PER and
+  GRAD now do the same number of train_steps per "iteration" budget.
+
 ## [0.1.0] - 2025-12-23
 
 ### Added
@@ -62,5 +156,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/yourusername/TSForecaster/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yourusername/TSForecaster/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yourusername/TSForecaster/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yourusername/TSForecaster/releases/tag/v0.1.0

@@ -38,6 +38,20 @@ docker compose up -d
 
 ## First Training Run
 
+### Run the End-to-End Tutorial (recommended first step)
+The newcomer-friendly walkthrough trains four models on synthetic data
+and produces a fan chart + calibration table — no setup beyond the
+container:
+
+```bash
+docker compose exec tsforecastertraining python3 examples/tutorial.py
+# Outputs: results/tutorial/{metrics.txt, attention_fan_chart_h1.png}
+```
+
+The tutorial uses the real `Config` + `TimeSeriesDataPipeline` + `Trainer`
+path, so it doubles as a working reference for the framework's intended
+usage.
+
 ### Using Built-in Data
 ```bash
 # Train LSTM model with synthetic data

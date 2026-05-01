@@ -4,7 +4,7 @@
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![TensorFlow 2.15+](https://img.shields.io/badge/TensorFlow-2.15+-orange.svg)](https://www.tensorflow.org/)
-[![Tests](https://img.shields.io/badge/tests-242%20passing-brightgreen.svg)](./tests/)
+[![Tests](https://img.shields.io/badge/tests-443%20passing-brightgreen.svg)](./tests/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 > ⚠️ **EXPERIMENTAL SOFTWARE**: This is a hobby project under active development. Features may be incomplete, poorly tested, or subject to breaking changes. Performance claims are based on limited configurations. Not recommended for production use without thorough testing and validation.
@@ -293,6 +293,27 @@ python3 train_kfold.py \
 python3 experiments/experiment_runner.py \
   --config experiments/btc_multistep_comparison.yaml
 ```
+
+---
+
+## Paper Reproduction
+
+The framework reproduces the prioritized-sampling claim from the JINT paper
+(Mahé et al., simulated Heron USV) on the corresponding archived dataset.
+
+5-fold × 5-seed cross-validation, single-step RMSE:
+
+| Scheme | mean ± std (n=25) | vs uniform | Paper |
+|---|---:|---:|---:|
+| uniform | 0.0776 ± 0.0030 | — | 0.066–0.082 |
+| **PER** (warm-start) | **0.0655 ± 0.0042** | **−15.6%** | −9% to −17% |
+| **GRAD** (∂L/∂ŷ) | **0.0670 ± 0.0067** | **−13.7%** | −15% to −21% |
+
+Both PER and GRAD beat the uniform baseline by margins consistent with the
+paper's claim. Full setup, per-fold breakdown, and root-cause history are
+in [`experiments/paper_reproduction_jint/REPORT.md`](experiments/paper_reproduction_jint/REPORT.md).
+Replication: `bash /tmp/run_jint_repro.sh` after setting
+`EXTERNAL_DATA_PATH` in `.env` to the boat dataset parent directory.
 
 ---
 

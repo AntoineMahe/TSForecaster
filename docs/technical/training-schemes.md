@@ -9,8 +9,8 @@ TSForecaster implements three training schemes for different optimization strate
 | Scheme | Description | Use Case | Performance |
 |--------|-------------|----------|-------------|
 | **Uniform** | Standard random sampling | Baseline, stable training | 1.0x (baseline) |
-| **PER** | Prioritized Experience Replay | Hard example focus | 1.2x overhead |
-| **GRAD** | Gradient-based sampling | Efficient priority sampling | 0.02x (50x speedup) |
+| **PER** | Prioritized Experience Replay | Hard example focus | ~1.2x overhead; warm-starts from STD-trained checkpoint |
+| **GRAD** | Gradient-upper-bound sampling | Paper-correct importance sampling | one extra batched backward / superbatch |
 
 ## Uniform Training (Default)
 
@@ -113,16 +113,32 @@ class SumTree:
 ## GRAD (Gradient-Based Sampling)
 
 ### Algorithm
-Efficient priority sampling using loss magnitude as gradient proxy.
+Per-sample priorities via the gradient-upper-bound from
+Katharopoulos & Fleuret (2018).
 
-**Core Innovation:**
-- Uses loss magnitude instead of gradient norm for priority
-- Avoids expensive per-sample gradient computation
-- Achieves ~50x speedup over gradient-based methods
+**Core method (default since v0.2):**
+- Priority is `‖∂L/∂ŷ‖₂` — the L2 norm of the gradient of each sample's
+  loss with respect to its predicted output (last activation layer).
+- Computed in a single batched forward + single batched backward pass
+  using `tape.watch(predictions)`. Linear in superbatch size, not in
+  superbatch × #parameters.
+- Theoretically upper-bounds the per-parameter gradient norm `‖∂L/∂θ‖₂`,
+  so it produces the same sample ranking up to a constant — without the
+  cost of backproping through the full model per sample.
 
 **Two-Stage Process:**
-1. **Priority Computation**: Sample large superbatch, compute priorities
-2. **Resampling**: Select final batch based on priorities with importance weighting
+1. **Priority Computation**: forward the superbatch once, take ∂L/∂ŷ once,
+   normalize the per-sample norms into a sampling distribution.
+2. **Resampling**: draw the training batch from the superbatch with
+   probability ∝ priority, then apply importance-sampling weights to
+   debias the gradient.
+
+**Loss-based fast mode (opt-in, v0.1 default):**
+A cheap proxy that uses `|L_i|` instead of `‖∂L/∂ŷᵢ‖₂` is still available
+via ``grad_use_loss_based=True`` (or ``--grad-use-loss-based``). It avoids
+the backward pass entirely but has weaker theoretical guarantees and
+makes GRAD essentially equivalent to PER-with-importance-weights. The
+v0.2 default is the paper-correct upper-bound.
 
 ### Usage
 ```bash
@@ -161,21 +177,34 @@ python3 train.py --model LSTM --training-scheme grad \
 
 ### Algorithm Details
 
-#### Loss-Based Priority (Fast)
+#### Gradient Upper-Bound (default, v0.2+)
 ```python
-def compute_priorities(superbatch):
-    # Forward pass on superbatch
-    predictions = model(superbatch.x)
-    losses = loss_fn(predictions, superbatch.y)  # Per-sample losses
+def compute_sample_gradients(self, x, y):
+    with tf.GradientTape() as tape:
+        predictions = self.model(x, training=True)
+        tape.watch(predictions)
+        # Per-sample loss reduced over all non-batch axes
+        sq = tf.square(tf.cast(y, predictions.dtype) - predictions)
+        per_sample_losses = tf.reduce_mean(sq, axis=list(range(1, len(sq.shape))))
+        # Sum-then-tape: each sample's loss is independent of other
+        # samples' predictions, so gradient w.r.t. predictions
+        # partitions cleanly along the batch axis.
+        scalar_loss = tf.reduce_sum(per_sample_losses)
 
-    # Use loss magnitude as priority
-    priorities = tf.abs(losses) + epsilon
+    grad_wrt_pred = tape.gradient(scalar_loss, predictions)
+    norm_axes = list(range(1, len(grad_wrt_pred.shape)))
+    grad_norms = tf.sqrt(
+        tf.reduce_sum(tf.square(grad_wrt_pred), axis=norm_axes) + 1e-12
+    )
+    return grad_norms  # shape: (batch,)
+```
 
-    # Normalize to probabilities
-    priorities = tf.pow(priorities, alpha)
-    probabilities = priorities / tf.reduce_sum(priorities)
-
-    return probabilities
+#### Loss-Based Priority (opt-in fast mode)
+```python
+def compute_sample_priorities_loss_based(self, x, y):
+    predictions = self.model(x, training=True)
+    sq = tf.square(tf.cast(y, predictions.dtype) - predictions)
+    return tf.reduce_mean(sq, axis=list(range(1, len(sq.shape))))
 ```
 
 #### Importance Sampling
@@ -187,17 +216,30 @@ def compute_importance_weights(probabilities, beta):
     return weights
 ```
 
-### Performance Comparison
+### Cost Comparison
 
-**Measured on btc_eur_5m dataset (CPU):**
-- **Gradient-based GRAD**: 58.6x slower than loss-based
-- **Loss-based GRAD**: 50x faster than uniform (due to better convergence)
-- **Memory usage**: +30% (superbatch storage)
+The v0.2 paper-exact mode and the v0.1 loss-based proxy have very
+different cost profiles. Numbers are illustrative; benchmark on your
+own data.
+
+- **Gradient-upper-bound (default)**: one extra batched backward per
+  superbatch. Negligible overhead when superbatch_size is reasonable
+  (~512), and does not scale with #parameters.
+- **Loss-based proxy (opt-in)**: no extra backward — only the forward
+  needed to compute the loss. Faster per superbatch, but produces a
+  different priority signal that empirically tracks PER's behavior
+  rather than the paper's GRAD method.
+- **Memory usage**: +30% (superbatch storage), independent of mode.
 
 ### Characteristics
-- **Pros**: Dramatic speedup, maintains priority benefits
-- **Cons**: Approximation (loss ≠ gradient), memory overhead
-- **Best for**: Large datasets, when training speed is critical
+- **Pros**: Implements the actual paper algorithm; maintains priority
+  benefits without the per-sample cost of the parameter-gradient norm.
+- **Cons**: Memory overhead from superbatching; iteration accounting
+  must be scheme-aware (GRAD does fewer train_steps per epoch than
+  uniform/PER for the same dataset size — see
+  `experiments/paper_reproduction_jint/reproduce.py`).
+- **Best for**: Imbalanced datasets where prioritization helps surface
+  rare-region samples; matches paper's evaluation protocol.
 
 ## Training Scheme Selection
 
