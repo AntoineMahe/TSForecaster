@@ -1,0 +1,75 @@
+# Simplified Docker Compose for users with their own data
+# This configuration is designed for users who want to use TSForecaster
+# with their own CSV, HDF5, or other data files (no PostgreSQL required)
+
+services:
+    tsforecaster:
+        container_name: tsforecaster_training
+        build:
+            context: .
+            dockerfile: docker/Dockerfile.standalone
+        restart: unless-stopped
+        ports:
+            - "6006:6006"  # TensorBoard
+            - "8001:8001"  # Metrics (optional)
+        environment:
+            TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
+            TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
+        volumes:
+            # Mount your data directory HERE
+            # Change '/path/to/your/data' to your actual data location
+            - ${USER_DATA_PATH:-./user_data}:/app/data:ro  # Read-only for safety
+
+            # Persistent outputs (results, checkpoints, logs)
+            - ./logs:/app/logs
+            - ./checkpoints:/app/checkpoints
+            - ./results:/app/results
+
+            # Optional: mount code for development
+            # Uncomment if you want to modify code and see changes immediately
+            # - ./:/app
+
+        deploy:
+            resources:
+                reservations:
+                    devices:
+                        - driver: "nvidia"
+                          device_ids: ["0"]
+                          capabilities: [gpu]
+
+        # Keep container running for interactive use
+        command:
+            - "/bin/bash"
+            - "-c"
+            - |
+              echo "========================================"
+              echo "TSForecaster Standalone - Ready!"
+              echo "========================================"
+              echo ""
+              echo "Your data is mounted at: /app/data"
+              echo ""
+              echo "Example commands:"
+              echo "  docker exec tsforecaster_training python train.py \\"
+              echo "    --source-type csv \\"
+              echo "    --data-dir /app/data/csv \\"
+              echo "    --product my_timeseries \\"
+              echo "    --model LSTM --epochs 50"
+              echo ""
+              echo "Run 'docker exec -it tsforecaster_training bash' for interactive shell"
+              echo "========================================"
+              tail -f /dev/null
+
+    tensorboard:
+        container_name: tsforecaster_tensorboard
+        image: tensorflow/tensorflow:latest
+        restart: unless-stopped
+        command: tensorboard --logdir=/logs --port=6006 --bind_all --reload_interval=5
+        ports:
+            - "6006:6006"
+        volumes:
+            - ./logs/tensorboard:/logs
+
+# No external networks needed for standalone operation
+networks:
+    default:
+        name: tsforecaster_network

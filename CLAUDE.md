@@ -1,167 +1,135 @@
-# CLAUDE.md
+# AI Assistant Guidelines (CLAUDE.md)
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+**Quick Reference**: For detailed documentation, see [docs/development/ai-assistant.md](docs/development/ai-assistant.md)
 
-## Project Mission
+## Essential Workflow
 
-**TensorFlow 1.x → 2.x migration** of Deep-Model-Identification-Toolbox with PostgreSQL database and modern infrastructure. Goal: Comprehensive time-series forecasting benchmark framework supporting 13+ architectures and 7+ training schemes from literature.
+### Docker-First Development
+```bash
+# Start services (once per session)
+cd ../timeseriesdb && docker compose up -d postgres
+cd /home/nol/Workspace/projects/ml/TSForecaster && docker compose up -d
 
-**Source Projects:**
-- Original TF1 codebase: `/home/nol/Workspace/Deep-Model-Identification-Toolbox`
-- Database/infrastructure reference: `/home/nol/Workspace/pytrading`
+# Execute commands via docker exec
+docker compose exec tsforecastertraining python3 train.py --model LSTM --product btc_eur_5m
+docker compose exec tsforecastertraining python3 run_unit_tests.py
+docker compose exec tsforecastertraining bash  # Interactive shell
 
-**Status**: Early stage - iterative development required with extensive testing.
-
-## Original Toolbox Architecture
-
-### Models (13 types)
-**Feed-forward**: MLP, MLP_PHY (physics-informed), MLP_EN, MLP_CPLX, EVDMLP (uncertainty), CNN
-**Recurrent**: RNN, LSTM, GRU
-**Attention**: ATTNSP, ATTNMP, ATTNMPMH, ATTNMPMH_PHY
-
-### Training Schemes (7 types)
-Uniform, PER (prioritized replay), GRAD (gradient-based), CoTeaching, Seq2Seq, RNN_Seq2Seq, Continuous_Seq2Seq
-
-### Key Features
-- String-based model generator: `LSTM_TANH_hs64_l2_d32` → 2-layer LSTM, 64 hidden units
-- Physics-informed: Linear state-space + neural residual `X_{t+1} = A*X_t + B*U_t + F(X,U)`
-- Continuous RNN: Hidden state persistence across batches
-- Evidential DL: Normal-Inverse-Gamma for uncertainty
-- 7 learning rate schedules, multiple loss functions, grid search support
-
-### TF1→TF2 Migration Challenges
-1. Placeholders → function arguments / `tf.keras` layers
-2. `sess.run()` → eager execution / `tf.function`
-3. `tf.nn.static_rnn()` → `tf.keras.layers.RNN`
-4. Custom loops → `tf.GradientTape`
-5. `tf.train.Saver` → `tf.train.Checkpoint`
-6. Optimizers: `tf.train.*` → `tf.keras.optimizers.*`
-7. Summary API v1 → v2
-
-## Database (from pytrading)
-
-### Schema
-```sql
-CREATE TABLE {product}_{granularity} (
-    time TIMESTAMP PRIMARY KEY,
-    low NUMERIC(8,2), high NUMERIC(8,2),
-    open NUMERIC(8,2), close NUMERIC(8,2),
-    volume NUMERIC(20,8)
-)
+# Stop when done
+docker compose down
 ```
 
-### DBManager Pattern
-Adapt from `/home/nol/Workspace/pytrading/database/postremanager.py`
-- SQLAlchemy 2.0 + psycopg 3.2
-- Connection pooling (5 + 10 overflow)
-- Env config: `.env` → `POSTGRES_HOST/PORT/DB/USER/PASSWORD`
+## Project Overview
 
+TSForecaster is an experimental time-series forecasting framework with 13+ model architectures, distributional forecasting, and advanced training schemes.
+
+**Key Features:**
+- Models: MLP, CNN, RNN/LSTM/GRU, Attention, Transformers (Informer, Decoder)
+- Training: Uniform, PER (Prioritized Experience Replay), GRAD (Gradient-Based Sampling)
+- Data: PostgreSQL, CSV, HDF5, Synthetic sources
+- Evaluation: K-fold cross-validation, distributional metrics
+
+**Status**: Publication-ready (v0.2.0) — 443+ tests passing; JINT paper claim quantitatively reproduced (see `experiments/paper_reproduction_jint/REPORT.md`).
+
+## Quick Commands
+
+### Training
+```bash
+# Basic training
+docker compose exec tsforecastertraining python3 train.py --product btc_eur_5m --model LSTM --epochs 50
+
+# Advanced training schemes
+docker compose exec tsforecastertraining python3 train.py --product btc_eur_5m --model MHA --training-scheme grad --superbatch-size 256 --batch-size 64
+
+# K-fold cross-validation
+docker compose exec tsforecastertraining python3 train_kfold.py --product btc_eur_5m --model CNN --use-kfold --n-folds 5 --run-all-folds
+```
+
+### Testing
+```bash
+# All tests
+docker compose exec tsforecastertraining python3 run_unit_tests.py
+
+# Specific test suites
+docker compose exec tsforecastertraining python3 tests/test_models_unit.py
+docker compose exec tsforecastertraining python3 tests/test_models_gpu.py
+```
+
+## Available Models
+
+- **MLP**: Multi-Layer Perceptron
+- **CNN**: Convolutional Neural Network  
+- **MHCNN**: Multi-Head CNN
+- **RNN/LSTM/GRU**: Recurrent networks
+- **Attention/MHA**: Attention mechanisms
+- **Informer**: Encoder-decoder transformer
+- **TransformerDecoder**: GPT-style decoder
+
+## Training Schemes
+
+- **Uniform**: Standard random sampling
+- **PER**: Prioritized Experience Replay (`--training-scheme per --per-alpha 0.6 --per-beta 0.4`)
+- **GRAD**: Gradient-Based Sampling (`--training-scheme grad --superbatch-size 256 --batch-size 64`)
+
+## Database Integration
+
+Uses timeseriesdb package for PostgreSQL:
 ```python
+from database.dbmanager import DBManager, get_training_data
+
 with DBManager() as db:
-    df = db.select('btc_eur_5m', start, end)  # Returns pandas DataFrame
-    gaps = db.get_data_gaps('btc_eur_5m', start, end, 300)
+    train_df, val_df, test_df = get_training_data(db, 'btc_eur_5m', start, end)
 ```
 
-## Logging (from pytrading)
+## Code Standards
 
-```python
-import logging
-logger = logging.getLogger(__name__)  # Module-level
-self.logger = logging.getLogger(self.__class__.__name__)  # Class-level
+- **Type hints** for all functions
+- **Docstrings** for public methods  
+- **Tests** for new functionality
+- **Logging** using Python logging module
+- **Error handling** with appropriate exceptions
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(f'logs/forcast_{datetime.now():%Y%m%d_%H%M%S}.log'),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
-```
+## Development Guidelines
 
-## Testing (from pytrading)
+1. **Test-driven development** - Write tests first
+2. **Minimal changes** - Implement only what's needed
+3. **Follow patterns** - Use existing code patterns
+4. **Update docs** - Keep documentation current
+5. **Docker workflow** - Use containers for consistency
 
-```python
-import unittest
-sys.path.insert(0, str(Path(__file__).parent.parent))
+## Common Tasks
 
-class TestDataLoading(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.db = DBManager()
-        if 'btc_eur_5m' not in cls.db.get_table_names():
-            raise RuntimeError("Test data not available")
-```
+### Adding Models
+1. Create model class in `models/` directory
+2. Register in `models/__init__.py`
+3. Add tests in `tests/test_models_unit.py`
+4. Update documentation
 
-Run: `python3 tests/test_*.py` or `pytest tests/ -v`
+### Adding Training Schemes
+1. Implement in `training/` directory
+2. Integrate with `trainer.py`
+3. Add CLI arguments in `train.py`
+4. Write comprehensive tests
 
-## Docker Setup
-
-```yaml
-services:
-    postgres:
-        image: postgres:latest
-        volumes: [./postgres-data:/var/lib/postgresql/data]
-        environment: {POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB}
-
-    forcasttraining:
-        build: {context: ., dockerfile: docker/Dockerfile}
-        depends_on: [postgres]
-        environment: {POSTGRES_HOST: postgres}
-        volumes: [./logs:/log, ./checkpoints:/model, ./results:/result]
-        deploy:
-            resources:
-                reservations:
-                    devices: [{driver: nvidia, device_ids: ["0"], capabilities: [gpu]}]
-```
-
-## Migration Phases
-
-**Phase 1 - Infrastructure**: DBManager, logging, testing framework, `.env` config, Docker Compose
-**Phase 2 - Core**: `tf.keras.Model` classes, data pipeline (PostgreSQL→pandas→WindowGenerator→tf.data), `tf.GradientTape`, checkpointing, TensorBoard v2
-**Phase 3 - Models**: MLP → CNN → RNN/LSTM/GRU → Attention → Physics-informed → Evidential
-**Phase 4 - Training**: Uniform → PER → GRAD → Continuous RNN → Co-teaching
-**Phase 5 - Validation**: TF1 vs TF2 equivalence, multi-step prediction, grid search, benchmarks
-
-## Current Status
-
-**Implemented**: Tutorial code in `model/` (WindowGenerator, Baseline/ResidualWrapper/FeedBack, train_and_test.py)
-**Data**: Currently HDF5 (`/data/LTC_EUR.h5`) → migrate to PostgreSQL
-
-## Key Commands
+## Troubleshooting
 
 ```bash
-# Setup
-docker-compose up -d postgres
-pip install -r requirements.txt
-cd ../pytrading/database && python yfinance_data_dl.py -p BTC-EUR -s 2020-01-01 --multi
+# Database connection
+docker compose exec tsforecastertraining python3 test_docker_db.py
 
-# Run
-python3 model/train_and_test.py --model LSTM --data btc_eur_5m --epochs 20
-docker-compose up forcasttraining
+# GPU access
+docker compose exec tsforecastertraining python3 -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
 
-# Test
-python3 tests/test_database_integration.py
-pytest tests/ -v
+# Interactive debugging
+docker compose exec tsforecastertraining python3 -i
 ```
 
-## Design Principles
+## Documentation Structure
 
-1. Iterative development with tests first
-2. Keep TF1 reference during migration
-3. Type hints + SQLAlchemy ORM (no raw SQL)
-4. Docker + `.env` for reproducibility
-5. Update this file as architecture evolves
+- [Getting Started](docs/getting-started/) - Installation and quick start
+- [User Guide](docs/user-guide/) - Training and configuration
+- [Technical Docs](docs/technical/) - Architecture and algorithms
+- [Development](docs/development/) - Contributing and testing
+- [Reference](docs/reference/) - API and CLI documentation
 
-## Known Issues
-
-- Shape mismatches: `train_and_test.py:200-201, 236-237`
-- Indentation: `training/settings.py:99-110`
-- Hardcoded paths: `/data/LTC_EUR.h5`
-- Missing StandardScaler save: `training/reader.py:93`
-
-## References
-
-- Original: `/home/nol/Workspace/Deep-Model-Identification-Toolbox`
-- Database ref: `/home/nol/Workspace/pytrading`
-- TF2 tutorial: tensorflow.org/tutorials/structured_data/time_series
+**For complete guidelines, see [docs/development/ai-assistant.md](docs/development/ai-assistant.md)**

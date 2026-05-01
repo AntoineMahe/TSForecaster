@@ -1,0 +1,44 @@
+# K-Fold Cross-Validation with PER Training
+# Robust evaluation using multiple data splits with prioritized sampling
+
+data:
+  source_type: csv
+  data_dir: /app/data/csv
+  product: bitcoin_prices
+
+  features:
+    - open
+    - high
+    - low
+    - close
+    - volume
+
+  target_columns:
+    - close
+
+  sequence_length: 24
+  forecast_horizon: 1
+
+  # K-Fold configuration
+  use_kfold: true
+  n_folds: 5
+  test_idx: 4  # Which fold to use as test (0 to n_folds-1)
+  val_idx: 3   # Which fold to use as validation (0 to n_folds-2)
+  # Or use --run-all-folds flag to train on all fold combinations
+
+model:
+  model_type: CNN
+  hidden_units: [256, 128, 64]
+  dropout_rate: 0.25
+  kernel_sizes: [3, 5, 7]  # For CNN
+
+training:
+  epochs: 100
+  batch_size: 32
+  learning_rate: 0.001
+
+  # PER (Prioritized Experience Replay) training
+  training_scheme: per
+  per_alpha: 0.6  # Priority exponent (0=uniform, 1=full priority)
+  per_beta: 0.4   # Importance sampling weight (anneals to 1.0)
+  per_epsilon: 1e-6  # Small constant to avoid zero priority

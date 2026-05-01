@@ -1,0 +1,38 @@
+# Basic CSV Training Configuration
+# Usage: python train.py --config example_configs/csv_basic.yaml
+
+data:
+  source_type: csv
+  data_dir: /app/data/csv  # Use ./data/csv for local execution
+  product: mydata  # Will load mydata.csv from data_dir
+
+  # Feature configuration
+  features:
+    - open
+    - high
+    - low
+    - close
+    - volume
+
+  # Prediction settings
+  target_columns:
+    - close  # Predict only close price
+  sequence_length: 24  # Use 24 timesteps as input
+  forecast_horizon: 1  # Predict 1 step ahead
+
+  # Data splitting (ratio-based)
+  use_kfold: false
+  train_ratio: 0.7
+  val_ratio: 0.2
+  test_ratio: 0.1
+
+model:
+  model_type: LSTM
+  hidden_units: [128, 64]
+  dropout_rate: 0.2
+
+training:
+  epochs: 50
+  batch_size: 32
+  learning_rate: 0.001
+  training_scheme: uniform

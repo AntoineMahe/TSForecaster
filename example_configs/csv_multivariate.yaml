@@ -1,0 +1,37 @@
+# Multivariate Multi-Step Forecasting Configuration
+# Predict multiple features multiple steps ahead
+
+data:
+  source_type: csv
+  data_dir: /app/data/csv
+  product: sensor_data
+
+  features:
+    - temperature
+    - pressure
+    - humidity
+    - wind_speed
+
+  # Predict all features
+  target_columns:
+    - temperature
+    - humidity
+    - wind_speed
+
+  # Multi-step forecasting
+  sequence_length: 48  # Use 48 timesteps (e.g., 4 hours if 5-min data)
+  forecast_horizon: 12  # Predict 12 steps ahead (1 hour)
+
+  use_kfold: false
+
+model:
+  model_type: MultiHeadAttention
+  hidden_units: [256, 128, 64]
+  dropout_rate: 0.3
+  num_heads: 4  # For multi-head attention
+
+training:
+  epochs: 100
+  batch_size: 64
+  learning_rate: 0.0005
+  training_scheme: uniform

@@ -1,6 +1,32 @@
-h5py
-numpy
-pandas
-scikit-learn
-tables
-matplotlib
+# Database - timeseriesdb package (shared with pytrading)
+git+https://github.com/AntoineMahe/timeseriesdb.git@v0.1.0
+
+# TensorFlow and Deep Learning
+tensorflow>=2.15.0
+keras>=3.0.0
+
+# Data Processing
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+h5py>=3.10.0
+tables>=3.9.0
+
+# Visualization
+matplotlib>=3.7.0
+seaborn>=0.13.0
+
+# Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+
+# Utilities
+pyyaml>=6.0.0
+tqdm>=4.66.0
+tabulate>=0.9.0
+
+# Inference Server
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0
+prometheus-client>=0.19.0

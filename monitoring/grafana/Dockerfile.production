@@ -1,0 +1,41 @@
+# Production-ready Grafana Dockerfile
+# This handles file permissions properly for production deployments
+
+FROM grafana/grafana:latest
+
+# Switch to root to modify permissions
+USER root
+
+# Copy dashboards and provisioning configs
+COPY ./dashboards /etc/grafana/dashboards
+COPY ./provisioning /etc/grafana/provisioning
+
+# Set proper ownership and permissions
+# Dashboards and configs should be readable by grafana user (UID 472)
+RUN chown -R grafana:root /etc/grafana/dashboards && \
+    chown -R grafana:root /etc/grafana/provisioning && \
+    chmod -R 644 /etc/grafana/dashboards/*.json && \
+    chmod -R 644 /etc/grafana/provisioning/**/*.yml && \
+    chmod 755 /etc/grafana/dashboards && \
+    chmod 755 /etc/grafana/provisioning
+
+# Switch back to grafana user for security
+USER grafana
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+    CMD wget --quiet --tries=1 --spider http://localhost:3000/api/health || exit 1
+
+# Production environment variables (can be overridden)
+ENV GF_SERVER_ROOT_URL="" \
+    GF_SECURITY_ADMIN_PASSWORD="changeme" \
+    GF_ANALYTICS_REPORTING_ENABLED="false" \
+    GF_ANALYTICS_CHECK_FOR_UPDATES="false" \
+    GF_USERS_ALLOW_SIGN_UP="false" \
+    GF_LOG_MODE="console" \
+    GF_LOG_LEVEL="info"
+
+# Labels for container metadata
+LABEL maintainer="forcast-team" \
+      description="Forcast Grafana with pre-configured dashboards" \
+      version="1.0"

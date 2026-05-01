@@ -1,0 +1,101 @@
+# Environment and credentials
+.env
+*.ini
+database.ini
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints
+*.ipynb
+
+# Data
+data/
+*.h5
+*.hdf5
+*.csv
+*.npy
+*.npz
+
+# Database
+postgres-data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Training outputs - ignore contents but keep directory structure
+logs/*
+!logs/.gitkeep
+checkpoints/*
+!checkpoints/.gitkeep
+results/*
+!results/.gitkeep
+*.log
+
+# Experiment results (trained models, large visualizations)
+experiments/results/
+test_checkpoints/
+
+# Benchmark results - keep JSON reports and markdown, ignore run artifacts
+benchmark_results/*
+!benchmark_results/*.json
+!benchmark_results/*.md
+!benchmark_results/.gitkeep
+
+# TensorBoard
+events.out.tfevents.*
+
+# Model files
+*.pb
+*.pth
+*.ckpt
+saved_models/
+
+# Temporary files
+*.tmp
+*.bak
+*.cache
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# OS
+Thumbs.db

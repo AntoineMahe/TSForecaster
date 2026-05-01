@@ -1,9 +1,37 @@
-version: "3.6"
+# This docker-compose uses the timeseriesdb PostgreSQL database
+# Make sure timeseriesdb postgres is running: cd ../timeseriesdb && docker compose up -d postgres
+
 services:
-    forcasttraining:
+    tsforecastertraining:
+        container_name: tsforecaster_training
         build:
             context: .
             dockerfile: docker/Dockerfile
+        restart: unless-stopped
+        # No depends_on - uses external timeseriesdb postgres container
+        ports:
+            - "${TRAINING_METRICS_PORT:-8001}:8001"  # Prometheus metrics
+        environment:
+            POSTGRES_HOST: timeseriesdb_postgres  # External container
+            POSTGRES_PORT: 5432
+            POSTGRES_DB: ${POSTGRES_DB:-tsforecaster}
+            POSTGRES_USER: ${POSTGRES_USER:-tsforecaster_user}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env file}
+            TF_CPP_MIN_LOG_LEVEL: ${TF_CPP_MIN_LOG_LEVEL:-2}
+            TF_FORCE_GPU_ALLOW_GROWTH: ${TF_FORCE_GPU_ALLOW_GROWTH:-true}
+        env_file:
+            - .env
+        volumes:
+            # Mount code for development
+            - ./:/app
+            # Mount external data directory (read-only) - configure EXTERNAL_DATA_PATH in .env if needed
+            - ${EXTERNAL_DATA_PATH}:/app/data/external:ro
+            # Persistent volumes for outputs
+            - ./logs:/app/logs
+            - ./checkpoints:/app/checkpoints
+            - ./results:/app/results
+        networks:
+            - timeseriesdb_network
         deploy:
             resources:
                 reservations:
@@ -11,10 +39,105 @@ services:
                     - driver: "nvidia"
                       device_ids: ["0"]
                       capabilities: [gpu]
-        volumes:
-            - /home/nol/Workspace/DockerWorkspace/remotelog/Forecast:/log
-            - /home/nol/Workspace/DockerWorkspace/data/Forecast:/data
-            - /home/nol/Workspace/DockerWorkspace/model/Forecast:/model 
-            - /home/nol/Workspace/DockerWorkspace/result/Forecast:/result 
-        command: python3 model/train_and_test.py
+        # Keep container running
+        command:
+            - "/bin/bash"
+            - "-c"
+            - |
+              echo "TSForecaster training container ready!"
+              echo "Run training with: docker exec tsforecaster_training python train.py --help"
+              tail -f /dev/null
 
+    tensorboard:
+        container_name: tsforecaster_tensorboard
+        image: tensorflow/tensorflow:latest
+        restart: unless-stopped
+        command: tensorboard --logdir=/logs --port=6006 --bind_all --reload_interval=5
+        ports:
+            - "${TENSORBOARD_PORT:-6006}:6006"
+        volumes:
+            - ./logs/tensorboard:/logs
+        networks:
+            - timeseriesdb_network
+
+    inference:
+        container_name: tsforecaster_inference
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        restart: unless-stopped
+        command: python inference_server.py
+        ports:
+            - "${INFERENCE_PORT:-8000}:8000"
+        volumes:
+            - ./:/app
+            - ./checkpoints:/app/checkpoints:ro  # Read-only access to checkpoints
+            - ./logs:/app/logs:ro
+        networks:
+            - timeseriesdb_network
+        deploy:
+            resources:
+                reservations:
+                    devices:
+                    - driver: "nvidia"
+                      device_ids: ["0"]
+                      capabilities: [gpu]
+
+    pushgateway:
+        container_name: tsforecaster_pushgateway
+        image: prom/pushgateway:latest
+        restart: unless-stopped
+        ports:
+            - "${PUSHGATEWAY_PORT:-9091}:9091"
+        networks:
+            - timeseriesdb_network
+
+    prometheus:
+        container_name: tsforecaster_prometheus
+        image: prom/prometheus:latest
+        restart: unless-stopped
+        command:
+            - '--config.file=/etc/prometheus/prometheus.yml'
+            - '--storage.tsdb.path=/prometheus'
+            - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+            - '--web.console.templates=/usr/share/prometheus/consoles'
+            - '--web.enable-lifecycle'
+        ports:
+            - "${PROMETHEUS_PORT:-9090}:9090"
+        volumes:
+            - ./monitoring/prometheus:/etc/prometheus
+            - prometheus_data:/prometheus
+        networks:
+            - timeseriesdb_network
+        depends_on:
+            - pushgateway
+
+    grafana:
+        container_name: tsforecaster_grafana
+        image: grafana/grafana:latest
+        restart: unless-stopped
+        environment:
+            - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+            - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+            - GF_INSTALL_PLUGINS=
+        ports:
+            - "${GRAFANA_PORT:-3000}:3000"
+        volumes:
+            - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+            - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+            - grafana_data:/var/lib/grafana
+        networks:
+            - timeseriesdb_network
+        depends_on:
+            - prometheus
+
+# Use the timeseriesdb network to access postgres container
+networks:
+    timeseriesdb_network:
+        external: true
+        name: timeseriesdb_timeseriesdb_network
+
+# Persistent volumes for monitoring data
+volumes:
+    prometheus_data:
+    grafana_data:

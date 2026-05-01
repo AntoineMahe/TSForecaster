@@ -1,0 +1,38 @@
+# Prometheus configuration for Forcast inference monitoring
+
+global:
+  scrape_interval: 15s      # Scrape metrics every 15 seconds
+  evaluation_interval: 15s  # Evaluate rules every 15 seconds
+  external_labels:
+    cluster: 'tsforecaster'
+    environment: 'development'
+
+# Scrape configurations
+scrape_configs:
+  # Pushgateway for batch jobs (training)
+  - job_name: 'pushgateway'
+    honor_labels: true  # Preserve job labels from pushed metrics
+    static_configs:
+      - targets: ['pushgateway:9091']
+        labels:
+          service: 'pushgateway'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # Forcast inference server metrics
+  - job_name: 'tsforecaster_inference'
+    static_configs:
+      - targets: ['inference:8000']  # Docker service name
+        labels:
+          service: 'inference'
+          component: 'model_serving'
+    metrics_path: '/metrics'
+    scrape_interval: 10s  # More frequent for inference metrics
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'monitoring'
+          component: 'prometheus'

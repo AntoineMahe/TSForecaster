@@ -1,0 +1,67 @@
+# Quick validation for bug fixes (10 epochs)
+experiment:
+  name: "bugfix_validation"
+  description: "Quick 10-epoch test to validate BUG-006 fixes"
+
+  data:
+    product: "eth_usd_1m"
+    batch_size: 128
+    features: ["open", "high", "low", "close", "volume"]
+    target_columns: ["open", "high", "low", "close", "volume"]
+    use_stratified_sampling: false
+    use_multi_granularity: true
+    compute_runtime_granularities: false
+    granularities: ["1m"]
+    steps_per_granularity:
+      "1m": 60
+
+  kfold:
+    enabled: false
+
+  training:
+    epochs: 10
+    learning_rate: 0.001
+    early_stopping_patience: 7
+    reduce_lr_patience: 5
+
+  models:
+    - name: "mgattn_validation"
+      type: "MultiGranularityAttention"
+      architecture_size: "small"
+      forecast_horizon: 1
+      sequence_length: 60
+      params:
+        attention_dim: 32
+        hidden_units: [64, 32]
+        dropout: 0.0
+
+  training_schemes:
+    - name: "uniform"
+      type: "uniform"
+
+  distribution_types:
+    - name: "point_estimate"
+      enabled: false
+
+  multistep:
+    strategy: "independent"
+    evaluate_all_horizons: false
+
+  metrics:
+    point_estimate: ["mae", "rmse"]
+
+  checkpointing:
+    save_interval: 5
+    keep_best_only: true
+    metric: "val_loss"
+    mode: "min"
+
+  progress:
+    log_to_file: true
+    save_experiment_state: true
+    estimate_time_remaining: true
+    enable_profiling: false
+
+  limits:
+    max_training_time_per_fold: 3600
+    gpu_memory_limit: 0.8
