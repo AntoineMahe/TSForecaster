@@ -151,6 +151,9 @@ def _train_one(
     file_glob: str,
     max_train_windows: int | None,
     per_warmup_iterations: int,
+    learning_rate: float,
+    dropout: float,
+    per_refresh_rate: int | None,
 ) -> dict:
     """Run one (scheme, seed) combo end-to-end. Returns metrics dict."""
     _seed_all(seed)
@@ -185,9 +188,12 @@ def _train_one(
         super_batch_size=super_batch_size,
         per_alpha=per_alpha,
         per_beta=per_beta,
+        per_refresh_rate=per_refresh_rate,
         sequence_length=sequence_length,
         horizon=horizon,
         batch_size=batch_size,
+        learning_rate=learning_rate,
+        dropout=dropout,
         epochs=epochs,
         experiment_name=f"jint_{scheme}_s{seed}",
     )
@@ -232,6 +238,8 @@ def _train_one(
                 sequence_length=sequence_length,
                 horizon=horizon,
                 batch_size=batch_size,
+                learning_rate=learning_rate,
+                dropout=dropout,
                 epochs=warmup_epochs,
                 experiment_name=f"jint_per_warmup_s{seed}",
             )
@@ -474,6 +482,26 @@ def main() -> int:
     )
     parser.add_argument("--per-alpha", type=float, default=0.7)
     parser.add_argument("--per-beta", type=float, default=0.7)
+    parser.add_argument("--learning-rate", type=float, default=1e-3)
+    parser.add_argument("--dropout", type=float, default=0.0)
+    parser.add_argument(
+        "--per-refresh-rate",
+        type=int,
+        default=None,
+        help="If set, refresh PER buffer priorities every N iterations (RSS-2020: 3000).",
+    )
+    parser.add_argument(
+        "--paper-hparams",
+        action="store_true",
+        help=(
+            "Override sequence_length / horizon / batch_size / learning_rate / "
+            "dropout / iterations / per_refresh_rate to match the paper-frozen "
+            "RSS-2020 setup (Deep-Model-Identification-Toolbox, "
+            "no_priorization_unbalanced.sh and grid_search_per_full_unbalanced.sh): "
+            "sequence_length=4, horizon=1, batch=64, lr=0.005, dropout=0.1, "
+            "iter=30000, per_refresh=3000."
+        ),
+    )
     parser.add_argument(
         "--grid-search",
         choices=["none", "per", "grad"],
@@ -504,6 +532,40 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    if args.paper_hparams:
+        from jint_config import (
+            RSS2020_BATCH_SIZE,
+            RSS2020_DROPOUT,
+            RSS2020_HORIZON,
+            RSS2020_ITERATIONS,
+            RSS2020_LR,
+            RSS2020_PER_REFRESH,
+            RSS2020_SEQUENCE_LENGTH,
+        )
+
+        args.sequence_length = RSS2020_SEQUENCE_LENGTH
+        args.horizon = RSS2020_HORIZON
+        args.batch_size = RSS2020_BATCH_SIZE
+        args.learning_rate = RSS2020_LR
+        args.dropout = RSS2020_DROPOUT
+        if args.iterations == parser.get_default("iterations"):
+            args.iterations = RSS2020_ITERATIONS
+        if args.per_refresh_rate is None:
+            args.per_refresh_rate = RSS2020_PER_REFRESH
+        if args.per_warmup_iterations == parser.get_default("per_warmup_iterations"):
+            args.per_warmup_iterations = RSS2020_ITERATIONS
+        logger.info(
+            "paper_hparams: sequence_length=%d horizon=%d batch=%d lr=%g "
+            "dropout=%g iterations=%d per_refresh=%s warmup=%d",
+            args.sequence_length,
+            args.horizon,
+            args.batch_size,
+            args.learning_rate,
+            args.dropout,
+            args.iterations,
+            args.per_refresh_rate,
+            args.per_warmup_iterations,
+        )
     args.max_train_windows = args.max_train_windows or None
 
     _setup_logging()
@@ -588,6 +650,9 @@ def main() -> int:
                 file_glob=args.file_glob,
                 max_train_windows=args.max_train_windows,
                 per_warmup_iterations=args.per_warmup_iterations,
+                learning_rate=args.learning_rate,
+                dropout=args.dropout,
+                per_refresh_rate=args.per_refresh_rate,
             )
             results.append(entry)
             cmp_path.write_text(json.dumps(results, indent=2))
