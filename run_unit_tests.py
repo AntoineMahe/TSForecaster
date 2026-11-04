@@ -82,6 +82,7 @@ UNIT_TEST_FILES = [
     "tests/test_convergence.py",
     "tests/test_multivariate.py",
     "tests/test_dynamics_data.py",
+    "tests/test_jint_data_loader.py",  # timestamp column regression
     # Data handling
     "tests/test_data_loaders.py",
     "tests/test_data_sources.py",
