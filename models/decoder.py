@@ -8,6 +8,7 @@ and can be pretrained on large-scale time series data.
 """
 
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 
@@ -356,7 +357,8 @@ class TransformerDecoder(BaseForecaster):
             x = x[:, -1:, :]
         else:
             # Multi-step: take last forecast_horizon outputs
-            # If sequence is shorter than forecast_horizon, we'd need autoregressive generation
+            # If sequence is shorter than forecast_horizon, we'd need autoregressive
+            # generation
             x = x[:, -self.forecast_horizon :, :]
 
         # Project to output dimension
@@ -382,7 +384,7 @@ class TransformerDecoder(BaseForecaster):
         # Start with input sequence
         current_input = inputs
 
-        for step in range(self.forecast_horizon):
+        for _ in range(self.forecast_horizon):
             # Get prediction for next step
             pred = self(current_input, training=training)
             next_step = pred[:, -1:, :]  # Take last prediction

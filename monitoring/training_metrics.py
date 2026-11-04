@@ -15,11 +15,17 @@ Metrics are exposed on port 8001 and scraped by Prometheus.
 
 import logging
 import time
+from typing import Any
+
 import psutil
-from typing import Optional, Dict, Any
 from prometheus_client import (
-    Counter, Gauge, Histogram, Info, Summary,
-    CollectorRegistry, push_to_gateway
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    Info,
+    Summary,
+    push_to_gateway,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,7 +54,7 @@ class TrainingMetrics:
         model_type: str,
         product: str,
         training_scheme: str = "uniform",
-        pushgateway_url: str = "pushgateway:9091"
+        pushgateway_url: str = "pushgateway:9091",
     ):
         """
         Initialize training metrics.
@@ -71,242 +77,216 @@ class TrainingMetrics:
 
         # Common labels for all metrics
         self.labels = {
-            'experiment': experiment_name,
-            'model': model_type,
-            'product': product,
-            'scheme': training_scheme
+            "experiment": experiment_name,
+            "model": model_type,
+            "product": product,
+            "scheme": training_scheme,
         }
 
         # Training progress metrics
         self.epoch_counter = Counter(
-            'tsforecaster_training_epochs_total',
-            'Total number of training epochs completed',
+            "tsforecaster_training_epochs_total",
+            "Total number of training epochs completed",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         self.step_counter = Counter(
-            'tsforecaster_training_steps_total',
-            'Total number of training steps (batches) completed',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_steps_total",
+            "Total number of training steps (batches) completed",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Loss metrics
         self.train_loss = Gauge(
-            'tsforecaster_training_loss',
-            'Current training loss',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_loss",
+            "Current training loss",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.val_loss = Gauge(
-            'tsforecaster_validation_loss',
-            'Current validation loss',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_validation_loss",
+            "Current validation loss",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.train_mae = Gauge(
-            'tsforecaster_training_mae',
-            'Current training Mean Absolute Error',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_mae",
+            "Current training Mean Absolute Error",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.val_mae = Gauge(
-            'tsforecaster_validation_mae',
-            'Current validation Mean Absolute Error',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_validation_mae",
+            "Current validation Mean Absolute Error",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Best performance tracking
         self.best_val_loss = Gauge(
-            'tsforecaster_best_validation_loss',
-            'Best validation loss achieved so far',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_best_validation_loss",
+            "Best validation loss achieved so far",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.epochs_since_improvement = Gauge(
-            'tsforecaster_epochs_since_improvement',
-            'Number of epochs since validation loss improved',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_epochs_since_improvement",
+            "Number of epochs since validation loss improved",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Training speed metrics
         self.epoch_duration = Histogram(
-            'tsforecaster_epoch_duration_seconds',
-            'Time taken to complete an epoch',
+            "tsforecaster_epoch_duration_seconds",
+            "Time taken to complete an epoch",
             labelnames=list(self.labels.keys()),
-            buckets=(10, 30, 60, 120, 300, 600, 1800, 3600)  # 10s to 1h
-        ,
-        registry=self.registry
-    )
+            buckets=(10, 30, 60, 120, 300, 600, 1800, 3600),  # 10s to 1h
+            registry=self.registry,
+        )
 
         self.step_duration = Summary(
-            'tsforecaster_step_duration_seconds',
-            'Time taken per training step (batch)',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_step_duration_seconds",
+            "Time taken per training step (batch)",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.samples_per_second = Gauge(
-            'tsforecaster_training_samples_per_second',
-            'Training throughput in samples/second',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_samples_per_second",
+            "Training throughput in samples/second",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Model configuration (Info metric)
         self.model_config = Info(
-            'tsforecaster_model_config',
-            'Model configuration details',
-            labelnames=['experiment', 'model', 'product']
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_model_config",
+            "Model configuration details",
+            labelnames=["experiment", "model", "product"],
+            registry=self.registry,
+        )
 
         # Data configuration
         self.data_config = Info(
-            'tsforecaster_data_config',
-            'Data configuration details',
-            labelnames=['experiment', 'product']
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_data_config",
+            "Data configuration details",
+            labelnames=["experiment", "product"],
+            registry=self.registry,
+        )
 
         # Training configuration
         self.training_config = Info(
-            'tsforecaster_training_config',
-            'Training configuration details',
-            labelnames=['experiment', 'scheme']
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_config",
+            "Training configuration details",
+            labelnames=["experiment", "scheme"],
+            registry=self.registry,
+        )
 
         # Early stopping state
         self.early_stopping_triggered = Gauge(
-            'tsforecaster_early_stopping_triggered',
-            'Whether early stopping has been triggered (0=no, 1=yes)',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_early_stopping_triggered",
+            "Whether early stopping has been triggered (0=no, 1=yes)",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # System resource metrics
         self.cpu_usage = Gauge(
-            'tsforecaster_cpu_usage_percent',
-            'CPU usage percentage',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_cpu_usage_percent",
+            "CPU usage percentage",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.memory_usage = Gauge(
-            'tsforecaster_memory_usage_bytes',
-            'Memory usage in bytes',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_memory_usage_bytes",
+            "Memory usage in bytes",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.gpu_memory_used = Gauge(
-            'tsforecaster_gpu_memory_used_bytes',
-            'GPU memory used in bytes',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_gpu_memory_used_bytes",
+            "GPU memory used in bytes",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.gpu_memory_total = Gauge(
-            'tsforecaster_gpu_memory_total_bytes',
-            'Total GPU memory in bytes',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_gpu_memory_total_bytes",
+            "Total GPU memory in bytes",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Stateful RNN specific metrics
         self.state_resets = Counter(
-            'tsforecaster_rnn_state_resets_total',
-            'Number of times RNN hidden states were reset',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_rnn_state_resets_total",
+            "Number of times RNN hidden states were reset",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Training scheme specific metrics (PER, GRAD)
         self.priority_updates = Counter(
-            'tsforecaster_per_priority_updates_total',
-            'Number of priority buffer updates (PER only)',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_per_priority_updates_total",
+            "Number of priority buffer updates (PER only)",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.superbatch_samples = Counter(
-            'tsforecaster_grad_superbatch_samples_total',
-            'Number of superbatch samples processed (GRAD only)',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_grad_superbatch_samples_total",
+            "Number of superbatch samples processed (GRAD only)",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Checkpoint metrics
         self.checkpoints_saved = Counter(
-            'tsforecaster_checkpoints_saved_total',
-            'Total number of checkpoints saved',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_checkpoints_saved_total",
+            "Total number of checkpoints saved",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Training status
         self.training_active = Gauge(
-            'tsforecaster_training_active',
-            'Whether training is currently active (1) or not (0)',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_active",
+            "Whether training is currently active (1) or not (0)",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Timestamps
         self.training_start_time = Gauge(
-            'tsforecaster_training_start_timestamp',
-            'Unix timestamp when training started',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_training_start_timestamp",
+            "Unix timestamp when training started",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         self.last_update_time = Gauge(
-            'tsforecaster_last_update_timestamp',
-            'Unix timestamp of last metrics update',
-            labelnames=list(self.labels.keys())
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_last_update_timestamp",
+            "Unix timestamp of last metrics update",
+            labelnames=list(self.labels.keys()),
+            registry=self.registry,
+        )
 
         # Multi-step prediction metrics (for RSS paper)
         self.multistep_loss = Gauge(
-            'tsforecaster_multistep_loss',
-            'Multi-step prediction loss',
-            labelnames=list(self.labels.keys()) + ['horizon']
-        ,
-        registry=self.registry
-    )
+            "tsforecaster_multistep_loss",
+            "Multi-step prediction loss",
+            labelnames=list(self.labels.keys()) + ["horizon"],
+            registry=self.registry,
+        )
 
         logger.info(f"Initialized training metrics for experiment: {experiment_name}")
 
@@ -320,9 +300,9 @@ class TrainingMetrics:
         try:
             push_to_gateway(
                 self.pushgateway_url,
-                job='tsforecaster_training',
+                job="tsforecaster_training",
                 registry=self.registry,
-                grouping_key=self.labels
+                grouping_key=self.labels,
             )
             logger.debug(f"Pushed metrics to {self.pushgateway_url}")
         except Exception as e:
@@ -333,9 +313,9 @@ class TrainingMetrics:
         epoch: int,
         step: int,
         loss: float,
-        mae: Optional[float] = None,
-        batch_size: Optional[int] = None,
-        step_time: Optional[float] = None
+        mae: float | None = None,
+        batch_size: int | None = None,
+        step_time: float | None = None,
     ):
         """
         Update metrics after each training step.
@@ -367,8 +347,8 @@ class TrainingMetrics:
         self,
         epoch: int,
         val_loss: float,
-        val_mae: Optional[float] = None,
-        is_best: bool = False
+        val_mae: float | None = None,
+        is_best: bool = False,
     ):
         """
         Update validation metrics.
@@ -417,10 +397,12 @@ class TrainingMetrics:
             # GPU metrics (if available)
             try:
                 import tensorflow as tf
-                gpus = tf.config.list_physical_devices('GPU')
+
+                gpus = tf.config.list_physical_devices("GPU")
                 if gpus:
                     # Note: TensorFlow doesn't expose detailed GPU memory stats easily
-                    # This is a placeholder - actual implementation would use nvidia-smi or pynvml
+                    # This is a placeholder - actual implementation would use nvidia-smi
+                    # or pynvml
                     pass
             except Exception as e:
                 logger.debug(f"Could not get GPU metrics: {e}")
@@ -428,7 +410,7 @@ class TrainingMetrics:
         except Exception as e:
             logger.warning(f"Error updating system metrics: {e}")
 
-    def set_model_config(self, config: Dict[str, Any]):
+    def set_model_config(self, config: dict[str, Any]):
         """
         Set model configuration info.
 
@@ -438,12 +420,10 @@ class TrainingMetrics:
         # Convert all values to strings for Info metric
         config_str = {k: str(v) for k, v in config.items()}
         self.model_config.labels(
-            experiment=self.experiment_name,
-            model=self.model_type,
-            product=self.product
+            experiment=self.experiment_name, model=self.model_type, product=self.product
         ).info(config_str)
 
-    def set_data_config(self, config: Dict[str, Any]):
+    def set_data_config(self, config: dict[str, Any]):
         """
         Set data configuration info.
 
@@ -452,11 +432,10 @@ class TrainingMetrics:
         """
         config_str = {k: str(v) for k, v in config.items()}
         self.data_config.labels(
-            experiment=self.experiment_name,
-            product=self.product
+            experiment=self.experiment_name, product=self.product
         ).info(config_str)
 
-    def set_training_config(self, config: Dict[str, Any]):
+    def set_training_config(self, config: dict[str, Any]):
         """
         Set training configuration info.
 
@@ -465,8 +444,7 @@ class TrainingMetrics:
         """
         config_str = {k: str(v) for k, v in config.items()}
         self.training_config.labels(
-            experiment=self.experiment_name,
-            scheme=self.training_scheme
+            experiment=self.experiment_name, scheme=self.training_scheme
         ).info(config_str)
 
     def set_training_active(self, active: bool):
@@ -520,5 +498,5 @@ class TrainingMetrics:
             horizon: Forecast horizon (1, 5, etc.)
             loss: Multi-step loss value
         """
-        labels = {**self.labels, 'horizon': str(horizon)}
+        labels = {**self.labels, "horizon": str(horizon)}
         self.multistep_loss.labels(**labels).set(loss)

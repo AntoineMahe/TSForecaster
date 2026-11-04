@@ -7,11 +7,11 @@ Provides detailed evaluation of distributional forecast quality:
 - Reliability: Quantile-quantile plots
 """
 
-import numpy as np
-import matplotlib.pyplot as plt
-from pathlib import Path
-from typing import Optional, List, Union
 import logging
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -19,9 +19,9 @@ logger = logging.getLogger(__name__)
 def plot_quantile_diagnostics(
     actual: np.ndarray,
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    feature_names: Optional[List[str]] = None,
-    save_path: Optional[Union[str, Path]] = None,
+    quantile_levels: list[float],
+    feature_names: list[str] | None = None,
+    save_path: str | Path | None = None,
     figsize: tuple = (20, 12),
 ):
     """
@@ -29,7 +29,8 @@ def plot_quantile_diagnostics(
 
     Args:
         actual: Ground truth, shape (n_samples, horizon, n_features)
-        quantile_predictions: Quantile predictions, shape (n_samples, horizon, n_features, n_quantiles)
+        quantile_predictions: Quantile predictions, shape (n_samples, horizon,
+        n_features, n_quantiles)
         quantile_levels: List of quantile levels (e.g., [0.1, 0.25, 0.5, 0.75, 0.9])
         feature_names: Names of features
         save_path: Path to save figure
@@ -259,7 +260,8 @@ def plot_interval_width(ax, actual, predictions, quantile_levels, feature_name):
     ax.set_xlabel("Prediction Interval", fontsize=10)
     ax.set_ylabel("Interval Width (Denormalized Units)", fontsize=10)
     ax.set_title(
-        f"{feature_name}: Prediction Interval Sharpness\n(Narrower = sharper, if calibrated)",
+        f"{feature_name}: Prediction Interval Sharpness\n(Narrower = sharper, if "
+        "calibrated)",
         fontsize=10,
         fontweight="bold",
     )
@@ -270,7 +272,7 @@ def plot_interval_width(ax, actual, predictions, quantile_levels, feature_name):
 
 
 def compute_calibration_metrics(
-    actual: np.ndarray, quantile_predictions: np.ndarray, quantile_levels: List[float]
+    actual: np.ndarray, quantile_predictions: np.ndarray, quantile_levels: list[float]
 ) -> dict:
     """
     Compute numerical calibration metrics.

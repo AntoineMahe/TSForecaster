@@ -21,14 +21,20 @@ Usage:
     python3 examples/train_with_per.py --product btc_eur_5m --model MLP
 """
 
+import logging
 import sys
 from pathlib import Path
-import logging
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
 from models import MLP  # noqa: E402
 from per_trainer import PERTrainer  # noqa: E402

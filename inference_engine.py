@@ -8,14 +8,13 @@ like robot control, financial trading, etc.
 
 import logging
 import time
+from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
 
 from config import Config
-from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention
-
+from models import CNN, GRU, LSTM, MHCNN, MLP, RNN, Attention, MultiHeadAttention
 
 logger = logging.getLogger(__name__)
 
@@ -32,22 +31,22 @@ class InferenceEngine:
     """
 
     MODEL_CLASSES = {
-        'MLP': MLP,
-        'CNN': CNN,
-        'MHCNN': MHCNN,
-        'RNN': RNN,
-        'LSTM': LSTM,
-        'GRU': GRU,
-        'Attention': Attention,
-        'MultiHeadAttention': MultiHeadAttention,
-        'MHA': MultiHeadAttention,
+        "MLP": MLP,
+        "CNN": CNN,
+        "MHCNN": MHCNN,
+        "RNN": RNN,
+        "LSTM": LSTM,
+        "GRU": GRU,
+        "Attention": Attention,
+        "MultiHeadAttention": MultiHeadAttention,
+        "MHA": MultiHeadAttention,
     }
 
     def __init__(
         self,
-        checkpoint_path: Union[str, Path],
-        config: Optional[Config] = None,
-        normalization_params: Optional[Dict] = None
+        checkpoint_path: str | Path,
+        config: Config | None = None,
+        normalization_params: dict | None = None,
     ):
         """
         Initialize inference engine.
@@ -84,8 +83,8 @@ class InferenceEngine:
             raise ValueError(f"No checkpoint files found in {self.checkpoint_path}")
 
         # Get the latest checkpoint
-        latest_ckpt = max(ckpt_files, key=lambda p: int(p.stem.split('-')[1]))
-        ckpt_prefix = str(latest_ckpt.parent / latest_ckpt.stem.replace('.index', ''))
+        latest_ckpt = max(ckpt_files, key=lambda p: int(p.stem.split("-")[1]))
+        ckpt_prefix = str(latest_ckpt.parent / latest_ckpt.stem.replace(".index", ""))
 
         logger.info(f"Loading checkpoint: {ckpt_prefix}")
 
@@ -100,13 +99,15 @@ class InferenceEngine:
         output_dim = self.config.data.get_num_outputs()
 
         # Special handling for MultiHeadAttention
-        if self.config.model.model_type in ['MultiHeadAttention', 'MHA']:
+        if self.config.model.model_type in ["MultiHeadAttention", "MHA"]:
             self.model = model_class(self.config, output_dim=output_dim, num_heads=4)
         else:
             self.model = model_class(self.config, output_dim=output_dim)
 
         # Build model by running a dummy forward pass
-        dummy_input = tf.zeros((1, self.config.data.sequence_length, len(self.config.data.features)))
+        dummy_input = tf.zeros(
+            (1, self.config.data.sequence_length, len(self.config.data.features))
+        )
         _ = self.model(dummy_input, training=False)
 
         # Load weights
@@ -116,15 +117,19 @@ class InferenceEngine:
 
         load_time = time.time() - load_start_time
 
-        logger.info(f"Model loaded: {self.config.model.model_type} (took {load_time:.2f}s)")
-        logger.info(f"  Input shape: (batch, {self.config.data.sequence_length}, {len(self.config.data.features)})")
-        logger.info(f"  Output shape: (batch, {self.config.data.forecast_horizon}, {output_dim})")
+        logger.info(
+            f"Model loaded: {self.config.model.model_type} (took {load_time:.2f}s)"
+        )
+        logger.info(
+            f"  Input shape: (batch, {self.config.data.sequence_length}, "
+            f"{len(self.config.data.features)})"
+        )
+        logger.info(
+            f"  Output shape: (batch, {self.config.data.forecast_horizon}, "
+            f"{output_dim})"
+        )
 
-    def predict(
-        self,
-        input_data: np.ndarray,
-        denormalize: bool = True
-    ) -> np.ndarray:
+    def predict(self, input_data: np.ndarray, denormalize: bool = True) -> np.ndarray:
         """
         Make prediction on input data.
 
@@ -147,10 +152,15 @@ class InferenceEngine:
             squeeze_output = False
 
         # Validate shape
-        expected_shape = (input_data.shape[0], self.config.data.sequence_length, len(self.config.data.features))
+        expected_shape = (
+            input_data.shape[0],
+            self.config.data.sequence_length,
+            len(self.config.data.features),
+        )
         if input_data.shape != expected_shape:
             raise ValueError(
-                f"Input shape {input_data.shape} does not match expected {expected_shape}"
+                f"Input shape {input_data.shape} does not match expected "
+                f"{expected_shape}"
             )
 
         # Convert to tensor
@@ -173,16 +183,13 @@ class InferenceEngine:
 
         logger.debug(
             f"Prediction completed: batch_size={input_data.shape[0]}, "
-            f"inference={inference_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
+            f"inference={inference_time * 1000:.2f}ms, total={total_time * 1000:.2f}ms"
         )
 
         return predictions
 
     def predict_sequence(
-        self,
-        initial_input: np.ndarray,
-        num_steps: int,
-        denormalize: bool = True
+        self, initial_input: np.ndarray, num_steps: int, denormalize: bool = True
     ) -> np.ndarray:
         """
         Make multi-step prediction by using predictions as inputs.
@@ -201,7 +208,7 @@ class InferenceEngine:
         current_input = initial_input.copy()
         step_times = []
 
-        for step in range(num_steps):
+        for _ in range(num_steps):
             step_start = time.time()
 
             # Predict next step (returns shape (1, output_dim))
@@ -225,15 +232,15 @@ class InferenceEngine:
 
         logger.debug(
             f"Sequence prediction completed: num_steps={num_steps}, "
-            f"avg_step={avg_step_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
+            f"avg_step={avg_step_time * 1000:.2f}ms, total={total_time * 1000:.2f}ms"
         )
 
         return predictions
 
     def _denormalize(self, data: np.ndarray) -> np.ndarray:
         """Denormalize data using stored parameters."""
-        mean = self.normalization_params['mean']
-        std = self.normalization_params['std']
+        mean = self.normalization_params["mean"]
+        std = self.normalization_params["std"]
 
         # Get indices of target columns
         target_indices = self.config.data.get_target_indices()
@@ -249,9 +256,9 @@ class InferenceEngine:
     def from_experiment(
         cls,
         experiment_name: str,
-        checkpoint_dir: str = './checkpoints',
-        normalization_params: Optional[Dict] = None
-    ) -> 'InferenceEngine':
+        checkpoint_dir: str = "./checkpoints",
+        normalization_params: dict | None = None,
+    ) -> "InferenceEngine":
         """
         Load model from experiment name.
 
@@ -270,11 +277,13 @@ class InferenceEngine:
         """
         from config import Config
 
-        # Checkpoint path: try subdirectory first (old structure), then direct (new structure)
+        # Checkpoint path: try subdirectory first (old structure), then direct (new
+        # structure)
         experiment_dir = Path(checkpoint_dir) / experiment_name
-        config_path = experiment_dir / 'config.json'
+        config_path = experiment_dir / "config.json"
 
-        # Check if checkpoints are in subdirectory (old structure) or direct (new structure)
+        # Check if checkpoints are in subdirectory (old structure) or direct (new
+        # structure)
         checkpoint_path_nested = experiment_dir / experiment_name
         checkpoint_path_direct = experiment_dir
 
@@ -289,7 +298,8 @@ class InferenceEngine:
         if not config_path.exists():
             raise FileNotFoundError(
                 f"config.json not found at {config_path}. "
-                f"This checkpoint may have been created before auto-config saving was implemented. "
+                "This checkpoint may have been created before auto-config saving was "
+                "implemented. "
                 f"Please pass config explicitly to InferenceEngine() instead."
             )
 
@@ -299,5 +309,5 @@ class InferenceEngine:
         return cls(
             checkpoint_path=checkpoint_path,
             config=config,
-            normalization_params=normalization_params
+            normalization_params=normalization_params,
         )

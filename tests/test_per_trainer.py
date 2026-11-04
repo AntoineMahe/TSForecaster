@@ -5,25 +5,26 @@ Integration tests for PER Trainer.
 Tests the integration of Prioritized Experience Replay with the training pipeline.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
-import shutil
 import logging
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import tensorflow as tf
 import numpy as np
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+import tensorflow as tf
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
 from data_pipeline import TimeSeriesDataPipeline
+from database.dbmanager import DBManager, get_available_products
 from models import MLP
 from per_trainer import PERTrainer
+from tests.test_utils import print_test_summary, start_test_suite, timed_test
 from training.per import PrioritizedReplayBuffer
-from database.dbmanager import DBManager, get_available_products
-from tests.test_utils import timed_test, print_test_summary, start_test_suite
 
 
 class TestPERTrainer(unittest.TestCase):
@@ -58,7 +59,7 @@ class TestPERTrainer(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         """Cleanup."""
-        if hasattr(cls, 'db'):
+        if hasattr(cls, "db"):
             cls.db.close_connection()
 
     def setUp(self):
@@ -74,13 +75,9 @@ class TestPERTrainer(unittest.TestCase):
                 forecast_horizon=1,
                 train_ratio=0.7,
                 val_ratio=0.2,
-                test_ratio=0.1
+                test_ratio=0.1,
             ),
-            model=ModelConfig(
-                model_type='MLP',
-                hidden_units=[16, 8],
-                dropout=0.0
-            ),
+            model=ModelConfig(model_type="MLP", hidden_units=[16, 8], dropout=0.0),
             training=TrainingConfig(
                 batch_size=8,
                 epochs=2,
@@ -88,15 +85,15 @@ class TestPERTrainer(unittest.TestCase):
                 patience=10,
                 per_alpha=0.6,
                 per_beta=0.4,
-                per_epsilon=1e-7
+                per_epsilon=1e-7,
             ),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-                log_frequency=5
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+                log_frequency=5,
+            ),
         )
 
     def tearDown(self):
@@ -130,7 +127,7 @@ class TestPERTrainer(unittest.TestCase):
         trainer.train(train_ds, val_ds)
 
         # Verify training happened
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
     @timed_test
     def test_populate_per_buffer(self):
@@ -148,14 +145,14 @@ class TestPERTrainer(unittest.TestCase):
             capacity=100,
             alpha=self.config.training.per_alpha,
             beta=self.config.training.per_beta,
-            epsilon=self.config.training.per_epsilon
+            epsilon=self.config.training.per_epsilon,
         )
 
         # Populate buffer
         num_added = trainer.populate_per_buffer_from_dataset(
             train_ds,
             per_buffer,
-            max_samples=50  # Small for fast testing
+            max_samples=50,  # Small for fast testing
         )
 
         # Verify buffer was populated
@@ -168,7 +165,7 @@ class TestPERTrainer(unittest.TestCase):
         # Create small dummy data
         X = tf.random.normal((4, 6, 5))  # batch=4, seq=6, features=5
         y = tf.random.normal((4, 1, 1))  # batch=4, horizon=1, outputs=1
-        weights = tf.ones((4,))          # batch=4
+        weights = tf.ones((4,))  # batch=4
 
         # Create model and trainer
         model = MLP(self.config, output_dim=1)
@@ -188,14 +185,11 @@ class TestPERTrainer(unittest.TestCase):
         """Test training one epoch with PER buffer."""
         # Create PER buffer with dummy data
         per_buffer = PrioritizedReplayBuffer(
-            capacity=50,
-            alpha=0.6,
-            beta=0.4,
-            epsilon=1e-7
+            capacity=50, alpha=0.6, beta=0.4, epsilon=1e-7
         )
 
         # Add dummy experiences
-        for i in range(30):
+        for _ in range(30):
             X = np.random.randn(6, 5)  # seq=6, features=5
             y = np.random.randn(1, 1)  # horizon=1, outputs=1
             per_buffer.add(X, y, error=np.random.rand())
@@ -229,26 +223,17 @@ class TestPERTrainer(unittest.TestCase):
             capacity=200,
             alpha=self.config.training.per_alpha,
             beta=self.config.training.per_beta,
-            epsilon=self.config.training.per_epsilon
+            epsilon=self.config.training.per_epsilon,
         )
 
         # Populate buffer from dataset (limited for speed)
-        trainer.populate_per_buffer_from_dataset(
-            train_ds,
-            per_buffer,
-            max_samples=100
-        )
+        trainer.populate_per_buffer_from_dataset(train_ds, per_buffer, max_samples=100)
 
         # Train with PER
-        trainer.train_with_per(
-            train_ds,
-            val_ds,
-            per_buffer,
-            batch_size=8
-        )
+        trainer.train_with_per(train_ds, val_ds, per_buffer, batch_size=8)
 
         # Verify training happened
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         # Verify checkpoint was created
         self.assertIsNotNone(trainer.checkpoint_manager.latest_checkpoint)
@@ -276,17 +261,23 @@ class TestPERTrainer(unittest.TestCase):
         trainer_per = PERTrainer(model_per, self.config, use_per=True)
 
         per_buffer = PrioritizedReplayBuffer(capacity=200, alpha=0.6, beta=0.4)
-        trainer_per.populate_per_buffer_from_dataset(train_ds, per_buffer, max_samples=100)
+        trainer_per.populate_per_buffer_from_dataset(
+            train_ds, per_buffer, max_samples=100
+        )
         trainer_per.train_with_per(train_ds, val_ds, per_buffer, batch_size=8)
         per_loss = trainer_per.best_val_loss
 
         # Convert tf.Variables to floats
-        std_loss_value = float(std_loss.numpy()) if hasattr(std_loss, 'numpy') else float(std_loss)
-        per_loss_value = float(per_loss.numpy()) if hasattr(per_loss, 'numpy') else float(per_loss)
+        std_loss_value = (
+            float(std_loss.numpy()) if hasattr(std_loss, "numpy") else float(std_loss)
+        )
+        per_loss_value = (
+            float(per_loss.numpy()) if hasattr(per_loss, "numpy") else float(per_loss)
+        )
 
         # Both should train successfully (not comparing performance with 2 epochs)
-        self.assertLess(std_loss_value, float('inf'))
-        self.assertLess(per_loss_value, float('inf'))
+        self.assertLess(std_loss_value, float("inf"))
+        self.assertLess(per_loss_value, float("inf"))
 
         print(f"\n  Standard training best val loss: {std_loss_value:.4f}")
         print(f"  PER training best val loss:      {per_loss_value:.4f}")
@@ -319,7 +310,7 @@ class TestPERTrainer(unittest.TestCase):
         self.assertGreater(loss_skewed, 0)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("PER Trainer Integration Tests")
     print("=" * 70)

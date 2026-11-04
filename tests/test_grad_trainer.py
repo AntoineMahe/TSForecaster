@@ -3,12 +3,13 @@
 Unit tests for GRAD (Gradient-Based Sampling) trainer.
 """
 
-import unittest
-import sys
 import os
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
 import numpy as np
 
 # Force CPU for tests
@@ -18,9 +19,16 @@ os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf  # noqa: E402
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
-from models import MLP  # noqa: E402
+
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from grad_trainer import GRADTrainer  # noqa: E402
+from models import MLP  # noqa: E402
 
 
 class TestGRADTrainer(unittest.TestCase):
@@ -195,14 +203,14 @@ class TestGRADTrainer(unittest.TestCase):
         final_weights = [w.numpy() for w in test_model.trainable_variables]
         weights_changed = any(
             not np.allclose(w1, w2, atol=1e-6, rtol=1e-4)
-            for w1, w2 in zip(initial_weights, final_weights)
+            for w1, w2 in zip(initial_weights, final_weights, strict=True)
         )
 
         # Debug: Print max weight change if test fails
         if not weights_changed:
             max_change = max(
                 np.max(np.abs(w1 - w2))
-                for w1, w2 in zip(initial_weights, final_weights)
+                for w1, w2 in zip(initial_weights, final_weights, strict=True)
             )
             print(f"\nMax weight change: {max_change}")
 

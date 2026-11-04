@@ -19,10 +19,10 @@ References:
     - Original TF1: Deep-Model-Identification-Toolbox/networks/train.py:178-207
 """
 
-import tensorflow as tf
-import numpy as np
 import logging
-from typing import Tuple, Dict, Optional
+
+import numpy as np
+import tensorflow as tf
 
 
 class MultiStepEvaluator:
@@ -57,9 +57,9 @@ class MultiStepEvaluator:
         self,
         initial_sequence: tf.Tensor,
         trajectory_length: int,
-        ground_truth: Optional[tf.Tensor] = None,
+        ground_truth: tf.Tensor | None = None,
         use_stateful: bool = False,
-    ) -> Tuple[tf.Tensor, Optional[Dict[str, float]]]:
+    ) -> tuple[tf.Tensor, dict[str, float] | None]:
         """
         Autoregressive trajectory prediction.
 
@@ -72,7 +72,8 @@ class MultiStepEvaluator:
         Args:
             initial_sequence: Initial input sequence [batch, seq_len, features]
             trajectory_length: Number of steps to predict ahead
-            ground_truth: Optional ground truth for error calculation [batch, traj_len, output_dim]
+            ground_truth: Optional ground truth for error calculation [batch, traj_len,
+            output_dim]
             use_stateful: If True, uses model's stateful mode (for RNNs)
 
         Returns:
@@ -102,7 +103,8 @@ class MultiStepEvaluator:
 
             # Update sequence: remove oldest, append newest
             # current_sequence: [batch, seq_len, features]
-            # We need to handle multi-feature inputs where only some features are predicted
+            # We need to handle multi-feature inputs where only some features are
+            # predicted
 
             feature_dim = tf.shape(current_sequence)[-1].numpy()
 
@@ -112,13 +114,16 @@ class MultiStepEvaluator:
                     [current_sequence[:, 1:, :], next_step], axis=1
                 )
             else:
-                # Partial prediction - need to combine prediction with ground truth or zeros
-                # This handles cases like predicting velocity but input includes position
+                # Partial prediction - need to combine prediction with ground truth or
+                # zeros
+                # This handles cases like predicting velocity but input includes
+                # position
                 if ground_truth is not None and step < ground_truth.shape[1]:
                     # Use ground truth features from next timestep
                     # ground_truth: [batch, traj_len, output_dim]
                     # We need full feature vector but only have output_dim predictions
-                    # Strategy: Use prediction for output dims, pad with zeros for extra dims
+                    # Strategy: Use prediction for output dims, pad with zeros for extra
+                    # dims
                     padding = tf.zeros(
                         [batch_size, 1, feature_dim - self.output_dim],
                         dtype=next_step.dtype,
@@ -152,7 +157,7 @@ class MultiStepEvaluator:
 
     def _compute_trajectory_metrics(
         self, predictions: tf.Tensor, ground_truth: tf.Tensor
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """
         Compute error metrics for trajectory predictions.
 
@@ -210,9 +215,9 @@ class MultiStepEvaluator:
         self,
         dataset: tf.data.Dataset,
         trajectory_length: int = 20,
-        num_trajectories: Optional[int] = None,
+        num_trajectories: int | None = None,
         use_stateful: bool = False,
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """
         Evaluate model on multiple trajectories.
 
@@ -276,15 +281,16 @@ class MultiStepEvaluator:
         metrics["num_trajectories"] = int(all_predictions.shape[0])
 
         self.logger.info(
-            f"Trajectory evaluation complete: {metrics['num_trajectories']} trajectories, "
+            f"Trajectory evaluation complete: {metrics['num_trajectories']} "
+            "trajectories, "
             f"RMSE={metrics['rmse']:.4f}, MAE={metrics['mae']:.4f}"
         )
 
         return metrics
 
     def evaluate_direct_multistep(
-        self, dataset: tf.data.Dataset, num_batches: Optional[int] = None
-    ) -> Dict[str, float]:
+        self, dataset: tf.data.Dataset, num_batches: int | None = None
+    ) -> dict[str, float]:
         """
         Evaluate direct multi-step predictions.
 
@@ -302,16 +308,13 @@ class MultiStepEvaluator:
         """
         all_predictions = []
         all_ground_truths = []
-        batches_evaluated = 0
 
-        for batch_x, batch_y in dataset:
+        for batches_evaluated, (batch_x, batch_y) in enumerate(dataset, start=1):
             # Single forward pass predicts all forecast_horizon steps
             predictions = self.model(batch_x, training=False)
 
             all_predictions.append(predictions)
             all_ground_truths.append(batch_y)
-
-            batches_evaluated += 1
 
             if num_batches is not None and batches_evaluated >= num_batches:
                 break

@@ -3,36 +3,37 @@
 Unit tests for visualization module.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import numpy as np
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from visualization.plot_utils import (  # noqa: E402
+    create_2subplot_figure,
+    create_top_subplot_label,
+    detect_volume_feature,
+    format_datetime_axis,
+    generate_feature_colors,
+)
 from visualization.prediction_plots import (  # noqa: E402
-    plot_single_step_predictions,
-    plot_multi_step_trajectories,
-    plot_error_analysis,
-    plot_horizon_performance,
-    plot_prediction_intervals,
     compute_prediction_metrics,
     generate_autoregressive_predictions,
     plot_autoregressive_predictions,
+    plot_error_analysis,
+    plot_horizon_performance,
+    plot_multi_step_trajectories,
+    plot_prediction_intervals,
+    plot_single_step_predictions,
 )
 from visualization.report_generator import (  # noqa: E402
     PredictionReportGenerator,
     generate_prediction_report,
-)
-from visualization.plot_utils import (  # noqa: E402
-    detect_volume_feature,
-    create_2subplot_figure,
-    generate_feature_colors,
-    create_top_subplot_label,
-    format_datetime_axis,
 )
 
 
@@ -80,7 +81,8 @@ class TestPredictionPlots(unittest.TestCase):
         self.assertTrue(save_path.exists())
 
     def test_plot_single_step_3d_squeeze(self):
-        """Test single-step plot with 3D data (samples, 1, features) - should squeeze."""
+        """Test single-step plot with 3D data (samples, 1, features) - should
+        squeeze."""
         actual = np.random.randn(100, 1, 2)  # horizon=1
         predicted = actual + np.random.randn(100, 1, 2) * 0.1
 
@@ -226,7 +228,7 @@ class TestPredictionPlots(unittest.TestCase):
         self.assertIn("f2_rmse", metrics)
 
         # All metrics should be numeric
-        for key, value in metrics.items():
+        for _, value in metrics.items():
             self.assertIsInstance(value, (int, float))
 
     def test_compute_metrics_3d(self):
@@ -300,7 +302,7 @@ class TestReportGenerator(unittest.TestCase):
         self.assertTrue(Path(report_path).exists())
 
         # Check content
-        with open(report_path, "r") as f:
+        with open(report_path) as f:
             content = f.read()
 
         self.assertIn("test_exp", content)
@@ -328,7 +330,7 @@ class TestReportGenerator(unittest.TestCase):
         self.assertTrue(Path(report_path).exists())
 
         # Check content
-        with open(report_path, "r") as f:
+        with open(report_path) as f:
             content = f.read()
 
         self.assertIn("quick_test", content)
@@ -390,7 +392,8 @@ class TestShapeHandling(unittest.TestCase):
         self.assertIn("feature_0_mae", metrics)
 
     def test_shapes_3d_horizon_1(self):
-        """Test with 3D data (samples, 1, features) - should be treated as single-step."""
+        """Test with 3D data (samples, 1, features) - should be treated as
+        single-step."""
         actual = np.random.randn(100, 1, 2)
         predicted = actual + np.random.randn(100, 1, 2) * 0.1
 
@@ -645,13 +648,15 @@ class TestAutoregressive(unittest.TestCase):
 
 
 class TestDenormalization(unittest.TestCase):
-    """Test denormalization function creation - regression test for denormalization bugs."""
+    """Test denormalization function creation - regression test for denormalization
+    bugs."""
 
     def test_multi_granularity_pipeline_denormalization(self):
         """Test that denormalization works with MultiGranularityDataPipeline."""
         from visualization import create_denormalization_function
 
-        # Create mock pipeline with normalization_stats like MultiGranularityDataPipeline
+        # Create mock pipeline with normalization_stats like
+        # MultiGranularityDataPipeline
         class MockMultiGranPipeline:
             def __init__(self):
                 self.base_granularity = "1m"
@@ -703,7 +708,8 @@ class TestDenormalization(unittest.TestCase):
         np.testing.assert_array_almost_equal(denormalized, expected, decimal=4)
 
     def test_denormalization_values_not_normalized(self):
-        """REGRESSION TEST: Ensure denormalized values are NOT around zero (real prices, not normalized)."""
+        """REGRESSION TEST: Ensure denormalized values are NOT around zero (real prices,
+        not normalized)."""
         from visualization import create_denormalization_function
 
         # Create mock pipeline with realistic crypto price normalization stats
@@ -728,11 +734,13 @@ class TestDenormalization(unittest.TestCase):
 
         denormalized = denormalize_fn(normalized_predictions)
 
-        # CRITICAL REGRESSION CHECK: Denormalized values should be around the mean (2500), NOT around 0
+        # CRITICAL REGRESSION CHECK: Denormalized values should be around the mean
+        # (2500), NOT around 0
         self.assertGreater(
             np.mean(denormalized),
             2000,
-            "Denormalized values should be real prices (>2000), not normalized values (~0)",
+            "Denormalized values should be real prices (>2000), not normalized values "
+            "(~0)",
         )
         self.assertLess(
             np.mean(denormalized),

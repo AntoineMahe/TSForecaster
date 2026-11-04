@@ -6,28 +6,34 @@ Tests verify that all data sources (Synthetic, PostgreSQL, CSV) correctly
 implement the DataSource interface and provide consistent data formats.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
 from datetime import datetime
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import pandas as pd  # noqa: E402
-import numpy as np  # noqa: E402
 import h5py  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_sources import (  # noqa: E402
+    CSVDataSource,
+    DataSourceFactory,
+    HDF5DataSource,
     PostgresDataSource,
     SyntheticDataSource,
-    CSVDataSource,
-    HDF5DataSource,
-    DataSourceFactory,
 )
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
 
 
 class TestSyntheticDataSource(unittest.TestCase):

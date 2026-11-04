@@ -15,17 +15,19 @@ Usage in test files:
         print_test_summary()
 """
 
-import time
-import functools
+import contextlib
 import cProfile
+import functools
 import pstats
+import time
 from io import StringIO
-
 
 # Global configuration
 ENABLE_PROFILING = True  # Set to False to disable profiling overhead
 PROFILE_THRESHOLD = 0.5  # Profile tests slower than this (seconds)
-PERFORMANCE_REGRESSION_MULTIPLIER = 3.0  # Fail if test exceeds expected time by this factor
+PERFORMANCE_REGRESSION_MULTIPLIER = (
+    3.0  # Fail if test exceeds expected time by this factor
+)
 
 # Performance tracking
 test_timings = {}
@@ -49,6 +51,7 @@ def timed_test(expected_time=None):
         def test_other(self):
             ...
     """
+
     def decorator(func):
         @functools.wraps(func)
         def wrapper(self):
@@ -73,10 +76,9 @@ def timed_test(expected_time=None):
             elapsed = time.perf_counter() - start
 
             if ENABLE_PROFILING and profiler is not None:
-                try:
+                # Ignore errors during disable
+                with contextlib.suppress(Exception):
                     profiler.disable()
-                except:
-                    pass  # Ignore errors during disable
 
             # Store timing
             test_timings[test_name] = elapsed
@@ -89,31 +91,41 @@ def timed_test(expected_time=None):
                         f"Performance regression detected!\n"
                         f"  Expected: ~{expected_time:.4f}s\n"
                         f"  Actual: {elapsed:.4f}s\n"
-                        f"  Threshold: {max_allowed:.4f}s ({PERFORMANCE_REGRESSION_MULTIPLIER}x)\n"
-                        f"  Exceeded by: {(elapsed/expected_time):.2f}x"
+                        f"  Threshold: {max_allowed:.4f}s "
+                        f"({PERFORMANCE_REGRESSION_MULTIPLIER}x)\n"
+                        f"  Exceeded by: {(elapsed / expected_time):.2f}x"
                     )
 
             # Print timing with visual indicator
             status = "⚡" if elapsed < 0.1 else "⏱️" if elapsed < 1.0 else "🐌"
-            expected_str = f" (expected ~{expected_time:.4f}s)" if expected_time is not None else ""
+            expected_str = (
+                f" (expected ~{expected_time:.4f}s)"
+                if expected_time is not None
+                else ""
+            )
             print(f"  {status} {test_name}: {elapsed:.4f}s{expected_str}")
 
             # Print profiling if test was slow
-            if ENABLE_PROFILING and profiler is not None and elapsed > PROFILE_THRESHOLD:
-                print(f"    ⚠️  Slow test detected! Profiling details:")
+            if (
+                ENABLE_PROFILING
+                and profiler is not None
+                and elapsed > PROFILE_THRESHOLD
+            ):
+                print("    ⚠️  Slow test detected! Profiling details:")
                 s = StringIO()
                 ps = pstats.Stats(profiler, stream=s)
                 ps.strip_dirs()
-                ps.sort_stats('cumulative')
+                ps.sort_stats("cumulative")
                 ps.print_stats(10)  # Top 10 functions
 
                 # Print first 15 lines of profiling output
-                lines = s.getvalue().split('\n')
+                lines = s.getvalue().split("\n")
                 for line in lines[:15]:
                     if line.strip():
                         print(f"    {line}")
 
             return result
+
         return wrapper
 
     # Handle both @timed_test and @timed_test() syntax
@@ -164,11 +176,11 @@ def print_test_summary():
 
         # Statistics
         times = list(test_timings.values())
-        print(f"\nStatistics:")
+        print("\nStatistics:")
         print(f"  Fastest: {min(times):.4f}s")
         print(f"  Slowest: {max(times):.4f}s")
-        print(f"  Average: {sum(times)/len(times):.4f}s")
-        print(f"  Median:  {sorted(times)[len(times)//2]:.4f}s")
+        print(f"  Average: {sum(times) / len(times):.4f}s")
+        print(f"  Median:  {sorted(times)[len(times) // 2]:.4f}s")
 
         # Performance warnings
         slow_tests = [name for name, t in test_timings.items() if t > 1.0]

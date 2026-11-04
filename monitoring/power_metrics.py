@@ -13,12 +13,12 @@ Metrics are exposed via Prometheus for Grafana visualization.
 """
 
 import logging
-import time
 import subprocess
 import threading
-from typing import Dict, Optional, List
+import time
+
 import psutil
-from prometheus_client import Gauge, Counter, CollectorRegistry, push_to_gateway
+from prometheus_client import CollectorRegistry, Counter, Gauge, push_to_gateway
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class PowerMetrics:
         model_type: str = "unknown",
         product: str = "unknown",
         update_interval: float = 1.0,
-        pushgateway_url: str = "pushgateway:9091"
+        pushgateway_url: str = "pushgateway:9091",
     ):
         """
         Initialize power metrics.
@@ -69,9 +69,9 @@ class PowerMetrics:
 
         # Common labels
         self.labels = {
-            'experiment': experiment_name,
-            'model': model_type,
-            'product': product
+            "experiment": experiment_name,
+            "model": model_type,
+            "product": product,
         }
 
         # Monitoring thread control
@@ -82,96 +82,96 @@ class PowerMetrics:
 
         # GPU power metrics (per GPU)
         self.gpu_power_watts = Gauge(
-            'tsforecaster_gpu_power_watts',
-            'Current GPU power consumption in watts',
-            labelnames=['experiment', 'model', 'product', 'gpu_id'],
-            registry=self.registry
+            "tsforecaster_gpu_power_watts",
+            "Current GPU power consumption in watts",
+            labelnames=["experiment", "model", "product", "gpu_id"],
+            registry=self.registry,
         )
 
         self.gpu_utilization_percent = Gauge(
-            'tsforecaster_gpu_utilization_percent',
-            'GPU utilization percentage',
-            labelnames=['experiment', 'model', 'product', 'gpu_id'],
-            registry=self.registry
+            "tsforecaster_gpu_utilization_percent",
+            "GPU utilization percentage",
+            labelnames=["experiment", "model", "product", "gpu_id"],
+            registry=self.registry,
         )
 
         self.gpu_memory_used_mb = Gauge(
-            'tsforecaster_gpu_memory_used_mb',
-            'GPU memory used in megabytes',
-            labelnames=['experiment', 'model', 'product', 'gpu_id'],
-            registry=self.registry
+            "tsforecaster_gpu_memory_used_mb",
+            "GPU memory used in megabytes",
+            labelnames=["experiment", "model", "product", "gpu_id"],
+            registry=self.registry,
         )
 
         self.gpu_memory_total_mb = Gauge(
-            'tsforecaster_gpu_memory_total_mb',
-            'Total GPU memory in megabytes',
-            labelnames=['experiment', 'model', 'product', 'gpu_id'],
-            registry=self.registry
+            "tsforecaster_gpu_memory_total_mb",
+            "Total GPU memory in megabytes",
+            labelnames=["experiment", "model", "product", "gpu_id"],
+            registry=self.registry,
         )
 
         self.gpu_temperature_celsius = Gauge(
-            'tsforecaster_gpu_temperature_celsius',
-            'GPU temperature in Celsius',
-            labelnames=['experiment', 'model', 'product', 'gpu_id'],
-            registry=self.registry
+            "tsforecaster_gpu_temperature_celsius",
+            "GPU temperature in Celsius",
+            labelnames=["experiment", "model", "product", "gpu_id"],
+            registry=self.registry,
         )
 
         # CPU power metrics
         self.cpu_utilization_percent = Gauge(
-            'tsforecaster_cpu_utilization_percent',
-            'CPU utilization percentage per core',
-            labelnames=['experiment', 'model', 'product', 'core_id'],
-            registry=self.registry
+            "tsforecaster_cpu_utilization_percent",
+            "CPU utilization percentage per core",
+            labelnames=["experiment", "model", "product", "core_id"],
+            registry=self.registry,
         )
 
         self.cpu_power_watts = Gauge(
-            'tsforecaster_cpu_power_watts',
-            'Estimated CPU power consumption in watts',
+            "tsforecaster_cpu_power_watts",
+            "Estimated CPU power consumption in watts",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         # Aggregate power metrics
         self.total_power_watts = Gauge(
-            'tsforecaster_total_power_watts',
-            'Total system power consumption estimate (GPU + CPU)',
+            "tsforecaster_total_power_watts",
+            "Total system power consumption estimate (GPU + CPU)",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         self.cumulative_energy_kwh = Gauge(
-            'tsforecaster_cumulative_energy_kwh',
-            'Cumulative energy consumed since monitoring started (kWh)',
+            "tsforecaster_cumulative_energy_kwh",
+            "Cumulative energy consumed since monitoring started (kWh)",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         self.cumulative_energy_joules = Counter(
-            'tsforecaster_cumulative_energy_joules_total',
-            'Cumulative energy consumed in joules (total)',
+            "tsforecaster_cumulative_energy_joules_total",
+            "Cumulative energy consumed in joules (total)",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         # Power efficiency metric
         self.power_efficiency_samples_per_joule = Gauge(
-            'tsforecaster_power_efficiency_samples_per_joule',
-            'Power efficiency in samples processed per joule',
+            "tsforecaster_power_efficiency_samples_per_joule",
+            "Power efficiency in samples processed per joule",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         # Sample throughput (for efficiency calculation)
         self.total_samples_processed = Counter(
-            'tsforecaster_total_samples_processed',
-            'Total samples processed during training',
+            "tsforecaster_total_samples_processed",
+            "Total samples processed during training",
             labelnames=list(self.labels.keys()),
-            registry=self.registry
+            registry=self.registry,
         )
 
         logger.info(f"Power metrics initialized for experiment: {experiment_name}")
 
-    def _get_gpu_metrics(self) -> Dict[str, Dict]:
+    def _get_gpu_metrics(self) -> dict[str, dict]:
         """
         Get GPU metrics using nvidia-smi.
 
@@ -191,13 +191,13 @@ class PowerMetrics:
         try:
             result = subprocess.run(
                 [
-                    'nvidia-smi',
-                    '--query-gpu=index,power.draw,utilization.gpu,memory.used,memory.total,temperature.gpu',
-                    '--format=csv,noheader,nounits'
+                    "nvidia-smi",
+                    "--query-gpu=index,power.draw,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                    "--format=csv,noheader,nounits",
                 ],
                 capture_output=True,
                 text=True,
-                timeout=5
+                timeout=5,
             )
 
             if result.returncode != 0:
@@ -205,20 +205,24 @@ class PowerMetrics:
                 return {}
 
             metrics = {}
-            for line in result.stdout.strip().split('\n'):
+            for line in result.stdout.strip().split("\n"):
                 if not line:
                     continue
 
                 try:
-                    parts = [p.strip() for p in line.split(',')]
+                    parts = [p.strip() for p in line.split(",")]
                     gpu_id = parts[0]
 
                     metrics[gpu_id] = {
-                        'power_watts': float(parts[1]) if parts[1] != '[N/A]' else 0.0,
-                        'utilization': float(parts[2]) if parts[2] != '[N/A]' else 0.0,
-                        'memory_used_mb': float(parts[3]) if parts[3] != '[N/A]' else 0.0,
-                        'memory_total_mb': float(parts[4]) if parts[4] != '[N/A]' else 0.0,
-                        'temperature': float(parts[5]) if parts[5] != '[N/A]' else 0.0
+                        "power_watts": float(parts[1]) if parts[1] != "[N/A]" else 0.0,
+                        "utilization": float(parts[2]) if parts[2] != "[N/A]" else 0.0,
+                        "memory_used_mb": float(parts[3])
+                        if parts[3] != "[N/A]"
+                        else 0.0,
+                        "memory_total_mb": float(parts[4])
+                        if parts[4] != "[N/A]"
+                        else 0.0,
+                        "temperature": float(parts[5]) if parts[5] != "[N/A]" else 0.0,
                     }
                 except (ValueError, IndexError) as e:
                     logger.debug(f"Error parsing GPU line '{line}': {e}")
@@ -236,7 +240,7 @@ class PowerMetrics:
             logger.warning(f"Failed to get GPU metrics: {e}")
             return {}
 
-    def _get_cpu_metrics(self) -> Dict:
+    def _get_cpu_metrics(self) -> dict:
         """
         Get CPU metrics using psutil.
 
@@ -262,17 +266,17 @@ class PowerMetrics:
             estimated_power = (avg_util / 100.0) * estimated_tdp
 
             return {
-                'per_core_utilization': per_core,
-                'avg_utilization': avg_util,
-                'power_watts': estimated_power
+                "per_core_utilization": per_core,
+                "avg_utilization": avg_util,
+                "power_watts": estimated_power,
             }
 
         except Exception as e:
             logger.warning(f"Failed to get CPU metrics: {e}")
             return {
-                'per_core_utilization': [],
-                'avg_utilization': 0.0,
-                'power_watts': 0.0
+                "per_core_utilization": [],
+                "avg_utilization": 0.0,
+                "power_watts": 0.0,
             }
 
     def _monitoring_loop(self):
@@ -290,27 +294,37 @@ class PowerMetrics:
                 total_gpu_power = 0.0
 
                 for gpu_id, metrics in gpu_metrics.items():
-                    labels = {**self.labels, 'gpu_id': gpu_id}
+                    labels = {**self.labels, "gpu_id": gpu_id}
 
-                    self.gpu_power_watts.labels(**labels).set(metrics['power_watts'])
-                    self.gpu_utilization_percent.labels(**labels).set(metrics['utilization'])
-                    self.gpu_memory_used_mb.labels(**labels).set(metrics['memory_used_mb'])
-                    self.gpu_memory_total_mb.labels(**labels).set(metrics['memory_total_mb'])
-                    self.gpu_temperature_celsius.labels(**labels).set(metrics['temperature'])
+                    self.gpu_power_watts.labels(**labels).set(metrics["power_watts"])
+                    self.gpu_utilization_percent.labels(**labels).set(
+                        metrics["utilization"]
+                    )
+                    self.gpu_memory_used_mb.labels(**labels).set(
+                        metrics["memory_used_mb"]
+                    )
+                    self.gpu_memory_total_mb.labels(**labels).set(
+                        metrics["memory_total_mb"]
+                    )
+                    self.gpu_temperature_celsius.labels(**labels).set(
+                        metrics["temperature"]
+                    )
 
-                    total_gpu_power += metrics['power_watts']
+                    total_gpu_power += metrics["power_watts"]
 
                 # Collect CPU metrics
                 cpu_metrics = self._get_cpu_metrics()
 
-                for core_id, util in enumerate(cpu_metrics['per_core_utilization']):
-                    labels = {**self.labels, 'core_id': str(core_id)}
+                for core_id, util in enumerate(cpu_metrics["per_core_utilization"]):
+                    labels = {**self.labels, "core_id": str(core_id)}
                     self.cpu_utilization_percent.labels(**labels).set(util)
 
-                self.cpu_power_watts.labels(**self.labels).set(cpu_metrics['power_watts'])
+                self.cpu_power_watts.labels(**self.labels).set(
+                    cpu_metrics["power_watts"]
+                )
 
                 # Calculate total power
-                total_power = total_gpu_power + cpu_metrics['power_watts']
+                total_power = total_gpu_power + cpu_metrics["power_watts"]
                 self.total_power_watts.labels(**self.labels).set(total_power)
 
                 # Update cumulative energy (power × time)
@@ -348,7 +362,7 @@ class PowerMetrics:
         self.monitor_thread = threading.Thread(
             target=self._monitoring_loop,
             daemon=True,
-            name=f"PowerMonitor-{self.experiment_name}"
+            name=f"PowerMonitor-{self.experiment_name}",
         )
         self.monitor_thread.start()
 
@@ -377,9 +391,9 @@ class PowerMetrics:
         try:
             push_to_gateway(
                 self.pushgateway_url,
-                job='tsforecaster_power',
+                job="tsforecaster_power",
                 registry=self.registry,
-                grouping_key=self.labels
+                grouping_key=self.labels,
             )
             logger.debug(f"Pushed power metrics to {self.pushgateway_url}")
         except Exception as e:
@@ -398,9 +412,11 @@ class PowerMetrics:
         total_samples = self.total_samples_processed.labels(**self.labels)._value.get()
         if self.cumulative_joules > 0:
             efficiency = total_samples / self.cumulative_joules
-            self.power_efficiency_samples_per_joule.labels(**self.labels).set(efficiency)
+            self.power_efficiency_samples_per_joule.labels(**self.labels).set(
+                efficiency
+            )
 
-    def get_power_report(self) -> Dict:
+    def get_power_report(self) -> dict:
         """
         Generate a power consumption report.
 
@@ -413,11 +429,14 @@ class PowerMetrics:
         # Get current GPU metrics
         gpu_metrics = self._get_gpu_metrics()
         gpu_stats = {
-            'num_gpus': len(gpu_metrics),
-            'avg_power_watts': sum(m['power_watts'] for m in gpu_metrics.values()) / max(len(gpu_metrics), 1),
-            'total_power_watts': sum(m['power_watts'] for m in gpu_metrics.values()),
-            'avg_utilization': sum(m['utilization'] for m in gpu_metrics.values()) / max(len(gpu_metrics), 1),
-            'avg_temperature': sum(m['temperature'] for m in gpu_metrics.values()) / max(len(gpu_metrics), 1)
+            "num_gpus": len(gpu_metrics),
+            "avg_power_watts": sum(m["power_watts"] for m in gpu_metrics.values())
+            / max(len(gpu_metrics), 1),
+            "total_power_watts": sum(m["power_watts"] for m in gpu_metrics.values()),
+            "avg_utilization": sum(m["utilization"] for m in gpu_metrics.values())
+            / max(len(gpu_metrics), 1),
+            "avg_temperature": sum(m["temperature"] for m in gpu_metrics.values())
+            / max(len(gpu_metrics), 1),
         }
 
         # Get current CPU metrics
@@ -425,33 +444,41 @@ class PowerMetrics:
 
         # Calculate totals
         cumulative_kwh = self.cumulative_joules / 3_600_000
-        avg_power_watts = (self.cumulative_joules / duration_seconds) if duration_seconds > 0 else 0.0
+        avg_power_watts = (
+            (self.cumulative_joules / duration_seconds) if duration_seconds > 0 else 0.0
+        )
 
         # Get total samples (if tracked)
         try:
-            total_samples = self.total_samples_processed.labels(**self.labels)._value.get()
-        except:
+            total_samples = self.total_samples_processed.labels(
+                **self.labels
+            )._value.get()
+        except Exception:
             total_samples = 0
 
-        efficiency = total_samples / self.cumulative_joules if self.cumulative_joules > 0 else 0.0
+        efficiency = (
+            total_samples / self.cumulative_joules
+            if self.cumulative_joules > 0
+            else 0.0
+        )
 
         return {
-            'experiment': self.experiment_name,
-            'duration_hours': duration_hours,
-            'duration_seconds': duration_seconds,
-            'cumulative_energy_kwh': cumulative_kwh,
-            'cumulative_energy_joules': self.cumulative_joules,
-            'avg_power_watts': avg_power_watts,
-            'gpu': gpu_stats,
-            'cpu': {
-                'avg_utilization': cpu_metrics['avg_utilization'],
-                'power_watts': cpu_metrics['power_watts']
+            "experiment": self.experiment_name,
+            "duration_hours": duration_hours,
+            "duration_seconds": duration_seconds,
+            "cumulative_energy_kwh": cumulative_kwh,
+            "cumulative_energy_joules": self.cumulative_joules,
+            "avg_power_watts": avg_power_watts,
+            "gpu": gpu_stats,
+            "cpu": {
+                "avg_utilization": cpu_metrics["avg_utilization"],
+                "power_watts": cpu_metrics["power_watts"],
             },
-            'efficiency': {
-                'samples_per_joule': efficiency,
-                'joules_per_sample': 1.0 / efficiency if efficiency > 0 else 0.0,
-                'total_samples': total_samples
-            }
+            "efficiency": {
+                "samples_per_joule": efficiency,
+                "joules_per_sample": 1.0 / efficiency if efficiency > 0 else 0.0,
+                "total_samples": total_samples,
+            },
         }
 
     def print_power_report(self):
@@ -461,7 +488,10 @@ class PowerMetrics:
         print("\n" + "=" * 70)
         print(f"Power Consumption Report: {report['experiment']}")
         print("=" * 70)
-        print(f"Duration: {report['duration_hours']:.2f} hours ({report['duration_seconds']:.1f}s)")
+        print(
+            f"Duration: {report['duration_hours']:.2f} hours "
+            f"({report['duration_seconds']:.1f}s)"
+        )
         print()
         print("GPU Metrics:")
         print(f"  Number of GPUs: {report['gpu']['num_gpus']}")
@@ -478,7 +508,7 @@ class PowerMetrics:
         print(f"  Cumulative: {report['cumulative_energy_kwh']:.4f} kWh")
         print(f"  Average power: {report['avg_power_watts']:.1f} W")
         print()
-        if report['efficiency']['total_samples'] > 0:
+        if report["efficiency"]["total_samples"] > 0:
             print("Efficiency:")
             print(f"  Samples processed: {report['efficiency']['total_samples']:,}")
             print(f"  Samples/joule: {report['efficiency']['samples_per_joule']:.2f}")

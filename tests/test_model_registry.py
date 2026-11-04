@@ -11,24 +11,19 @@ Tests:
 - Production version queries
 """
 
-import sys
-import unittest
-import tempfile
-import shutil
 import json
-from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
 from datetime import datetime
+from pathlib import Path
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from model_registry import (
-    ModelRegistry,
-    ModelMetadata,
-    ModelMetrics,
-    DeploymentStage
-)
-from tests.test_utils import timed_test, print_test_summary, start_test_suite
+from model_registry import DeploymentStage, ModelMetadata, ModelMetrics, ModelRegistry
+from tests.test_utils import print_test_summary, start_test_suite, timed_test
 
 
 class TestModelRegistry(unittest.TestCase):
@@ -54,7 +49,9 @@ class TestModelRegistry(unittest.TestCase):
         """Clean up test fixtures."""
         shutil.rmtree(self.test_dir)
 
-    def _create_test_checkpoint(self, exp_name: str, model_type: str, hidden_units: list):
+    def _create_test_checkpoint(
+        self, exp_name: str, model_type: str, hidden_units: list
+    ):
         """Create a test checkpoint directory with config.json."""
         exp_dir = self.checkpoint_dir / exp_name
         exp_dir.mkdir(parents=True, exist_ok=True)
@@ -63,21 +60,14 @@ class TestModelRegistry(unittest.TestCase):
             "model": {
                 "model_type": model_type,
                 "hidden_units": hidden_units,
-                "dropout": 0.1
+                "dropout": 0.1,
             },
-            "training": {
-                "epochs": 10,
-                "batch_size": 32
-            },
-            "data": {
-                "product": "test",
-                "sequence_length": 10,
-                "forecast_horizon": 1
-            }
+            "training": {"epochs": 10, "batch_size": 32},
+            "data": {"product": "test", "sequence_length": 10, "forecast_horizon": 1},
         }
 
         config_path = exp_dir / "config.json"
-        with open(config_path, 'w') as f:
+        with open(config_path, "w") as f:
             json.dump(config, f)
 
     @timed_test(expected_time=0.001)
@@ -93,11 +83,7 @@ class TestModelRegistry(unittest.TestCase):
     @timed_test(expected_time=0.005)
     def test_model_registration(self):
         """Test registering a new model."""
-        metrics = ModelMetrics(
-            train_loss=0.123,
-            val_loss=0.145,
-            val_mae=0.089
-        )
+        metrics = ModelMetrics(train_loss=0.123, val_loss=0.145, val_mae=0.089)
 
         metadata = self.registry.register_model(
             model_name="test_model",
@@ -107,7 +93,7 @@ class TestModelRegistry(unittest.TestCase):
             metrics=metrics,
             tags=["baseline", "test"],
             notes="Test model registration",
-            stage=DeploymentStage.DEVELOPMENT
+            stage=DeploymentStage.DEVELOPMENT,
         )
 
         # Check metadata
@@ -120,10 +106,9 @@ class TestModelRegistry(unittest.TestCase):
         self.assertIn("baseline", metadata.tags)
 
         # Check it's in the index
-        self.assertIn("test_model", self.registry.index['models'])
+        self.assertIn("test_model", self.registry.index["models"])
         self.assertEqual(
-            self.registry.index['models']['test_model']['latest_version'],
-            1
+            self.registry.index["models"]["test_model"]["latest_version"], 1
         )
 
     @timed_test(expected_time=0.01)
@@ -137,7 +122,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
         self.assertEqual(metadata_v1.version, 1)
 
@@ -147,7 +132,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v2",
             checkpoint_path=self.checkpoint_dir / "exp_v2",
             config_path=self.checkpoint_dir / "exp_v2" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
         self.assertEqual(metadata_v2.version, 2)
 
@@ -157,28 +142,25 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v3",
             checkpoint_path=self.checkpoint_dir / "exp_v3",
             config_path=self.checkpoint_dir / "exp_v3" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
         self.assertEqual(metadata_v3.version, 3)
 
         # Check latest version
         self.assertEqual(
-            self.registry.index['models']['versioned_model']['latest_version'],
-            3
+            self.registry.index["models"]["versioned_model"]["latest_version"], 3
         )
 
     @timed_test(expected_time=0.005)
     def test_get_version(self):
         """Test retrieving specific versions."""
-        metrics = ModelMetrics(train_loss=0.1, val_loss=0.1)
-
         # Register two versions
         self.registry.register_model(
             model_name="retrieval_test",
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=ModelMetrics(train_loss=0.15, val_loss=0.18)
+            metrics=ModelMetrics(train_loss=0.15, val_loss=0.18),
         )
 
         self.registry.register_model(
@@ -186,7 +168,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v2",
             checkpoint_path=self.checkpoint_dir / "exp_v2",
             config_path=self.checkpoint_dir / "exp_v2" / "config.json",
-            metrics=ModelMetrics(train_loss=0.12, val_loss=0.14)
+            metrics=ModelMetrics(train_loss=0.12, val_loss=0.14),
         )
 
         # Get v1
@@ -218,7 +200,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
 
         self.registry.register_model(
@@ -226,7 +208,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v2",
             checkpoint_path=self.checkpoint_dir / "exp_v2",
             config_path=self.checkpoint_dir / "exp_v2" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
 
         models = self.registry.list_models()
@@ -240,13 +222,13 @@ class TestModelRegistry(unittest.TestCase):
         metrics = ModelMetrics(train_loss=0.1, val_loss=0.1)
 
         # Register 3 versions
-        for i, exp in enumerate(["exp_v1", "exp_v2", "exp_v3"], 1):
+        for _, exp in enumerate(["exp_v1", "exp_v2", "exp_v3"], 1):
             self.registry.register_model(
                 model_name="version_test",
                 experiment_name=exp,
                 checkpoint_path=self.checkpoint_dir / exp,
                 config_path=self.checkpoint_dir / exp / "config.json",
-                metrics=metrics
+                metrics=metrics,
             )
 
         versions = self.registry.list_versions("version_test")
@@ -264,7 +246,7 @@ class TestModelRegistry(unittest.TestCase):
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
             metrics=metrics,
-            stage=DeploymentStage.DEVELOPMENT
+            stage=DeploymentStage.DEVELOPMENT,
         )
 
         self.assertEqual(metadata.stage, DeploymentStage.DEVELOPMENT)
@@ -276,7 +258,7 @@ class TestModelRegistry(unittest.TestCase):
         self.assertEqual(metadata.stage, DeploymentStage.STAGING)
 
         # Check index updated
-        stages = self.registry.index['models']['promotion_test']['stages']
+        stages = self.registry.index["models"]["promotion_test"]["stages"]
         self.assertIn(1, stages[DeploymentStage.STAGING.value])
         self.assertNotIn(1, stages[DeploymentStage.DEVELOPMENT.value])
 
@@ -298,14 +280,14 @@ class TestModelRegistry(unittest.TestCase):
         metrics = ModelMetrics(train_loss=0.1, val_loss=0.1)
 
         # Register 3 versions
-        for i, exp in enumerate(["exp_v1", "exp_v2", "exp_v3"], 1):
+        for _, exp in enumerate(["exp_v1", "exp_v2", "exp_v3"], 1):
             self.registry.register_model(
                 model_name="prod_test",
                 experiment_name=exp,
                 checkpoint_path=self.checkpoint_dir / exp,
                 config_path=self.checkpoint_dir / exp / "config.json",
                 metrics=metrics,
-                stage=DeploymentStage.DEVELOPMENT
+                stage=DeploymentStage.DEVELOPMENT,
             )
 
         # Initially no production versions
@@ -334,7 +316,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
 
         # Initial weight should be 0
@@ -359,52 +341,41 @@ class TestModelRegistry(unittest.TestCase):
     def test_compare_versions(self):
         """Test comparing multiple versions."""
         # Register 3 versions with different metrics
-        for i, (exp, val_loss) in enumerate([
-            ("exp_v1", 0.150),
-            ("exp_v2", 0.120),
-            ("exp_v3", 0.135)
-        ], 1):
+        for i, (exp, val_loss) in enumerate(
+            [("exp_v1", 0.150), ("exp_v2", 0.120), ("exp_v3", 0.135)], 1
+        ):
             self.registry.register_model(
                 model_name="compare_test",
                 experiment_name=exp,
                 checkpoint_path=self.checkpoint_dir / exp,
                 config_path=self.checkpoint_dir / exp / "config.json",
                 metrics=ModelMetrics(train_loss=0.1, val_loss=val_loss),
-                tags=[f"version_{i}"]
+                tags=[f"version_{i}"],
             )
 
         # Compare all versions
         comparison = self.registry.compare_versions("compare_test", [1, 2, 3])
 
-        self.assertEqual(comparison['model_name'], "compare_test")
-        self.assertEqual(len(comparison['versions']), 3)
+        self.assertEqual(comparison["model_name"], "compare_test")
+        self.assertEqual(len(comparison["versions"]), 3)
 
         # Check metrics are present
         for version_key in ["v1", "v2", "v3"]:
-            self.assertIn(version_key, comparison['versions'])
-            version_data = comparison['versions'][version_key]
-            self.assertIn('metrics', version_data)
-            self.assertIn('val_loss', version_data['metrics'])
-            self.assertIn('tags', version_data)
+            self.assertIn(version_key, comparison["versions"])
+            version_data = comparison["versions"][version_key]
+            self.assertIn("metrics", version_data)
+            self.assertIn("val_loss", version_data["metrics"])
+            self.assertIn("tags", version_data)
 
         # Verify specific values
-        self.assertEqual(
-            comparison['versions']['v1']['metrics']['val_loss'],
-            0.150
-        )
-        self.assertEqual(
-            comparison['versions']['v2']['metrics']['val_loss'],
-            0.120
-        )
+        self.assertEqual(comparison["versions"]["v1"]["metrics"]["val_loss"], 0.150)
+        self.assertEqual(comparison["versions"]["v2"]["metrics"]["val_loss"], 0.120)
 
     @timed_test(expected_time=0.01)
     def test_metadata_persistence(self):
         """Test that metadata persists correctly."""
         metrics = ModelMetrics(
-            train_loss=0.123,
-            val_loss=0.145,
-            test_loss=0.156,
-            val_mae=0.089
+            train_loss=0.123, val_loss=0.145, test_loss=0.156, val_mae=0.089
         )
 
         # Register model
@@ -415,7 +386,7 @@ class TestModelRegistry(unittest.TestCase):
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
             metrics=metrics,
             tags=["test", "persistence"],
-            notes="Testing metadata persistence"
+            notes="Testing metadata persistence",
         )
 
         # Create new registry instance (simulates restart)
@@ -446,7 +417,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
 
         original_updated_at = metadata.updated_at
@@ -471,11 +442,7 @@ class TestModelRegistry(unittest.TestCase):
         metrics = ModelMetrics(
             train_loss=0.1,
             val_loss=0.1,
-            custom_metrics={
-                "rmse": 0.234,
-                "mape": 5.67,
-                "r2_score": 0.85
-            }
+            custom_metrics={"rmse": 0.234, "mape": 5.67, "r2_score": 0.85},
         )
 
         metadata = self.registry.register_model(
@@ -483,7 +450,7 @@ class TestModelRegistry(unittest.TestCase):
             experiment_name="exp_v1",
             checkpoint_path=self.checkpoint_dir / "exp_v1",
             config_path=self.checkpoint_dir / "exp_v1" / "config.json",
-            metrics=metrics
+            metrics=metrics,
         )
 
         # Verify custom metrics stored
@@ -504,20 +471,20 @@ class TestModelRegistry(unittest.TestCase):
         for i in range(3):
             self.registry.register_model(
                 model_name="model_a",
-                experiment_name=f"exp_v{i+1}",
-                checkpoint_path=self.checkpoint_dir / f"exp_v{i+1}",
-                config_path=self.checkpoint_dir / f"exp_v{i+1}" / "config.json",
-                metrics=metrics
+                experiment_name=f"exp_v{i + 1}",
+                checkpoint_path=self.checkpoint_dir / f"exp_v{i + 1}",
+                config_path=self.checkpoint_dir / f"exp_v{i + 1}" / "config.json",
+                metrics=metrics,
             )
 
         # Register versions for model B
         for i in range(2):
             self.registry.register_model(
                 model_name="model_b",
-                experiment_name=f"exp_v{i+1}",
-                checkpoint_path=self.checkpoint_dir / f"exp_v{i+1}",
-                config_path=self.checkpoint_dir / f"exp_v{i+1}" / "config.json",
-                metrics=metrics
+                experiment_name=f"exp_v{i + 1}",
+                checkpoint_path=self.checkpoint_dir / f"exp_v{i + 1}",
+                config_path=self.checkpoint_dir / f"exp_v{i + 1}" / "config.json",
+                metrics=metrics,
             )
 
         # Verify isolation
@@ -525,14 +492,8 @@ class TestModelRegistry(unittest.TestCase):
         self.assertEqual(len(self.registry.list_versions("model_b")), 2)
 
         # Verify version numbers are independent
-        self.assertEqual(
-            self.registry.index['models']['model_a']['latest_version'],
-            3
-        )
-        self.assertEqual(
-            self.registry.index['models']['model_b']['latest_version'],
-            2
-        )
+        self.assertEqual(self.registry.index["models"]["model_a"]["latest_version"], 3)
+        self.assertEqual(self.registry.index["models"]["model_b"]["latest_version"], 2)
 
 
 class TestModelMetadata(unittest.TestCase):
@@ -553,7 +514,7 @@ class TestModelMetadata(unittest.TestCase):
             architecture={"hidden_units": [32, 16]},
             training_config={"epochs": 10},
             data_config={"sequence_length": 10},
-            metrics=metrics
+            metrics=metrics,
         )
 
         self.assertEqual(metadata.model_name, "test")
@@ -576,7 +537,7 @@ class TestModelMetadata(unittest.TestCase):
             architecture={},
             training_config={},
             data_config={},
-            metrics=metrics
+            metrics=metrics,
         )
 
         self.assertIsNotNone(metadata.created_at)
@@ -599,7 +560,7 @@ class TestModelMetrics(unittest.TestCase):
             test_loss=0.156,
             train_mae=0.087,
             val_mae=0.089,
-            test_mae=0.092
+            test_mae=0.092,
         )
 
         self.assertEqual(metrics.train_loss, 0.123)
@@ -610,10 +571,7 @@ class TestModelMetrics(unittest.TestCase):
     @timed_test(expected_time=0.0001)
     def test_optional_metrics(self):
         """Test that test metrics are optional."""
-        metrics = ModelMetrics(
-            train_loss=0.123,
-            val_loss=0.145
-        )
+        metrics = ModelMetrics(train_loss=0.123, val_loss=0.145)
 
         self.assertIsNone(metrics.test_loss)
         self.assertIsNone(metrics.train_mae)

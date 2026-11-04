@@ -7,17 +7,18 @@ Provides model versioning, metadata tracking, deployment stages, and A/B testing
 
 import json
 import logging
-from pathlib import Path
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, field, asdict
 from enum import Enum
+from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
 class DeploymentStage(str, Enum):
     """Model deployment stages."""
+
     DEVELOPMENT = "development"
     STAGING = "staging"
     PRODUCTION = "production"
@@ -27,15 +28,16 @@ class DeploymentStage(str, Enum):
 @dataclass
 class ModelMetrics:
     """Model performance metrics."""
+
     train_loss: float
     val_loss: float
-    test_loss: Optional[float] = None
-    train_mae: Optional[float] = None
-    val_mae: Optional[float] = None
-    test_mae: Optional[float] = None
+    test_loss: float | None = None
+    train_mae: float | None = None
+    val_mae: float | None = None
+    test_mae: float | None = None
 
     # Additional metrics
-    custom_metrics: Dict[str, float] = field(default_factory=dict)
+    custom_metrics: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -53,11 +55,11 @@ class ModelMetadata:
 
     # Model info
     model_type: str
-    architecture: Dict[str, Any]
+    architecture: dict[str, Any]
 
     # Training info
-    training_config: Dict[str, Any]
-    data_config: Dict[str, Any]
+    training_config: dict[str, Any]
+    data_config: dict[str, Any]
 
     # Performance
     metrics: ModelMetrics
@@ -70,7 +72,7 @@ class ModelMetadata:
     updated_at: str = field(default_factory=lambda: datetime.now().isoformat())
 
     # Tags and notes
-    tags: List[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
     notes: str = ""
 
     # A/B testing
@@ -107,18 +109,18 @@ class ModelRegistry:
     def _load_index(self):
         """Load or create registry index."""
         if self.index_file.exists():
-            with open(self.index_file, 'r') as f:
+            with open(self.index_file) as f:
                 self.index = json.load(f)
         else:
             self.index = {
                 "models": {},  # {model_name: {latest_version, stages, ...}}
-                "created_at": datetime.now().isoformat()
+                "created_at": datetime.now().isoformat(),
             }
             self._save_index()
 
     def _save_index(self):
         """Save registry index."""
-        with open(self.index_file, 'w') as f:
+        with open(self.index_file, "w") as f:
             json.dump(self.index, f, indent=2)
 
     def register_model(
@@ -128,9 +130,9 @@ class ModelRegistry:
         checkpoint_path: Path,
         config_path: Path,
         metrics: ModelMetrics,
-        tags: Optional[List[str]] = None,
+        tags: list[str] | None = None,
         notes: str = "",
-        stage: DeploymentStage = DeploymentStage.DEVELOPMENT
+        stage: DeploymentStage = DeploymentStage.DEVELOPMENT,
     ) -> ModelMetadata:
         """
         Register a new model version.
@@ -149,7 +151,7 @@ class ModelRegistry:
             ModelMetadata for the registered version
         """
         # Load config to get model details
-        with open(config_path, 'r') as f:
+        with open(config_path) as f:
             config = json.load(f)
 
         # Get next version number
@@ -162,38 +164,38 @@ class ModelRegistry:
             experiment_name=experiment_name,
             checkpoint_path=str(checkpoint_path),
             config_path=str(config_path),
-            model_type=config['model']['model_type'],
-            architecture=config['model'],
-            training_config=config['training'],
-            data_config=config['data'],
+            model_type=config["model"]["model_type"],
+            architecture=config["model"],
+            training_config=config["training"],
+            data_config=config["data"],
             metrics=metrics,
             stage=stage,
             tags=tags or [],
             notes=notes,
-            traffic_weight=0.0
+            traffic_weight=0.0,
         )
 
         # Save metadata
         self._save_metadata(metadata)
 
         # Update index
-        if model_name not in self.index['models']:
-            self.index['models'][model_name] = {
+        if model_name not in self.index["models"]:
+            self.index["models"][model_name] = {
                 "latest_version": version,
                 "versions": [version],
                 "stages": {
                     DeploymentStage.DEVELOPMENT.value: [],
                     DeploymentStage.STAGING.value: [],
                     DeploymentStage.PRODUCTION.value: [],
-                    DeploymentStage.ARCHIVED.value: []
-                }
+                    DeploymentStage.ARCHIVED.value: [],
+                },
             }
         else:
-            self.index['models'][model_name]['latest_version'] = version
-            self.index['models'][model_name]['versions'].append(version)
+            self.index["models"][model_name]["latest_version"] = version
+            self.index["models"][model_name]["versions"].append(version)
 
         # Add to stage
-        self.index['models'][model_name]['stages'][stage.value].append(version)
+        self.index["models"][model_name]["stages"][stage.value].append(version)
         self._save_index()
 
         logger.info(f"Registered {model_name} v{version} ({stage.value})")
@@ -201,8 +203,8 @@ class ModelRegistry:
 
     def _get_next_version(self, model_name: str) -> int:
         """Get next version number for a model."""
-        if model_name in self.index['models']:
-            return self.index['models'][model_name]['latest_version'] + 1
+        if model_name in self.index["models"]:
+            return self.index["models"][model_name]["latest_version"] + 1
         return 1
 
     def _save_metadata(self, metadata: ModelMetadata):
@@ -214,9 +216,9 @@ class ModelRegistry:
 
         # Convert to dict
         metadata_dict = asdict(metadata)
-        metadata_dict['metrics'] = asdict(metadata.metrics)
+        metadata_dict["metrics"] = asdict(metadata.metrics)
 
-        with open(metadata_file, 'w') as f:
+        with open(metadata_file, "w") as f:
             json.dump(metadata_dict, f, indent=2)
 
     def _load_metadata(self, model_name: str, version: int) -> ModelMetadata:
@@ -226,17 +228,17 @@ class ModelRegistry:
         if not metadata_file.exists():
             raise FileNotFoundError(f"Metadata not found for {model_name} v{version}")
 
-        with open(metadata_file, 'r') as f:
+        with open(metadata_file) as f:
             data = json.load(f)
 
         # Reconstruct objects
-        metrics = ModelMetrics(**data['metrics'])
-        data['metrics'] = metrics
-        data['stage'] = DeploymentStage(data['stage'])
+        metrics = ModelMetrics(**data["metrics"])
+        data["metrics"] = metrics
+        data["stage"] = DeploymentStage(data["stage"])
 
         return ModelMetadata(**data)
 
-    def get_version(self, model_name: str, version: Optional[int] = None) -> ModelMetadata:
+    def get_version(self, model_name: str, version: int | None = None) -> ModelMetadata:
         """
         Get specific model version (or latest).
 
@@ -247,29 +249,26 @@ class ModelRegistry:
         Returns:
             ModelMetadata
         """
-        if model_name not in self.index['models']:
+        if model_name not in self.index["models"]:
             raise ValueError(f"Model '{model_name}' not found in registry")
 
         if version is None:
-            version = self.index['models'][model_name]['latest_version']
+            version = self.index["models"][model_name]["latest_version"]
 
         return self._load_metadata(model_name, version)
 
-    def list_versions(self, model_name: str) -> List[int]:
+    def list_versions(self, model_name: str) -> list[int]:
         """List all versions of a model."""
-        if model_name not in self.index['models']:
+        if model_name not in self.index["models"]:
             return []
-        return self.index['models'][model_name]['versions']
+        return self.index["models"][model_name]["versions"]
 
-    def list_models(self) -> List[str]:
+    def list_models(self) -> list[str]:
         """List all registered models."""
-        return list(self.index['models'].keys())
+        return list(self.index["models"].keys())
 
     def promote_version(
-        self,
-        model_name: str,
-        version: int,
-        stage: DeploymentStage
+        self, model_name: str, version: int, stage: DeploymentStage
     ) -> ModelMetadata:
         """
         Promote a model version to a deployment stage.
@@ -286,12 +285,12 @@ class ModelRegistry:
         old_stage = metadata.stage
 
         # Remove from old stage
-        if version in self.index['models'][model_name]['stages'][old_stage.value]:
-            self.index['models'][model_name]['stages'][old_stage.value].remove(version)
+        if version in self.index["models"][model_name]["stages"][old_stage.value]:
+            self.index["models"][model_name]["stages"][old_stage.value].remove(version)
 
         # Add to new stage
-        if version not in self.index['models'][model_name]['stages'][stage.value]:
-            self.index['models'][model_name]['stages'][stage.value].append(version)
+        if version not in self.index["models"][model_name]["stages"][stage.value]:
+            self.index["models"][model_name]["stages"][stage.value].append(version)
 
         # Update metadata
         metadata.stage = stage
@@ -300,22 +299,23 @@ class ModelRegistry:
         self._save_metadata(metadata)
         self._save_index()
 
-        logger.info(f"Promoted {model_name} v{version} from {old_stage.value} to {stage.value}")
+        logger.info(
+            f"Promoted {model_name} v{version} from {old_stage.value} to {stage.value}"
+        )
         return metadata
 
-    def get_production_versions(self, model_name: str) -> List[ModelMetadata]:
+    def get_production_versions(self, model_name: str) -> list[ModelMetadata]:
         """Get all production versions of a model."""
-        if model_name not in self.index['models']:
+        if model_name not in self.index["models"]:
             return []
 
-        prod_versions = self.index['models'][model_name]['stages'][DeploymentStage.PRODUCTION.value]
+        prod_versions = self.index["models"][model_name]["stages"][
+            DeploymentStage.PRODUCTION.value
+        ]
         return [self._load_metadata(model_name, v) for v in prod_versions]
 
     def set_traffic_weight(
-        self,
-        model_name: str,
-        version: int,
-        weight: float
+        self, model_name: str, version: int, weight: float
     ) -> ModelMetadata:
         """
         Set traffic weight for A/B testing.
@@ -340,11 +340,7 @@ class ModelRegistry:
         logger.info(f"Set traffic weight for {model_name} v{version} to {weight}%")
         return metadata
 
-    def compare_versions(
-        self,
-        model_name: str,
-        versions: List[int]
-    ) -> Dict[str, Any]:
+    def compare_versions(self, model_name: str, versions: list[int]) -> dict[str, Any]:
         """
         Compare metrics across multiple versions.
 
@@ -355,10 +351,7 @@ class ModelRegistry:
         Returns:
             Comparison dictionary
         """
-        comparison = {
-            "model_name": model_name,
-            "versions": {}
-        }
+        comparison = {"model_name": model_name, "versions": {}}
 
         for version in versions:
             metadata = self._load_metadata(model_name, version)
@@ -367,7 +360,7 @@ class ModelRegistry:
                 "metrics": asdict(metadata.metrics),
                 "created_at": metadata.created_at,
                 "traffic_weight": metadata.traffic_weight,
-                "tags": metadata.tags
+                "tags": metadata.tags,
             }
 
         return comparison

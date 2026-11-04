@@ -7,16 +7,15 @@ hierarchical multi-resolution modeling where different attention heads can
 process different temporal granularities.
 """
 
-import tensorflow as tf
+import logging
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-import logging
-from typing import Tuple, Optional, List, Dict
-from datetime import datetime
+import tensorflow as tf
 
 from data_sources import DataSource, DataSourceFactory
 from kfold import KFoldSplitter
-
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +30,8 @@ def compute_granularity_from_base(
     enabling runtime multi-granularity without storing redundant data in the database.
 
     Args:
-        base_df: DataFrame with OHLCV data at base granularity (must have datetime index)
+        base_df: DataFrame with OHLCV data at base granularity (must have datetime
+        index)
         target_granularity: Target granularity ('5m', '1h', '1d', '4h', etc.)
         base_granularity: Base granularity of input data (default '1m')
 
@@ -71,7 +71,8 @@ def compute_granularity_from_base(
     # If target equals base, return copy
     if target_granularity == base_granularity:
         logger.info(
-            f"Target granularity {target_granularity} equals base {base_granularity}, returning copy"
+            f"Target granularity {target_granularity} equals base {base_granularity}, "
+            "returning copy"
         )
         return base_df.copy()
 
@@ -81,7 +82,8 @@ def compute_granularity_from_base(
     # the moment its data becomes fully observable. This is the property
     # downstream alignment relies on to avoid future-data leakage.
     logger.info(
-        f"Resampling from {base_granularity} to {target_granularity}: {len(base_df)} -> ...",
+        f"Resampling from {base_granularity} to {target_granularity}: {len(base_df)} "
+        "-> ...",
     )
     resampled = (
         base_df.resample(target_granularity, label="right", closed="right")
@@ -98,7 +100,8 @@ def compute_granularity_from_base(
     )  # Remove incomplete candles at boundaries
 
     logger.info(
-        f"  Resampled: {len(base_df)} ({base_granularity}) -> {len(resampled)} ({target_granularity})"
+        f"  Resampled: {len(base_df)} ({base_granularity}) -> {len(resampled)} "
+        f"({target_granularity})"
     )
 
     return resampled
@@ -121,7 +124,7 @@ class MultiGranularityDataPipeline:
         Predict: Next 5 steps at base granularity (5m)
     """
 
-    def __init__(self, config, data_source: Optional[DataSource] = None):
+    def __init__(self, config, data_source: DataSource | None = None):
         """
         Initialize multi-granularity pipeline.
 
@@ -163,27 +166,30 @@ class MultiGranularityDataPipeline:
 
     def load_data_from_db(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
         compute_runtime: bool = False,
-        base_granularity_for_computation: Optional[str] = None,
-    ) -> Dict[str, Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
+        base_granularity_for_computation: str | None = None,
+    ) -> dict[str, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
         """
         Load and split data for each granularity.
 
         Supports two modes:
         1. Database mode (default): Load each granularity from separate DB tables
-        2. Runtime computation mode: Load base granularity, compute others via resampling
+        2. Runtime computation mode: Load base granularity, compute others via
+        resampling
 
         Args:
             start_time: Start timestamp
             end_time: End timestamp
             test_idx: Test fold index (k-fold CV)
             val_idx: Validation fold index (k-fold CV)
-            compute_runtime: If True, compute granularities from base using pandas resample (default: False)
-            base_granularity_for_computation: Base granularity to compute from (default: use first in self.granularities)
+            compute_runtime: If True, compute granularities from base using pandas
+            resample (default: False)
+            base_granularity_for_computation: Base granularity to compute from (default:
+            use first in self.granularities)
 
         Returns:
             Dict mapping granularity -> (train_df, val_df, test_df)
@@ -209,11 +215,11 @@ class MultiGranularityDataPipeline:
 
     def _load_from_database(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
-    ) -> Dict[str, Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
+    ) -> dict[str, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
         """
         ORIGINAL MODE: Load each granularity from separate database tables.
 
@@ -258,21 +264,23 @@ class MultiGranularityDataPipeline:
 
             all_granularity_data[granularity] = (train_df, val_df, test_df)
             self.logger.info(
-                f"  {granularity}: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+                f"  {granularity}: train={len(train_df)}, val={len(val_df)}, "
+                f"test={len(test_df)}"
             )
 
         return all_granularity_data
 
     def _load_with_runtime_computation(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
-        base_granularity_for_computation: Optional[str] = None,
-    ) -> Dict[str, Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
+        base_granularity_for_computation: str | None = None,
+    ) -> dict[str, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
         """
-        RUNTIME COMPUTATION MODE: Load base granularity, compute others via pandas resample.
+        RUNTIME COMPUTATION MODE: Load base granularity, compute others via pandas
+        resample.
 
         This mode loads only the finest granularity from the database and computes
         coarser granularities on-the-fly using pandas resample. Useful when:
@@ -334,12 +342,14 @@ class MultiGranularityDataPipeline:
                 ratio=ratio, n_periods=n_periods, strategy=strategy
             )
             self.logger.info(
-                f"Stratified sampling enabled: {ratio:.0%} of training data from {n_periods} periods "
+                f"Stratified sampling enabled: {ratio:.0%} of training data from "
+                f"{n_periods} periods "
                 f"(strategy: {strategy})"
             )
 
         # Split base data FIRST, then compute granularities
-        # This ensures we don't leak information from test set when computing coarser granularities
+        # This ensures we don't leak information from test set when computing coarser
+        # granularities
         if self.config.data.use_kfold:
             kfold_splitter = KFoldSplitter(
                 n_folds=self.config.data.n_folds,
@@ -363,7 +373,8 @@ class MultiGranularityDataPipeline:
                 original_train_len = len(base_train)
                 base_train = train_transform(base_train)
                 self.logger.info(
-                    f"Applied train_transform: {original_train_len} -> {len(base_train)} samples"
+                    f"Applied train_transform: {original_train_len} -> "
+                    f"{len(base_train)} samples"
                 )
 
         self.logger.info(
@@ -395,14 +406,15 @@ class MultiGranularityDataPipeline:
 
             all_granularity_data[granularity] = (train_df, val_df, test_df)
             self.logger.info(
-                f"  {granularity}: train={len(train_df):,}, val={len(val_df):,}, test={len(test_df):,}"
+                f"  {granularity}: train={len(train_df):,}, val={len(val_df):,}, "
+                f"test={len(test_df):,}"
             )
 
         return all_granularity_data
 
     def synchronize_granularities(
-        self, data_dict: Dict[str, pd.DataFrame], base_timestamps: pd.DatetimeIndex
-    ) -> Dict[str, pd.DataFrame]:
+        self, data_dict: dict[str, pd.DataFrame], base_timestamps: pd.DatetimeIndex
+    ) -> dict[str, pd.DataFrame]:
         """
         Synchronize all granularities to base granularity timestamps using forward fill.
 
@@ -440,10 +452,10 @@ class MultiGranularityDataPipeline:
 
     def normalize_data(
         self,
-        train_dfs: Dict[str, pd.DataFrame],
-        val_dfs: Dict[str, pd.DataFrame],
-        test_dfs: Dict[str, pd.DataFrame],
-    ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray], Dict[str, np.ndarray]]:
+        train_dfs: dict[str, pd.DataFrame],
+        val_dfs: dict[str, pd.DataFrame],
+        test_dfs: dict[str, pd.DataFrame],
+    ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], dict[str, np.ndarray]]:
         """
         Normalize data separately for each granularity using training statistics.
 
@@ -488,8 +500,8 @@ class MultiGranularityDataPipeline:
         return train_norm, val_norm, test_norm
 
     def create_multi_granularity_windows(
-        self, data_dict: Dict[str, np.ndarray], target_indices: List[int]
-    ) -> Tuple[Dict[str, np.ndarray], np.ndarray]:
+        self, data_dict: dict[str, np.ndarray], target_indices: list[int]
+    ) -> tuple[dict[str, np.ndarray], np.ndarray]:
         """
         Create sliding windows for each granularity + targets from base granularity.
 
@@ -499,7 +511,8 @@ class MultiGranularityDataPipeline:
 
         Returns:
             Tuple of (X_dict, y) where:
-                X_dict: {granularity: (num_windows, seq_len, features)} for each granularity
+                X_dict: {granularity: (num_windows, seq_len, features)} for each
+                granularity
                 y: (num_windows, forecast_horizon, num_outputs) from base granularity
         """
         base_data = data_dict[self.base_granularity]
@@ -543,7 +556,8 @@ class MultiGranularityDataPipeline:
 
                 X_dict[granularity][i] = data[start_idx:end_idx]
 
-            # Target: forecast_horizon steps from base granularity, after lookback + offset
+            # Target: forecast_horizon steps from base granularity, after lookback +
+            # offset
             target_start = max_lookback + i + target_offset
             target_end = target_start + forecast_horizon
             y[i] = base_data[target_start:target_end, target_indices]
@@ -559,7 +573,7 @@ class MultiGranularityDataPipeline:
 
     def create_dataset(
         self,
-        X_dict: Dict[str, np.ndarray],
+        X_dict: dict[str, np.ndarray],
         y: np.ndarray,
         batch_size: int,
         shuffle: bool = False,
@@ -599,11 +613,11 @@ class MultiGranularityDataPipeline:
 
     def build_datasets(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
-    ) -> Tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
+    ) -> tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
         """
         Complete pipeline: load, synchronize, normalize, window, and build datasets.
 
@@ -729,7 +743,8 @@ class MultiGranularityDataPipeline:
         n_features = len(stats["mean"])
         if not 0 <= feature_idx < n_features:
             raise IndexError(
-                f"feature_idx={feature_idx} out of range for granularity '{granularity}' "
+                f"feature_idx={feature_idx} out of range for granularity "
+                f"'{granularity}' "
                 f"(have {n_features} features)"
             )
         return normalized_data * stats["std"][feature_idx] + stats["mean"][feature_idx]

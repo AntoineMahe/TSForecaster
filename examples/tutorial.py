@@ -57,7 +57,6 @@ from visualization import (  # noqa: E402
     print_coverage_statistics,
 )
 
-
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "results" / "tutorial"
 
 

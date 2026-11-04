@@ -7,25 +7,32 @@ learn predictable patterns. If these tests fail, it indicates problems with
 the model/training setup, not the data.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
-import shutil
 import logging
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np  # noqa: E402
 import tensorflow as tf  # noqa: E402
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from models import MLP  # noqa: E402
-from trainer import Trainer  # noqa: E402
 from tests.synthetic_data import (  # noqa: E402
     create_easy_pattern,
     create_medium_pattern,
 )
+from trainer import Trainer  # noqa: E402
 
 
 class TestConvergenceOnSynthetic(unittest.TestCase):
@@ -53,12 +60,14 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         self,
         sequence_length: int = 12,
         forecast_horizon: int = 1,
-        hidden_units: list = [32, 16],
+        hidden_units: list | None = None,
         epochs: int = 20,
         batch_size: int = 32,
         patience: int = 10,
     ) -> Config:
         """Helper to create config for synthetic data tests."""
+        if hidden_units is None:
+            hidden_units = [32, 16]
         return Config(
             data=DataConfig(
                 product="synthetic",  # Dummy product name
@@ -208,7 +217,8 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         self.assertLess(
             final_val_loss,
             0.01,
-            f"Model should converge to <0.01 loss on easy pattern, got {float(final_val_loss.numpy()):.6f}",
+            "Model should converge to <0.01 loss on easy pattern, got "
+            f"{float(final_val_loss.numpy()):.6f}",
         )
 
         # Loss should have decreased significantly
@@ -276,7 +286,8 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         self.assertLess(
             final_val_loss,
             0.05,
-            f"Model should converge to <0.05 loss on medium pattern, got {float(final_val_loss.numpy()):.6f}",
+            "Model should converge to <0.05 loss on medium pattern, got "
+            f"{float(final_val_loss.numpy()):.6f}",
         )
 
         # Loss should have improved
@@ -367,7 +378,7 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         trainer.train(train_ds, val_ds)
 
         # Check shapes and convergence
-        for x, y in test_ds.take(1):
+        for x, _ in test_ds.take(1):
             pred = model(x, training=False)
             self.assertEqual(pred.shape[1], 5, "Should predict 5 steps")
             self.assertEqual(pred.shape[2], 1, "Should predict 1 feature")
@@ -376,7 +387,8 @@ class TestConvergenceOnSynthetic(unittest.TestCase):
         self.assertLess(
             trainer.best_val_loss,
             0.02,
-            f"Multi-step should converge, got {float(trainer.best_val_loss.numpy()):.6f}",
+            "Multi-step should converge, got "
+            f"{float(trainer.best_val_loss.numpy()):.6f}",
         )
 
 

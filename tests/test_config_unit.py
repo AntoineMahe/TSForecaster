@@ -3,16 +3,22 @@
 Unit tests for configuration system.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import DataConfig, ModelConfig, TrainingConfig, LoggingConfig, Config  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 
 
 class TestDataConfig(unittest.TestCase):

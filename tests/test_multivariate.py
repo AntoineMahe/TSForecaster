@@ -8,11 +8,11 @@ Verifies that the system can:
 3. Predict all outputs (default behavior)
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -21,9 +21,15 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import tensorflow as tf  # noqa: E402
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
-from models import MLP, LSTM  # noqa: E402
+from models import LSTM, MLP  # noqa: E402
 from trainer import Trainer  # noqa: E402
 
 
@@ -113,7 +119,8 @@ class TestMultivariatePrediction(unittest.TestCase):
 
         self.assertLess(trainer.best_val_loss, float("inf"))
         print(
-            f"✅ Single output (backward compatible): val_loss={float(trainer.best_val_loss.numpy()):.6f}"
+            "✅ Single output (backward compatible): "
+            f"val_loss={float(trainer.best_val_loss.numpy()):.6f}"
         )
 
     def test_multiple_selected_outputs(self):
@@ -171,7 +178,8 @@ class TestMultivariatePrediction(unittest.TestCase):
 
         self.assertLess(trainer.best_val_loss, float("inf"))
         print(
-            f"✅ Multiple outputs (2/5): val_loss={float(trainer.best_val_loss.numpy()):.6f}"
+            "✅ Multiple outputs (2/5): "
+            f"val_loss={float(trainer.best_val_loss.numpy()):.6f}"
         )
 
     def test_all_outputs_default(self):
@@ -225,7 +233,8 @@ class TestMultivariatePrediction(unittest.TestCase):
 
         self.assertLess(trainer.best_val_loss, float("inf"))
         print(
-            f"✅ All outputs (default, 5/5): val_loss={float(trainer.best_val_loss.numpy()):.6f}"
+            "✅ All outputs (default, 5/5): "
+            f"val_loss={float(trainer.best_val_loss.numpy()):.6f}"
         )
 
     def test_drone_dynamics_example(self):
@@ -327,7 +336,8 @@ class TestMultivariatePrediction(unittest.TestCase):
 
         self.assertLess(trainer.best_val_loss, float("inf"))
         print(
-            f"✅ Drone dynamics (7/14 outputs): val_loss={float(trainer.best_val_loss.numpy()):.6f}"
+            "✅ Drone dynamics (7/14 outputs): "
+            f"val_loss={float(trainer.best_val_loss.numpy()):.6f}"
         )
 
 

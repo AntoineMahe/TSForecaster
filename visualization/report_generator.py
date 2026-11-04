@@ -10,11 +10,10 @@ Generates comprehensive, self-contained HTML reports with:
 """
 
 import base64
-from io import BytesIO
-from pathlib import Path
-from typing import Dict, List, Optional
 import logging
 from datetime import datetime
+from io import BytesIO
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -33,7 +32,7 @@ def fig_to_base64(fig: plt.Figure) -> str:
     return img_base64
 
 
-def png_file_to_base64(file_path: Path) -> Optional[str]:
+def png_file_to_base64(file_path: Path) -> str | None:
     """Convert PNG file to base64 string for HTML embedding."""
     file_path = Path(file_path)
     if not file_path.exists():
@@ -54,9 +53,9 @@ class PredictionReportGenerator:
         self,
         experiment_name: str,
         output_dir: Path,
-        model_config: Dict = None,
-        training_config: Dict = None,
-        data_config: Dict = None,
+        model_config: dict = None,
+        training_config: dict = None,
+        data_config: dict = None,
         timestamps_data=None,
     ):
         """
@@ -96,17 +95,17 @@ class PredictionReportGenerator:
             self.figures[name] = img_base64
             logger.debug(f"Added PNG file: {name} from {file_path}")
 
-    def add_metrics(self, metrics: Dict[str, float]):
+    def add_metrics(self, metrics: dict[str, float]):
         """Add metrics dictionary to the report."""
         self.metrics.update(metrics)
         logger.debug(f"Added {len(metrics)} metrics")
 
-    def add_metadata(self, metadata: Dict):
+    def add_metadata(self, metadata: dict):
         """Add experiment metadata to the report."""
         self.metadata.update(metadata)
         logger.debug(f"Added metadata: {list(metadata.keys())}")
 
-    def generate_html(self, save_path: Optional[Path] = None) -> str:
+    def generate_html(self, save_path: Path | None = None) -> str:
         """
         Generate HTML report.
 
@@ -362,7 +361,10 @@ class PredictionReportGenerator:
         distributional_badge = ""
         quantile_info = ""
         if is_distributional:
-            distributional_badge = '<span class="badge" style="background:#4CAF50;">✅ Distributional Forecasting</span>'
+            distributional_badge = (
+                '<span class="badge" style="background:#4CAF50;">✅ Distributional '
+                "Forecasting</span>"
+            )
             if quantile_levels:
                 quantile_str = ", ".join(str(q) for q in quantile_levels)
                 quantile_info = f"""
@@ -391,7 +393,14 @@ class PredictionReportGenerator:
                 {quantile_info}
             </div>
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
-                {"ℹ️ Distributional forecasting provides uncertainty quantification through quantile predictions. See quantile diagnostics section for calibration analysis." if is_distributional else "ℹ️ Point estimate model provides single-valued predictions without uncertainty quantification."}
+                {
+            "ℹ️ Distributional forecasting provides uncertainty quantification "
+            "through quantile predictions. See quantile diagnostics section "
+            "for calibration analysis."
+            if is_distributional
+            else "ℹ️ Point estimate model provides single-valued predictions "
+            "without uncertainty quantification."
+        }
             </p>
         </div>
         """
@@ -453,16 +462,20 @@ class PredictionReportGenerator:
             <div style="text-align: center; margin: 20px 0;">
                 <img src="data:image/png;base64,{img_data}"
                      alt="Neural Network Architecture"
-                     style="max-width: 100%; height: auto; border: 1px solid #ddd; border-radius: 5px;">
+                     style="max-width: 100%; height: auto; border: 1px solid #ddd; \
+border-radius: 5px;">
             </div>
             <h3 style="margin-top: 30px; color: #667eea;">Architecture Details</h3>
             <div class="metadata-grid">
                 {details_html}
             </div>
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
-                ℹ️ The diagram shows the multi-granularity architecture where multiple temporal resolutions
-                are fused through a cross-granularity attention mechanism. The attention dimension is chosen
-                larger than individual sequence lengths to enable rich feature interactions across time scales.
+                ℹ️ The diagram shows the multi-granularity architecture where multiple \
+temporal resolutions
+                are fused through a cross-granularity attention mechanism. The \
+attention dimension is chosen
+                larger than individual sequence lengths to enable rich feature \
+interactions across time scales.
             </p>
         </div>
         """
@@ -512,20 +525,29 @@ class PredictionReportGenerator:
                 data_details.append(
                     (
                         "Sampling Strategy",
-                        f"{data_cfg['stratified_ratio']:.0%} of training data from {data_cfg['stratified_periods']} periods",
+                        f"{data_cfg['stratified_ratio']:.0%} of training data from "
+                        f"{data_cfg['stratified_periods']} periods",
                     )
                 )
 
         # Data split - check for K-fold first, then standard split
         if data_cfg.get("use_kfold", False):
-            split_str = f"K-Fold CV ({data_cfg.get('n_folds', 'N/A')}-fold, test_idx={data_cfg.get('test_idx', 'N/A')}, val_idx={data_cfg.get('val_idx', 'N/A')})"
+            split_str = (
+                f"K-Fold CV ({data_cfg.get('n_folds', 'N/A')}-fold, "
+                f"test_idx={data_cfg.get('test_idx', 'N/A')}, "
+                f"val_idx={data_cfg.get('val_idx', 'N/A')})"
+            )
             data_details.append(("Data Split", split_str))
         elif (
             data_cfg.get("train_ratio")
             and data_cfg.get("val_ratio")
             and data_cfg.get("test_ratio")
         ):
-            split_str = f"Train {int(data_cfg['train_ratio']*100)}% / Val {int(data_cfg['val_ratio']*100)}% / Test {int(data_cfg['test_ratio']*100)}%"
+            split_str = (
+                f"Train {int(data_cfg['train_ratio'] * 100)}% / Val "
+                f"{int(data_cfg['val_ratio'] * 100)}% / Test "
+                f"{int(data_cfg['test_ratio'] * 100)}%"
+            )
             data_details.append(("Data Split", split_str))
 
         # Dataset sizes (actual sample counts)
@@ -537,7 +559,10 @@ class PredictionReportGenerator:
             total = (
                 data_cfg["train_size"] + data_cfg["val_size"] + data_cfg["test_size"]
             )
-            size_str = f"Train: {data_cfg['train_size']:,} / Val: {data_cfg['val_size']:,} / Test: {data_cfg['test_size']:,} (Total: {total:,})"
+            size_str = (
+                f"Train: {data_cfg['train_size']:,} / Val: {data_cfg['val_size']:,} / "
+                f"Test: {data_cfg['test_size']:,} (Total: {total:,})"
+            )
             data_details.append(("Dataset Sizes", size_str))
 
         # Training scheme (IMPORTANT!)
@@ -583,8 +608,10 @@ class PredictionReportGenerator:
                 {details_html}
             </div>
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
-                ℹ️ Multi-granularity forecasting uses different temporal resolutions simultaneously.
-                Each granularity has its own sequence length, capturing patterns at different time scales.
+                ℹ️ Multi-granularity forecasting uses different temporal resolutions \
+simultaneously.
+                Each granularity has its own sequence length, capturing patterns at \
+different time scales.
             </p>
         </div>
         """
@@ -600,14 +627,19 @@ class PredictionReportGenerator:
 
         # Build calibration quality assessment
         calibration_html = """
-        <div style="background: #F5F5F5; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
-            <h3 style="margin: 0 0 15px 0; color: #333;">📊 Calibration Quality Assessment</h3>
+        <div style="background: #F5F5F5; padding: 20px; border-radius: 8px; \
+margin-bottom: 20px;">
+            <h3 style="margin: 0 0 15px 0; color: #333;">📊 Calibration Quality \
+Assessment</h3>
             <table style="width: 100%; border-collapse: collapse; background: white;">
                 <thead>
                     <tr style="background: #667eea; color: white;">
-                        <th style="padding: 12px; text-align: left;">Confidence Level</th>
-                        <th style="padding: 12px; text-align: center;">Expected Coverage</th>
-                        <th style="padding: 12px; text-align: center;">Observed Coverage</th>
+                        <th style="padding: 12px; text-align: left;">Confidence \
+Level</th>
+                        <th style="padding: 12px; text-align: center;">Expected \
+Coverage</th>
+                        <th style="padding: 12px; text-align: center;">Observed \
+Coverage</th>
                         <th style="padding: 12px; text-align: center;">Error</th>
                         <th style="padding: 12px; text-align: center;">Status</th>
                     </tr>
@@ -625,14 +657,21 @@ class PredictionReportGenerator:
 
             # Color code based on calibration quality
             if is_calibrated:
-                status_badge = '<span style="background: #4CAF50; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✓ Calibrated</span>'
+                status_badge = (
+                    '<span style="background: #4CAF50; color: white; padding: 4px '
+                    '12px; border-radius: 4px; font-weight: bold;">✓ Calibrated</span>'
+                )
                 row_color = "#E8F5E9"
             else:
-                status_badge = '<span style="background: #F44336; color: white; padding: 4px 12px; border-radius: 4px; font-weight: bold;">✗ Miscalibrated</span>'
+                status_badge = (
+                    '<span style="background: #F44336; color: white; padding: 4px '
+                    '12px; border-radius: 4px; font-weight: bold;">✗ '
+                    "Miscalibrated</span>"
+                )
                 row_color = "#FFEBEE"
 
             # Format error with sign
-            error_str = f"+{error*100:.1f}%" if error > 0 else f"{error*100:.1f}%"
+            error_str = f"+{error * 100:.1f}%" if error > 0 else f"{error * 100:.1f}%"
             error_color = (
                 "#F44336"
                 if abs(error) > 0.1
@@ -643,11 +682,16 @@ class PredictionReportGenerator:
 
             calibration_html += f"""
                     <tr style="background: {row_color};">
-                        <td style="padding: 12px; border-bottom: 1px solid #ddd;"><strong>{level}%</strong></td>
-                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd;">{expected*100:.1f}%</td>
-                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd; font-weight: bold;">{observed*100:.1f}%</td>
-                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd; color: {error_color}; font-weight: bold;">{error_str}</td>
-                        <td style="padding: 12px; text-align: center; border-bottom: 1px solid #ddd;">{status_badge}</td>
+                        <td style="padding: 12px; border-bottom: 1px solid \
+#ddd;"><strong>{level}%</strong></td>
+                        <td style="padding: 12px; text-align: center; border-bottom: \
+1px solid #ddd;">{expected * 100:.1f}%</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: \
+1px solid #ddd; font-weight: bold;">{observed * 100:.1f}%</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: \
+1px solid #ddd; color: {error_color}; font-weight: bold;">{error_str}</td>
+                        <td style="padding: 12px; text-align: center; border-bottom: \
+1px solid #ddd;">{status_badge}</td>
                     </tr>
             """
 
@@ -659,12 +703,17 @@ class PredictionReportGenerator:
 
         # Add interpretation guide
         interpretation = """
-        <div style="background: #FFF3E0; padding: 15px; border-left: 4px solid #FF9800; border-radius: 4px; margin-top: 15px;">
-            <p style="margin: 0; font-weight: bold; color: #E65100;">⚠️ Interpretation Guide:</p>
+        <div style="background: #FFF3E0; padding: 15px; border-left: 4px solid \
+#FF9800; border-radius: 4px; margin-top: 15px;">
+            <p style="margin: 0; font-weight: bold; color: #E65100;">⚠️ Interpretation \
+Guide:</p>
             <ul style="margin: 10px 0 0 0; padding-left: 20px; color: #666;">
-                <li><strong>Well-calibrated</strong>: Observed coverage matches expected (error < 5%)</li>
-                <li><strong>Over-confident</strong>: Observed < Expected (negative error) - Intervals too narrow</li>
-                <li><strong>Under-confident</strong>: Observed > Expected (positive error) - Intervals too wide</li>
+                <li><strong>Well-calibrated</strong>: Observed coverage matches \
+expected (error < 5%)</li>
+                <li><strong>Over-confident</strong>: Observed < Expected (negative \
+error) - Intervals too narrow</li>
+                <li><strong>Under-confident</strong>: Observed > Expected (positive \
+error) - Intervals too wide</li>
             </ul>
         </div>
         """
@@ -675,9 +724,12 @@ class PredictionReportGenerator:
             {calibration_html}
             {interpretation}
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
-                ℹ️ Calibration quality indicates how well the predicted uncertainty matches reality.
-                A well-calibrated model's 50% confidence interval should contain 50% of actual values.
-                See <strong>quantile_diagnostics.png</strong> for detailed PIT histogram and coverage plots.
+                ℹ️ Calibration quality indicates how well the predicted uncertainty \
+matches reality.
+                A well-calibrated model's 50% confidence interval should contain 50% \
+of actual values.
+                See <strong>quantile_diagnostics.png</strong> for detailed PIT \
+histogram and coverage plots.
             </p>
         </div>
         """
@@ -707,21 +759,21 @@ class PredictionReportGenerator:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Training Samples</strong>
-                <span>{data_stats['train_samples']:,}</span>
+                <span>{data_stats["train_samples"]:,}</span>
             </div>
             """
         if "val_samples" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Validation Samples</strong>
-                <span>{data_stats['val_samples']:,}</span>
+                <span>{data_stats["val_samples"]:,}</span>
             </div>
             """
         if "test_samples" in data_stats:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Test Samples</strong>
-                <span>{data_stats['test_samples']:,}</span>
+                <span>{data_stats["test_samples"]:,}</span>
             </div>
             """
 
@@ -746,11 +798,11 @@ class PredictionReportGenerator:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Data Period Start</strong>
-                <span>{data_stats['date_range_start']}</span>
+                <span>{data_stats["date_range_start"]}</span>
             </div>
             <div class="metadata-item">
                 <strong>Data Period End</strong>
-                <span>{data_stats['date_range_end']}</span>
+                <span>{data_stats["date_range_end"]}</span>
             </div>
             """
 
@@ -764,7 +816,8 @@ class PredictionReportGenerator:
                 stats_html += f"""
                 <div class="metadata-item">
                     <strong>Data Coverage</strong>
-                    <span>{duration_days} days ({duration_days / 365.25:.1f} years)</span>
+                    <span>{duration_days} days ({duration_days / 365.25:.1f} \
+years)</span>
                 </div>
                 """
             except Exception:
@@ -775,7 +828,7 @@ class PredictionReportGenerator:
             stats_html += f"""
             <div class="metadata-item">
                 <strong>Product/Ticker</strong>
-                <span>{data_stats['product']}</span>
+                <span>{data_stats["product"]}</span>
             </div>
             """
 
@@ -786,9 +839,16 @@ class PredictionReportGenerator:
         warnings_html = ""
         if total > 0:
             if total < 1000:
-                warnings_html += '<p style="color: #D32F2F; font-weight: bold;">⚠️ Limited data: Less than 1,000 samples may not be sufficient for robust training.</p>'
+                warnings_html += (
+                    '<p style="color: #D32F2F; font-weight: bold;">⚠️ Limited data: '
+                    "Less than 1,000 samples may not be sufficient for robust "
+                    "training.</p>"
+                )
             elif total < 5000:
-                warnings_html += '<p style="color: #F57C00;">⚠️ Moderate data: Consider collecting more samples for better generalization.</p>'
+                warnings_html += (
+                    '<p style="color: #F57C00;">⚠️ Moderate data: Consider collecting '
+                    "more samples for better generalization.</p>"
+                )
 
         # Check for date range variety
         if "date_range_start" in data_stats and "date_range_end" in data_stats:
@@ -797,9 +857,16 @@ class PredictionReportGenerator:
                 end = datetime.fromisoformat(data_stats["date_range_end"])
                 duration_days = (end - start).days
                 if duration_days < 30:
-                    warnings_html += '<p style="color: #D32F2F; font-weight: bold;">⚠️ Short time period: Less than 30 days may lack market variety (bull/bear cycles, volatility regimes).</p>'
+                    warnings_html += (
+                        '<p style="color: #D32F2F; font-weight: bold;">⚠️ Short time '
+                        "period: Less than 30 days may lack market variety (bull/bear "
+                        "cycles, volatility regimes).</p>"
+                    )
                 elif duration_days < 90:
-                    warnings_html += '<p style="color: #F57C00;">⚠️ Limited time coverage: Consider expanding to multiple months for better variety.</p>'
+                    warnings_html += (
+                        '<p style="color: #F57C00;">⚠️ Limited time coverage: Consider '
+                        "expanding to multiple months for better variety.</p>"
+                    )
             except Exception:
                 pass
 
@@ -808,13 +875,17 @@ class PredictionReportGenerator:
         if total > 0:
             volume_summary = f"""
             <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; text-align: center;">
-                <h3 style="margin: 0; font-size: 1.8em; color: white;">📊 Total Training Data Volume</h3>
-                <p style="margin: 10px 0 0 0; font-size: 2.5em; font-weight: bold; color: white;">{total:,} samples</p>
-                <p style="margin: 5px 0 0 0; font-size: 1.1em; opacity: 0.9; color: white;">
-                    Train: {data_stats.get('train_samples', 0):,} |
-                    Val: {data_stats.get('val_samples', 0):,} |
-                    Test: {data_stats.get('test_samples', 0):,}
+                        color: white; padding: 20px; border-radius: 8px; \
+margin-bottom: 20px; text-align: center;">
+                <h3 style="margin: 0; font-size: 1.8em; color: white;">📊 Total \
+Training Data Volume</h3>
+                <p style="margin: 10px 0 0 0; font-size: 2.5em; font-weight: bold; \
+color: white;">{total:,} samples</p>
+                <p style="margin: 5px 0 0 0; font-size: 1.1em; opacity: 0.9; color: \
+white;">
+                    Train: {data_stats.get("train_samples", 0):,} |
+                    Val: {data_stats.get("val_samples", 0):,} |
+                    Test: {data_stats.get("test_samples", 0):,}
                 </p>
             </div>
             """
@@ -828,8 +899,10 @@ class PredictionReportGenerator:
             </div>
             {warnings_html}
             <p style="margin-top: 15px; color: #666; font-size: 0.95em;">
-                ℹ️ Data quantity and variety are critical for model performance. Insufficient data or
-                limited time coverage may result in overfitting and poor generalization to unseen market conditions.
+                ℹ️ Data quantity and variety are critical for model performance. \
+Insufficient data or
+                limited time coverage may result in overfitting and poor \
+generalization to unseen market conditions.
             </p>
         </div>
         """
@@ -967,7 +1040,8 @@ class PredictionReportGenerator:
         return f"""
         <footer>
             <p>Generated by TSForecaster - Time-Series Forecasting Framework</p>
-            <p class="timestamp">Report generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
+            <p class="timestamp">Report generated: \
+{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
         </footer>
         """
 
@@ -977,13 +1051,13 @@ def generate_prediction_report(
     actual: np.ndarray,
     predicted: np.ndarray,
     output_dir: Path,
-    feature_names: Optional[List[str]] = None,
-    metadata: Optional[Dict] = None,
-    model_config: Optional[Dict] = None,
-    training_config: Optional[Dict] = None,
-    data_config: Optional[Dict] = None,
+    feature_names: list[str] | None = None,
+    metadata: dict | None = None,
+    model_config: dict | None = None,
+    training_config: dict | None = None,
+    data_config: dict | None = None,
     timestamps_data=None,
-    include_plots: Optional[List[str]] = None,
+    include_plots: list[str] | None = None,
 ) -> str:
     """
     Quick function to generate a complete prediction report.
@@ -1005,11 +1079,11 @@ def generate_prediction_report(
         Path to generated HTML report
     """
     from .prediction_plots import (
-        plot_single_step_predictions,
+        compute_prediction_metrics,
         plot_error_analysis,
         plot_horizon_performance,
         plot_prediction_intervals,
-        compute_prediction_metrics,
+        plot_single_step_predictions,
     )
 
     # Default plots
@@ -1019,7 +1093,8 @@ def generate_prediction_report(
             include_plots = ["error_analysis", "horizon_performance", "autoregressive"]
         else:
             # Single-step prediction
-            # NOTE: Always include autoregressive for comparison across different horizons
+            # NOTE: Always include autoregressive for comparison across different
+            # horizons
             include_plots = ["single_step", "error_analysis", "autoregressive"]
 
     # Initialize report generator with model/training/data config and timestamps
@@ -1043,7 +1118,8 @@ def generate_prediction_report(
     logger.info(f"Generating {len(include_plots)} plots for report...")
 
     # Generate and add figures
-    # NOTE: Autoregressive plot is now generated in analyze_predictions() and saved to disk
+    # NOTE: Autoregressive plot is now generated in analyze_predictions() and saved to
+    # disk
     # Here we just need to ensure it's included in the HTML report via the static file
 
     if "single_step" in include_plots:

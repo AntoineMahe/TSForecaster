@@ -15,6 +15,7 @@ Key features:
 
 import numpy as np
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 
@@ -54,9 +55,9 @@ class ProbSparseAttention(tf.keras.layers.Layer):
         self.attention_dropout = attention_dropout
         self.output_attention = output_attention
 
-        assert (
-            d_model % n_heads == 0
-        ), f"d_model ({d_model}) must be divisible by n_heads ({n_heads})"
+        assert d_model % n_heads == 0, (
+            f"d_model ({d_model}) must be divisible by n_heads ({n_heads})"
+        )
         self.head_dim = d_model // n_heads
 
         # Q, K, V projections
@@ -407,7 +408,8 @@ class Informer(BaseForecaster):
         → Output projection
         → Predictions (batch, forecast_horizon, output_dim)
 
-    Based on "Informer: Beyond Efficient Transformer for Long Sequence Time-Series Forecasting"
+    Based on "Informer: Beyond Efficient Transformer for Long Sequence Time-Series
+    Forecasting"
     Zhou et al., AAAI 2021
     """
 
@@ -539,7 +541,7 @@ class Informer(BaseForecaster):
         # Pass through encoder layers with distilling
         if self.distil and self.conv_layers is not None:
             for enc_layer, conv_layer in zip(
-                self.encoder_layers[:-1], self.conv_layers
+                self.encoder_layers[:-1], self.conv_layers, strict=False
             ):
                 enc_out, _ = enc_layer(enc_out, training=training)
                 enc_out = conv_layer(enc_out, training=training)

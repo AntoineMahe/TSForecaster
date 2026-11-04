@@ -6,20 +6,21 @@ Provides persistent storage for experiment metadata, metrics, and results.
 Enables experiment resumption, comparison, and result aggregation.
 """
 
-import sqlite3
 import json
 import logging
-from pathlib import Path
+import sqlite3
+from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Optional, List, Dict, Any
-from dataclasses import dataclass, asdict
 from enum import Enum
+from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
 class ExperimentStatus(Enum):
     """Experiment status enum."""
+
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -30,28 +31,29 @@ class ExperimentStatus(Enum):
 @dataclass
 class Experiment:
     """Experiment metadata."""
-    id: Optional[int] = None
+
+    id: int | None = None
     name: str = ""
     model_type: str = ""
     training_scheme: str = "uniform"
     config_json: str = "{}"
     status: str = ExperimentStatus.PENDING.value
-    start_time: Optional[str] = None
-    end_time: Optional[str] = None
+    start_time: str | None = None
+    end_time: str | None = None
     current_epoch: int = 0
     total_epochs: int = 0
-    best_val_loss: Optional[float] = None
-    best_val_mae: Optional[float] = None
-    checkpoint_path: Optional[str] = None
-    git_commit: Optional[str] = None
-    notes: Optional[str] = None
+    best_val_loss: float | None = None
+    best_val_mae: float | None = None
+    checkpoint_path: str | None = None
+    git_commit: str | None = None
+    notes: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'Experiment':
+    def from_dict(cls, data: dict[str, Any]) -> "Experiment":
         """Create from dictionary."""
         return cls(**data)
 
@@ -59,17 +61,18 @@ class Experiment:
 @dataclass
 class ExperimentMetric:
     """Per-epoch metrics for an experiment."""
-    id: Optional[int] = None
+
+    id: int | None = None
     experiment_id: int = 0
     epoch: int = 0
-    train_loss: Optional[float] = None
-    train_mae: Optional[float] = None
-    val_loss: Optional[float] = None
-    val_mae: Optional[float] = None
-    learning_rate: Optional[float] = None
-    duration_seconds: Optional[float] = None
+    train_loss: float | None = None
+    train_mae: float | None = None
+    val_loss: float | None = None
+    val_mae: float | None = None
+    learning_rate: float | None = None
+    duration_seconds: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return asdict(self)
 
@@ -197,8 +200,8 @@ class ExperimentManager:
         config: Any,
         training_scheme: str = "uniform",
         total_epochs: int = 100,
-        git_commit: Optional[str] = None,
-        notes: Optional[str] = None
+        git_commit: str | None = None,
+        notes: str | None = None,
     ) -> int:
         """
         Create a new experiment.
@@ -219,9 +222,9 @@ class ExperimentManager:
             ValueError: If experiment with same name already exists
         """
         # Serialize config to JSON
-        if hasattr(config, 'to_dict'):
+        if hasattr(config, "to_dict"):
             config_json = json.dumps(config.to_dict())
-        elif hasattr(config, '__dict__'):
+        elif hasattr(config, "__dict__"):
             config_json = json.dumps(config.__dict__, default=str)
         else:
             config_json = json.dumps(config, default=str)
@@ -230,24 +233,37 @@ class ExperimentManager:
             cursor = conn.cursor()
 
             try:
-                cursor.execute("""
+                cursor.execute(
+                    """
                     INSERT INTO experiments (
                         name, model_type, training_scheme, config_json,
                         status, total_epochs, git_commit, notes
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    name, model_type, training_scheme, config_json,
-                    ExperimentStatus.PENDING.value, total_epochs, git_commit, notes
-                ))
+                """,
+                    (
+                        name,
+                        model_type,
+                        training_scheme,
+                        config_json,
+                        ExperimentStatus.PENDING.value,
+                        total_epochs,
+                        git_commit,
+                        notes,
+                    ),
+                )
                 conn.commit()
                 exp_id = cursor.lastrowid
                 logger.info(f"Created experiment: {name} (ID: {exp_id})")
                 return exp_id
 
-            except sqlite3.IntegrityError:
-                raise ValueError(f"Experiment with name '{name}' already exists")
+            except sqlite3.IntegrityError as err:
+                raise ValueError(
+                    f"Experiment with name '{name}' already exists"
+                ) from err
 
-    def get_experiment(self, name: Optional[str] = None, exp_id: Optional[int] = None) -> Optional[Experiment]:
+    def get_experiment(
+        self, name: str | None = None, exp_id: int | None = None
+    ) -> Experiment | None:
         """
         Get experiment by name or ID.
 
@@ -277,10 +293,10 @@ class ExperimentManager:
 
     def list_experiments(
         self,
-        status: Optional[str] = None,
-        model_type: Optional[str] = None,
-        limit: Optional[int] = None
-    ) -> List[Experiment]:
+        status: str | None = None,
+        model_type: str | None = None,
+        limit: int | None = None,
+    ) -> list[Experiment]:
         """
         List experiments with optional filtering.
 
@@ -322,10 +338,10 @@ class ExperimentManager:
         self,
         exp_id: int,
         status: ExperimentStatus,
-        current_epoch: Optional[int] = None,
-        best_val_loss: Optional[float] = None,
-        best_val_mae: Optional[float] = None,
-        checkpoint_path: Optional[str] = None
+        current_epoch: int | None = None,
+        best_val_loss: float | None = None,
+        best_val_mae: float | None = None,
+        checkpoint_path: str | None = None,
     ):
         """
         Update experiment status.
@@ -349,7 +365,11 @@ class ExperimentManager:
                 updates.append("start_time = ?")
                 params.append(datetime.now().isoformat())
 
-            if status in [ExperimentStatus.COMPLETED, ExperimentStatus.FAILED, ExperimentStatus.INTERRUPTED]:
+            if status in [
+                ExperimentStatus.COMPLETED,
+                ExperimentStatus.FAILED,
+                ExperimentStatus.INTERRUPTED,
+            ]:
                 updates.append("end_time = ?")
                 params.append(datetime.now().isoformat())
 
@@ -381,12 +401,12 @@ class ExperimentManager:
         self,
         exp_id: int,
         epoch: int,
-        train_loss: Optional[float] = None,
-        train_mae: Optional[float] = None,
-        val_loss: Optional[float] = None,
-        val_mae: Optional[float] = None,
-        learning_rate: Optional[float] = None,
-        duration_seconds: Optional[float] = None
+        train_loss: float | None = None,
+        train_mae: float | None = None,
+        val_loss: float | None = None,
+        val_mae: float | None = None,
+        learning_rate: float | None = None,
+        duration_seconds: float | None = None,
     ):
         """
         Log metrics for an epoch.
@@ -404,19 +424,28 @@ class ExperimentManager:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 INSERT OR REPLACE INTO experiment_metrics (
                     experiment_id, epoch, train_loss, train_mae,
                     val_loss, val_mae, learning_rate, duration_seconds
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                exp_id, epoch, train_loss, train_mae,
-                val_loss, val_mae, learning_rate, duration_seconds
-            ))
+            """,
+                (
+                    exp_id,
+                    epoch,
+                    train_loss,
+                    train_mae,
+                    val_loss,
+                    val_mae,
+                    learning_rate,
+                    duration_seconds,
+                ),
+            )
 
             conn.commit()
 
-    def get_experiment_metrics(self, exp_id: int) -> List[ExperimentMetric]:
+    def get_experiment_metrics(self, exp_id: int) -> list[ExperimentMetric]:
         """
         Get all metrics for an experiment.
 
@@ -430,11 +459,14 @@ class ExperimentManager:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT * FROM experiment_metrics
                 WHERE experiment_id = ?
                 ORDER BY epoch
-            """, (exp_id,))
+            """,
+                (exp_id,),
+            )
 
             rows = cursor.fetchall()
             return [ExperimentMetric(**dict(row)) for row in rows]
@@ -452,7 +484,7 @@ class ExperimentManager:
             cursor = conn.cursor()
             cursor.execute(
                 "UPDATE experiments SET notes = ? WHERE id = ?",
-                (f"Error: {error_message}", exp_id)
+                (f"Error: {error_message}", exp_id),
             )
             conn.commit()
 
@@ -471,10 +503,14 @@ class ExperimentManager:
             cursor = conn.cursor()
 
             # Delete metrics
-            cursor.execute("DELETE FROM experiment_metrics WHERE experiment_id = ?", (exp_id,))
+            cursor.execute(
+                "DELETE FROM experiment_metrics WHERE experiment_id = ?", (exp_id,)
+            )
 
             # Delete trajectories
-            cursor.execute("DELETE FROM experiment_trajectories WHERE experiment_id = ?", (exp_id,))
+            cursor.execute(
+                "DELETE FROM experiment_trajectories WHERE experiment_id = ?", (exp_id,)
+            )
 
             # Delete experiment
             cursor.execute("DELETE FROM experiments WHERE id = ?", (exp_id,))
@@ -482,7 +518,7 @@ class ExperimentManager:
             conn.commit()
             logger.info(f"Deleted experiment {exp_id}")
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """
         Get summary statistics for all experiments.
 
@@ -529,5 +565,5 @@ class ExperimentManager:
                 "total_experiments": total,
                 "by_status": by_status,
                 "by_model_type": by_model,
-                "best_experiments": best_experiments
+                "best_experiments": best_experiments,
             }

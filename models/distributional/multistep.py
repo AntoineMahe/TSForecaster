@@ -6,9 +6,9 @@ Supports:
 2. Autoregressive: Sample from t+1 to predict t+2, etc.
 """
 
-import tensorflow as tf
 import numpy as np
-from typing import List, Tuple
+import tensorflow as tf
+
 from models.distributional.base import DistributionalOutput
 
 
@@ -38,12 +38,13 @@ class MultiStepPredictor:
 
         if strategy not in ["independent", "autoregressive"]:
             raise ValueError(
-                f"Unknown strategy: {strategy}. Must be 'independent' or 'autoregressive'"
+                f"Unknown strategy: {strategy}. Must be 'independent' or "
+                "'autoregressive'"
             )
 
     def predict(
         self, inputs: tf.Tensor, return_distributions: bool = False
-    ) -> Tuple[tf.Tensor, ...]:
+    ) -> tuple[tf.Tensor, ...]:
         """
         Multi-step prediction.
 
@@ -54,12 +55,16 @@ class MultiStepPredictor:
         Returns:
             If strategy == 'independent':
                 - predictions: Mean predictions, shape (batch, horizon, n_features)
-                - distributions: List of DistributionalOutput (if return_distributions=True)
+                - distributions: List of DistributionalOutput (if
+                return_distributions=True)
 
             If strategy == 'autoregressive':
-                - predictions: Mean predictions, shape (batch, n_samples, horizon, n_features)
-                - samples: Full sample paths, shape (batch, n_samples, horizon, n_features)
-                - distributions: List of DistributionalOutput (if return_distributions=True)
+                - predictions: Mean predictions, shape (batch, n_samples, horizon,
+                n_features)
+                - samples: Full sample paths, shape (batch, n_samples, horizon,
+                n_features)
+                - distributions: List of DistributionalOutput (if
+                return_distributions=True)
         """
         if self.strategy == "independent":
             return self._predict_independent(inputs, return_distributions)
@@ -68,7 +73,7 @@ class MultiStepPredictor:
 
     def _predict_independent(
         self, inputs: tf.Tensor, return_distributions: bool
-    ) -> Tuple:
+    ) -> tuple:
         """
         Independent multi-step prediction.
 
@@ -96,11 +101,12 @@ class MultiStepPredictor:
 
     def _predict_autoregressive(
         self, inputs: tf.Tensor, return_distributions: bool
-    ) -> Tuple:
+    ) -> tuple:
         """
         Autoregressive multi-step prediction.
 
-        Sample from p(y_{t+1} | x_t), then use sampled y_{t+1} to predict p(y_{t+2} | y_{t+1}, x_t), etc.
+        Sample from p(y_{t+1} | x_t), then use sampled y_{t+1} to predict p(y_{t+2} |
+        y_{t+1}, x_t), etc.
 
         This captures temporal dependencies but requires sampling and is slower.
         """
@@ -112,7 +118,7 @@ class MultiStepPredictor:
             sample_path = []  # Samples for this trajectory
             current_input = inputs  # (batch, seq_len, n_features)
 
-            for h in range(self.horizon):
+            for _ in range(self.horizon):
                 # Predict distribution
                 dist_output = self.model.predict_distribution(current_input)
 
@@ -164,7 +170,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
     """
 
     def __init__(
-        self, samples: tf.Tensor, horizon: int, feature_names: List[str] = None
+        self, samples: tf.Tensor, horizon: int, feature_names: list[str] = None
     ):
         """
         Args:
@@ -195,7 +201,8 @@ class MultiStepDistributionalOutput(DistributionalOutput):
         Return existing samples or resample.
 
         Args:
-            n_samples: If None, return all existing samples. Otherwise, randomly select n_samples.
+            n_samples: If None, return all existing samples. Otherwise, randomly select
+            n_samples.
 
         Returns:
             shape (batch, n_samples, horizon, n_features)
@@ -207,7 +214,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
             indices = tf.random.uniform((n_samples,), 0, self.n_samples, dtype=tf.int32)
             return tf.gather(self.samples_tensor, indices, axis=1)
 
-    def quantile(self, q: float | List[float]) -> tf.Tensor:
+    def quantile(self, q: float | list[float]) -> tf.Tensor:
         """
         Empirical quantiles from samples.
 
@@ -293,7 +300,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
 
         return cdf
 
-    def horizon_statistics(self) -> List[dict]:
+    def horizon_statistics(self) -> list[dict]:
         """
         Get statistics for each forecast horizon.
 
@@ -323,7 +330,7 @@ class MultiStepDistributionalOutput(DistributionalOutput):
 
 
 def compute_horizon_performance(
-    y_true: tf.Tensor, predictions: tf.Tensor, metrics: List[str] = None
+    y_true: tf.Tensor, predictions: tf.Tensor, metrics: list[str] = None
 ) -> dict:
     """
     Compute performance metrics at each forecast horizon.

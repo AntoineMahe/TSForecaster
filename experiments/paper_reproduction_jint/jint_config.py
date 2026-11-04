@@ -21,7 +21,6 @@ from config import (  # noqa: E402  — see reproduce.py for sys.path setup
     TrainingConfig,
 )
 
-
 # Two hyperparameter sets are tracked here:
 #
 # JINT (older, our v1-v3 runs): MLP[32,32] ReLU, 6-step input, 5-step direct

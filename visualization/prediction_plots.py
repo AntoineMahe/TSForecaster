@@ -9,20 +9,20 @@ Provides detailed post-training analysis of model predictions including:
 - Trajectory forecasting visualization
 """
 
+import logging
+from pathlib import Path
+
 import matplotlib.pyplot as plt
-import seaborn as sns
 import numpy as np
 import pandas as pd
-from pathlib import Path
-from typing import Optional, List, Dict
-import logging
+import seaborn as sns
 
 from .plot_utils import (
-    detect_volume_feature,
     create_2subplot_figure,
-    generate_feature_colors,
     create_top_subplot_label,
+    detect_volume_feature,
     format_datetime_axis,
+    generate_feature_colors,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,18 +36,20 @@ def plot_single_step_predictions(
     actual: np.ndarray,
     predicted: np.ndarray,
     title: str = "Single-Step Predictions",
-    feature_names: Optional[List[str]] = None,
-    save_path: Optional[Path] = None,
+    feature_names: list[str] | None = None,
+    save_path: Path | None = None,
     show: bool = False,
     max_points: int = 1000,
-    timestamps: Optional[np.ndarray] = None,
+    timestamps: np.ndarray | None = None,
 ) -> plt.Figure:
     """
     Plot single-step predictions with ground truth comparison.
 
     Args:
-        actual: Ground truth values (n_samples, n_features) or (n_samples,) or (n_samples, 1, n_features)
-        predicted: Predicted values (n_samples, n_features) or (n_samples,) or (n_samples, 1, n_features)
+        actual: Ground truth values (n_samples, n_features) or (n_samples,) or
+        (n_samples, 1, n_features)
+        predicted: Predicted values (n_samples, n_features) or (n_samples,) or
+        (n_samples, 1, n_features)
         title: Plot title
         feature_names: Names of features for multivariate case
         save_path: Path to save figure
@@ -64,7 +66,8 @@ def plot_single_step_predictions(
             actual = actual.squeeze(1)  # (samples, 1, features) -> (samples, features)
         else:
             logger.warning(
-                f"Single-step plot called with horizon={actual.shape[1]} > 1. Use plot_multi_step_trajectories instead."
+                f"Single-step plot called with horizon={actual.shape[1]} > 1. Use "
+                "plot_multi_step_trajectories instead."
             )
             return None
 
@@ -73,7 +76,8 @@ def plot_single_step_predictions(
             predicted = predicted.squeeze(1)
         else:
             logger.warning(
-                f"Single-step plot called with horizon={predicted.shape[1]} > 1. Use plot_multi_step_trajectories instead."
+                f"Single-step plot called with horizon={predicted.shape[1]} > 1. Use "
+                "plot_multi_step_trajectories instead."
             )
             return None
 
@@ -96,7 +100,7 @@ def plot_single_step_predictions(
 
     # Generate feature names if not provided
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Create figure
     n_rows = n_features
@@ -110,7 +114,9 @@ def plot_single_step_predictions(
         if timestamps is not None:
             # Use actual timestamps for x-axis
             logger.info(
-                f"Using timestamps for x-axis: {len(timestamps)} timestamps, type={type(timestamps)}, first={timestamps[0] if len(timestamps) > 0 else 'N/A'}"
+                f"Using timestamps for x-axis: {len(timestamps)} timestamps, "
+                f"type={type(timestamps)}, "
+                f"first={timestamps[0] if len(timestamps) > 0 else 'N/A'}"
             )
             x_values = (
                 pd.to_datetime(timestamps)
@@ -199,9 +205,9 @@ def plot_multi_step_trajectories(
     actual: np.ndarray,
     predicted: np.ndarray,
     title: str = "Multi-Step Trajectory Predictions",
-    feature_names: Optional[List[str]] = None,
+    feature_names: list[str] | None = None,
     num_examples: int = 6,
-    save_path: Optional[Path] = None,
+    save_path: Path | None = None,
     show: bool = False,
 ) -> plt.Figure:
     """
@@ -223,7 +229,7 @@ def plot_multi_step_trajectories(
 
     # Generate feature names if not provided
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Limit examples
     num_examples = min(num_examples, n_samples)
@@ -270,7 +276,7 @@ def plot_multi_step_trajectories(
         mae = np.mean(np.abs(actual[example_idx] - predicted[example_idx]))
 
         ax.set_title(
-            f"Example {idx+1} (Sample {example_idx}) - MAE: {mae:.6f}",
+            f"Example {idx + 1} (Sample {example_idx}) - MAE: {mae:.6f}",
             fontsize=11,
             fontweight="bold",
         )
@@ -302,10 +308,10 @@ def plot_error_analysis(
     actual: np.ndarray,
     predicted: np.ndarray,
     title: str = "Error Analysis",
-    feature_names: Optional[List[str]] = None,
-    save_path: Optional[Path] = None,
+    feature_names: list[str] | None = None,
+    save_path: Path | None = None,
     show: bool = False,
-    timestamps: Optional[np.ndarray] = None,
+    timestamps: np.ndarray | None = None,
 ) -> plt.Figure:
     """
     Comprehensive error analysis with distributions and residuals.
@@ -352,7 +358,7 @@ def plot_error_analysis(
 
     # Generate feature names
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Create figure with subplots
     fig = plt.figure(figsize=(16, 4 * n_features))
@@ -494,8 +500,8 @@ def plot_horizon_performance(
     actual: np.ndarray,
     predicted: np.ndarray,
     title: str = "Performance Across Forecast Horizon",
-    feature_names: Optional[List[str]] = None,
-    save_path: Optional[Path] = None,
+    feature_names: list[str] | None = None,
+    save_path: Path | None = None,
     show: bool = False,
 ) -> plt.Figure:
     """
@@ -522,7 +528,7 @@ def plot_horizon_performance(
 
     # Generate feature names
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Calculate MAE and RMSE per horizon step
     mae_per_step = np.zeros((horizon, n_features))
@@ -595,11 +601,11 @@ def plot_prediction_intervals(
     predicted: np.ndarray,
     confidence: float = 0.95,
     title: str = "Predictions with Confidence Intervals",
-    feature_names: Optional[List[str]] = None,
-    save_path: Optional[Path] = None,
+    feature_names: list[str] | None = None,
+    save_path: Path | None = None,
     show: bool = False,
     max_points: int = 500,
-    timestamps: Optional[np.ndarray] = None,
+    timestamps: np.ndarray | None = None,
 ) -> plt.Figure:
     """
     Plot predictions with empirical confidence intervals.
@@ -645,7 +651,7 @@ def plot_prediction_intervals(
 
     # Generate feature names
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Calculate empirical confidence intervals from residuals
     errors = actual_flat - predicted_flat
@@ -661,7 +667,8 @@ def plot_prediction_intervals(
     # Prepare x-axis values
     if timestamps is not None:
         logger.info(
-            f"plot_prediction_intervals: Using timestamps for x-axis: {len(timestamps)} timestamps"
+            "plot_prediction_intervals: Using timestamps for x-axis: "
+            f"{len(timestamps)} timestamps"
         )
         x_values = (
             pd.to_datetime(timestamps)
@@ -691,7 +698,7 @@ def plot_prediction_intervals(
             upper_bound,
             alpha=0.3,
             color="orange",
-            label=f"{confidence*100:.0f}% Confidence Interval",
+            label=f"{confidence * 100:.0f}% Confidence Interval",
         )
         ax.plot(
             x_values,
@@ -719,7 +726,7 @@ def plot_prediction_intervals(
             plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha="right")
 
         ax.set_title(
-            f"{feature_names[i]} - Predictions with {confidence*100:.0f}% CI",
+            f"{feature_names[i]} - Predictions with {confidence * 100:.0f}% CI",
             fontsize=12,
             fontweight="bold",
         )
@@ -732,7 +739,8 @@ def plot_prediction_intervals(
     fig.text(
         0.99,
         0.01,
-        f"Note: {confidence*100:.0f}% CI computed from empirical residual distribution",
+        f"Note: {confidence * 100:.0f}% CI computed from empirical residual "
+        "distribution",
         ha="right",
         va="bottom",
         fontsize=8,
@@ -756,8 +764,8 @@ def plot_prediction_intervals(
 
 
 def compute_prediction_metrics(
-    actual: np.ndarray, predicted: np.ndarray, feature_names: Optional[List[str]] = None
-) -> Dict[str, float]:
+    actual: np.ndarray, predicted: np.ndarray, feature_names: list[str] | None = None
+) -> dict[str, float]:
     """
     Compute comprehensive prediction metrics.
 
@@ -826,7 +834,7 @@ def generate_autoregressive_predictions(
     model,
     initial_data: dict,
     n_steps: int = 10,
-    target_indices: Optional[List[int]] = None,
+    target_indices: list[int] | None = None,
 ) -> tuple:
     """
     Generate autoregressive multi-step predictions.
@@ -907,10 +915,8 @@ def generate_autoregressive_predictions(
             pred = pred[:, :, :, median_idx]  # Extract median quantile
 
         # Extract first step prediction
-        if len(pred.shape) == 3:  # (batch, horizon, features)
-            pred_step = pred[:, 0, :]  # First horizon step
-        else:  # (batch, features)
-            pred_step = pred
+        # pred is (batch, horizon, features) or (batch, features)
+        pred_step = pred[:, 0, :] if len(pred.shape) == 3 else pred
 
         # Extract target features
         pred_targets = pred_step[:, target_indices]
@@ -951,13 +957,13 @@ def generate_autoregressive_predictions(
 def plot_autoregressive_predictions(
     autoregressive_preds: np.ndarray,
     ground_truth: np.ndarray,
-    input_history: Optional[np.ndarray] = None,
-    feature_names: Optional[List[str]] = None,
+    input_history: np.ndarray | None = None,
+    feature_names: list[str] | None = None,
     n_examples: int = 1,
-    timestamps: Optional[np.ndarray] = None,
-    save_path: Optional[Path] = None,
+    timestamps: np.ndarray | None = None,
+    save_path: Path | None = None,
     title: str = "Autoregressive Multi-Step Predictions (10-step horizon)",
-) -> Optional[plt.Figure]:
+) -> plt.Figure | None:
     """
     Plot autoregressive prediction trajectories with input history context.
 
@@ -968,9 +974,11 @@ def plot_autoregressive_predictions(
     Args:
         autoregressive_preds: Autoregressive predictions (batch, n_steps, n_features)
         ground_truth: Ground truth values (batch, n_steps, n_features)
-        input_history: Input sequence used to start predictions (batch, seq_len, n_features)
+        input_history: Input sequence used to start predictions (batch, seq_len,
+        n_features)
         feature_names: Feature names
-        n_examples: Number of trajectory examples to show (default: 1 for single consolidated view)
+        n_examples: Number of trajectory examples to show (default: 1 for single
+        consolidated view)
         timestamps: Optional timestamps for x-axis
         save_path: Path to save figure
         title: Plot title
@@ -982,7 +990,7 @@ def plot_autoregressive_predictions(
     n_features = autoregressive_preds.shape[2]
 
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Two-subplot layout: prices on top, volume on bottom (shared x-axis)
     fig, ax_price, ax_volume = create_2subplot_figure(figsize=(16, 10))
@@ -1030,7 +1038,7 @@ def plot_autoregressive_predictions(
     volume_idx = detect_volume_feature(feature_names)
 
     # Plot each feature
-    for feat_idx, (feat_name, color) in enumerate(zip(feature_names, colors)):
+    for feat_idx, (_, color) in enumerate(zip(feature_names, colors, strict=False)):
         # Use bottom subplot for volume, top for everything else
         ax = (
             ax_volume

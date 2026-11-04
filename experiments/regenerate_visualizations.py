@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """
-Regenerate visualizations for a specific experiment with fixed denormalization and metadata.
+Regenerate visualizations for a specific experiment with fixed denormalization and
+metadata.
 """
 
-import sys
-import logging
-from pathlib import Path
 import json
+import logging
+import sys
+from pathlib import Path
+
 import yaml
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
-from multi_granularity_pipeline import MultiGranularityDataPipeline  # noqa: E402
 from models.multi_granularity_attention import MultiGranularityAttention  # noqa: E402
+from multi_granularity_pipeline import MultiGranularityDataPipeline  # noqa: E402
 from visualization import analyze_predictions  # noqa: E402
 
 logging.basicConfig(
@@ -39,7 +47,7 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
     if not state_file.exists():
         raise FileNotFoundError(f"Experiment state not found: {state_file}")
 
-    with open(state_file, "r") as f:
+    with open(state_file) as f:
         state = json.load(f)
 
     # Find experiment config in state
@@ -63,7 +71,7 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
     if not config_path.exists():
         raise FileNotFoundError(f"Config file not found: {config_path}")
 
-    with open(config_path, "r") as f:
+    with open(config_path) as f:
         yaml_config = yaml.safe_load(f)
 
     exp_cfg = yaml_config["experiment"]
@@ -125,9 +133,12 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
     )
 
     # K-Fold configuration: Check if K-fold was actually used during training
-    # NOTE: experiment_runner.py had a bug where it didn't pass K-fold settings to DataConfig
-    # This was fixed, but old experiments may have been trained with ratio split despite config saying K-fold
-    # We detect this by checking if 'kfold_actually_used' is in experiment state (new experiments)
+    # NOTE: experiment_runner.py had a bug where it didn't pass K-fold settings to
+    # DataConfig
+    # This was fixed, but old experiments may have been trained with ratio split despite
+    # config saying K-fold
+    # We detect this by checking if 'kfold_actually_used' is in experiment state (new
+    # experiments)
     # or by defaulting to ratio split for old experiments (safer default)
     kfold_actually_used = exp_config.get("kfold_actually_used", False)
 
@@ -142,13 +153,16 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
         data_config.test_idx = exp_config.get("test_idx", 2)
         data_config.val_idx = exp_config.get("val_idx", 1)
         logger.info(
-            f"Using K-fold split: {data_config.n_folds} folds, test_idx={data_config.test_idx}, val_idx={data_config.val_idx}"
+            f"Using K-fold split: {data_config.n_folds} folds, "
+            f"test_idx={data_config.test_idx}, val_idx={data_config.val_idx}"
         )
     else:
-        # Use ratio-based split (either K-fold not configured, or old experiment without kfold_actually_used flag)
+        # Use ratio-based split (either K-fold not configured, or old experiment without
+        # kfold_actually_used flag)
         data_config.use_kfold = False
         logger.info(
-            f"Using ratio-based split: {data_config.train_ratio}/{data_config.val_ratio}/{data_config.test_ratio}"
+            f"Using ratio-based split: {data_config.train_ratio}/"
+            f"{data_config.val_ratio}/{data_config.test_ratio}"
         )
 
     # Add GRAD params if applicable
@@ -183,13 +197,15 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
 
     train_dataset, val_dataset, test_dataset = pipeline.build_datasets()
 
-    # Count batches for reporting (actual sample counts will be collected during prediction)
+    # Count batches for reporting (actual sample counts will be collected during
+    # prediction)
 
     train_batches = sum(1 for _ in train_dataset)
     val_batches = sum(1 for _ in val_dataset)
     test_batches = sum(1 for _ in test_dataset)
     logger.info(
-        f"Dataset batches: train={train_batches}, val={val_batches}, test={test_batches}"
+        f"Dataset batches: train={train_batches}, val={val_batches}, "
+        f"test={test_batches}"
     )
 
     # Load model
@@ -235,9 +251,9 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
 
     # Prepare configurations for visualization using extracted utilities
     from visualization import (
+        prepare_data_config,
         prepare_model_config,
         prepare_training_config,
-        prepare_data_config,
     )
 
     # Create mock exp object with necessary attributes for config preparation
@@ -322,7 +338,8 @@ def regenerate_visualizations(experiment_dir: str, experiment_id: str):
     logger.info("Generating visualizations...")
     viz_output_dir = experiment_path / "visualizations_regenerated"
 
-    # Pass timestamps directly - analyze_predictions will handle slicing to match actual predictions
+    # Pass timestamps directly - analyze_predictions will handle slicing to match actual
+    # predictions
     timestamps_for_viz = (
         pipeline.test_timestamps if hasattr(pipeline, "test_timestamps") else None
     )

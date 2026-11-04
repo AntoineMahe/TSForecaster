@@ -6,20 +6,21 @@ Tests the SumTree data structure and PrioritizedReplayBuffer.
 Includes performance profiling to identify bottlenecks.
 """
 
-import unittest
 import sys
+import unittest
 from pathlib import Path
+
 import numpy as np
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from training.per import SumTree, PrioritizedReplayBuffer  # noqa: E402
 from tests.test_utils import (  # noqa: E402
-    timed_test,
     print_test_summary,
     start_test_suite,
+    timed_test,
 )
+from training.per import PrioritizedReplayBuffer, SumTree  # noqa: E402
 
 
 class TestSumTree(unittest.TestCase):
@@ -198,7 +199,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         seq_len, features = 6, 3
         horizon, outputs = 1, 1
 
-        for i in range(20):  # Reduced from 50
+        for _ in range(20):  # Reduced from 50
             X = np.random.randn(seq_len, features)
             y = np.random.randn(horizon, outputs)
             error = np.random.rand()
@@ -224,7 +225,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         buffer = PrioritizedReplayBuffer(capacity=30, alpha=0.6, beta=1.0)
 
         # Add experiences with uniform errors
-        for i in range(15):  # Reduced from 50
+        for _ in range(15):  # Reduced from 50
             X = np.random.randn(6, 3)
             y = np.random.randn(1, 1)
             buffer.add(X, y, error=0.1)  # All same error
@@ -242,7 +243,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         buffer = PrioritizedReplayBuffer(capacity=30, alpha=0.6, beta=0.4)
 
         # Add experiences
-        for i in range(15):  # Reduced from 50
+        for _ in range(15):  # Reduced from 50
             X = np.random.randn(6, 3)
             y = np.random.randn(1, 1)
             buffer.add(X, y, error=0.1)
@@ -270,7 +271,7 @@ class TestPrioritizedReplayBuffer(unittest.TestCase):
         )
 
         # Add experiences
-        for i in range(15):
+        for _ in range(15):
             X = np.random.randn(6, 3)
             y = np.random.randn(1, 1)
             buffer.add(X, y, error=0.1)
@@ -328,15 +329,15 @@ class TestPERIntegration(unittest.TestCase):
         buffer = PrioritizedReplayBuffer(capacity=1000, alpha=0.6, beta=0.4)
 
         # Simulate collecting experiences
-        for i in range(500):
+        for _ in range(500):
             X = np.random.randn(24, 7)  # Longer sequences, more features
             y = np.random.randn(1, 2)  # Multi-output
             initial_error = np.random.rand()
             buffer.add(X, y, error=initial_error)
 
         # Simulate training loop
-        for epoch in range(5):
-            for batch_idx in range(20):  # 20 batches per epoch
+        for _ in range(5):
+            for _ in range(20):  # 20 batches per epoch
                 # Sample batch
                 X_batch, y_batch, weights, indices = buffer.sample(32)
 

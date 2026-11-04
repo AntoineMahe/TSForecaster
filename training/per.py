@@ -17,10 +17,10 @@ PER was tested alongside standard (STD) and gradient-based (GRAD) sampling
 on both 1-step and 5-step prediction horizons for boat and drone datasets.
 """
 
+import logging
+
 import numpy as np
 import tensorflow as tf
-from typing import Tuple, Optional
-import logging
 
 
 class SumTree:
@@ -120,7 +120,8 @@ class SumTree:
             priority: Priority value (usually |TD-error| + epsilon)
             data_idx: Index in data buffer
         """
-        # Leaves live in [tree_capacity - 1, 2*tree_capacity - 2]; map data_pointer to a leaf
+        # Leaves live in [tree_capacity - 1, 2*tree_capacity - 2]; map data_pointer to a
+        # leaf
         tree_idx = self.data_pointer + self.tree_capacity - 1
 
         # Update data pointer
@@ -149,7 +150,7 @@ class SumTree:
         self.tree[tree_idx] = priority_scalar
         self._propagate(tree_idx, change)
 
-    def get(self, value: float) -> Tuple[int, float, int]:
+    def get(self, value: float) -> tuple[int, float, int]:
         """
         Sample a leaf based on cumulative priority value.
 
@@ -220,7 +221,7 @@ class PrioritizedReplayBuffer:
             f"alpha={alpha}, beta={beta}, epsilon={epsilon}"
         )
 
-    def add(self, X: np.ndarray, y: np.ndarray, error: Optional[float] = None):
+    def add(self, X: np.ndarray, y: np.ndarray, error: float | None = None):
         """
         Add experience to buffer.
 
@@ -253,7 +254,7 @@ class PrioritizedReplayBuffer:
 
     def sample(
         self, batch_size: int
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Sample batch with prioritized sampling.
 
@@ -288,7 +289,8 @@ class PrioritizedReplayBuffer:
             # Get sample
             idx, priority, data_idx = self.tree.get(value)
 
-            # Validate data index — fail loudly on out-of-range rather than wrap silently
+            # Validate data index — fail loudly on out-of-range rather than wrap
+            # silently
             if not 0 <= data_idx < len(self.data_X):
                 raise IndexError(
                     f"PER buffer returned out-of-range data_idx={data_idx} "
@@ -340,7 +342,7 @@ class PrioritizedReplayBuffer:
             indices: Tree indices from sample()
             errors: New prediction errors
         """
-        for idx, error in zip(indices, errors):
+        for idx, error in zip(indices, errors, strict=False):
             priority = (abs(error) + self.epsilon) ** self.alpha
             self.tree.update(idx, priority)
 

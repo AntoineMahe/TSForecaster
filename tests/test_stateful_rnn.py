@@ -5,18 +5,18 @@ Unit tests for stateful RNN models (LSTM, GRU, RNN).
 Tests stateful mode support added for RSS paper reproduction.
 """
 
-import unittest
 import sys
+import unittest
 from pathlib import Path
+
 import tensorflow as tf
-import numpy as np
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from models.lstm import LSTM, GRU
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
+from models.lstm import GRU, LSTM
 from models.rnn import RNN
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
 
 
 class TestStatefulRNN(unittest.TestCase):
@@ -26,16 +26,16 @@ class TestStatefulRNN(unittest.TestCase):
     def setUpClass(cls):
         """Set up test configuration."""
         cls.config = Config(
-            data=DataConfig(product='test', forecast_horizon=1, sequence_length=10),
+            data=DataConfig(product="test", forecast_horizon=1, sequence_length=10),
             model=ModelConfig(
-                model_type='LSTM',
+                model_type="LSTM",
                 lstm_units=[32, 16],
                 hidden_units=[16],
                 dropout=0.0,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(),
-            logging=LoggingConfig(log_dir=Path('logs/test'))
+            logging=LoggingConfig(log_dir=Path("logs/test")),
         )
 
         # Fixed batch size for stateful models
@@ -50,7 +50,7 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         self.assertTrue(model.stateful)
@@ -62,7 +62,7 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         self.assertTrue(model.stateful)
@@ -74,7 +74,7 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         self.assertTrue(model.stateful)
@@ -107,11 +107,13 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build the model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.features))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.features)
+        )
         _ = model(dummy_input, training=False)
 
         # Should not raise error
@@ -123,11 +125,13 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build the model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.features))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.features)
+        )
         _ = model(dummy_input, training=False)
 
         # Should not raise error
@@ -139,11 +143,13 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build the model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.features))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.features)
+        )
         _ = model(dummy_input, training=False)
 
         # Should not raise error
@@ -166,16 +172,16 @@ class TestStatefulRNN(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         config = model.get_config()
 
-        self.assertIn('stateful', config)
-        self.assertIn('batch_size', config)
-        self.assertTrue(config['stateful'])
-        self.assertEqual(config['batch_size'], self.batch_size)
+        self.assertIn("stateful", config)
+        self.assertIn("batch_size", config)
+        self.assertTrue(config["stateful"])
+        self.assertEqual(config["batch_size"], self.batch_size)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

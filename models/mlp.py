@@ -4,6 +4,7 @@ Multi-Layer Perceptron (MLP) model for time-series forecasting.
 """
 
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 
@@ -19,7 +20,7 @@ class MLP(BaseForecaster):
         → Reshape to (batch, forecast_horizon, output_dim)
     """
 
-    def __init__(self, config, output_dim=1, name='MLP', **kwargs):
+    def __init__(self, config, output_dim=1, name="MLP", **kwargs):
         """
         Initialize MLP model.
 
@@ -42,23 +43,17 @@ class MLP(BaseForecaster):
         for i, units in enumerate(config.model.hidden_units):
             self.dense_layers.append(
                 tf.keras.layers.Dense(
-                    units,
-                    activation=config.model.activation,
-                    name=f'dense_{i}'
+                    units, activation=config.model.activation, name=f"dense_{i}"
                 )
             )
             if config.model.dropout > 0:
                 self.dense_layers.append(
-                    tf.keras.layers.Dropout(
-                        config.model.dropout,
-                        name=f'dropout_{i}'
-                    )
+                    tf.keras.layers.Dropout(config.model.dropout, name=f"dropout_{i}")
                 )
 
         # Output layer
         self.output_layer = tf.keras.layers.Dense(
-            self.forecast_horizon * self.output_dim,
-            name='output'
+            self.forecast_horizon * self.output_dim, name="output"
         )
 
         self.logger.info(
@@ -97,8 +92,10 @@ class MLP(BaseForecaster):
     def get_config(self):
         """Get model configuration."""
         config = super().get_config()
-        config.update({
-            'output_dim': self.output_dim,
-            'forecast_horizon': self.forecast_horizon,
-        })
+        config.update(
+            {
+                "output_dim": self.output_dim,
+                "forecast_horizon": self.forecast_horizon,
+            }
+        )
         return config

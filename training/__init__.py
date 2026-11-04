@@ -10,7 +10,7 @@ Implements training methods from the RSS boat paper:
 from .per import PrioritizedReplayBuffer, SumTree, create_per_dataset_from_buffer
 
 __all__ = [
-    'PrioritizedReplayBuffer',
-    'SumTree',
-    'create_per_dataset_from_buffer',
+    "PrioritizedReplayBuffer",
+    "SumTree",
+    "create_per_dataset_from_buffer",
 ]

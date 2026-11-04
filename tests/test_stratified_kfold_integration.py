@@ -6,8 +6,8 @@ Tests the ratio-based stratified sampling feature that applies stratified sampli
 only to training data after k-fold splitting, preserving contiguous val/test periods.
 """
 
-import sys
 import os
+import sys
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,11 +22,11 @@ import pandas as pd  # noqa: E402
 
 from kfold import KFoldSplitter  # noqa: E402
 from utils.data_sampling import (  # noqa: E402
-    create_stratified_train_sampler_ratio,
-    stratified_ratio_sampling,
     StratifiedSamplingError,
     # Deprecated functions for backward compatibility tests
     create_stratified_train_sampler,
+    create_stratified_train_sampler_ratio,
+    stratified_ratio_sampling,
     stratified_time_sampling,
 )
 

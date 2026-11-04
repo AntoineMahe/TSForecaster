@@ -7,7 +7,7 @@ priority updates for experience replay.
 """
 
 import tensorflow as tf
-from typing import Optional
+
 from trainer import Trainer
 from training.per import PrioritizedReplayBuffer
 
@@ -71,7 +71,8 @@ class PERTrainer(Trainer):
             predictions = self.model(x, training=True)
 
             if self.is_distributional:
-                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                # For distributional models: predictions = (batch, horizon, features,
+                # n_quantiles)
                 from models.distributional.quantile import quantile_loss
 
                 horizon = tf.shape(predictions)[1]
@@ -123,7 +124,9 @@ class PERTrainer(Trainer):
         gradients = tape.gradient(loss, self.model.trainable_variables)
 
         # Apply gradients
-        self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
+        self.optimizer.apply_gradients(
+            zip(gradients, self.model.trainable_variables, strict=True)
+        )
 
         # Update metrics
         self.train_loss_metric.update_state(loss)
@@ -187,7 +190,7 @@ class PERTrainer(Trainer):
         train_dataset,
         val_dataset,
         per_buffer: PrioritizedReplayBuffer,
-        batch_size: Optional[int] = None,
+        batch_size: int | None = None,
     ):
         """
         Main training loop with PER.
@@ -221,7 +224,7 @@ class PERTrainer(Trainer):
 
             # Log to console
             self.logger.info(
-                f"Epoch {epoch+1}/{self.config.training.epochs} "
+                f"Epoch {epoch + 1}/{self.config.training.epochs} "
                 f"({epoch_time:.1f}s) - "
                 f"train_loss: {train_loss:.4f}, train_mae: {train_mae:.4f}, "
                 f"val_loss: {val_loss:.4f}, val_mae: {val_mae:.4f}"
@@ -259,14 +262,15 @@ class PERTrainer(Trainer):
             epochs_no_improve = int(self.epochs_without_improvement.numpy())
             if epochs_no_improve >= self.config.training.patience:
                 self.logger.info(
-                    f"Early stopping after {epoch+1} epochs "
+                    f"Early stopping after {epoch + 1} epochs "
                     f"(no improvement for {self.config.training.patience} epochs)"
                 )
                 break
 
         self.logger.info("=" * 70)
         self.logger.info(
-            f"PER training complete! Best val_loss: {float(self.best_val_loss.numpy()):.4f}"
+            "PER training complete! Best val_loss: "
+            f"{float(self.best_val_loss.numpy()):.4f}"
         )
         self.logger.info("=" * 70)
 
@@ -274,7 +278,7 @@ class PERTrainer(Trainer):
         self,
         dataset,
         per_buffer: PrioritizedReplayBuffer,
-        max_samples: Optional[int] = None,
+        max_samples: int | None = None,
     ) -> int:
         """
         Populate PER buffer from a tf.data.Dataset.
