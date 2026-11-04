@@ -1,0 +1,4 @@
+# Bulk reformat commits, skipped by git blame.
+# Enable locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# ruff format + lint fixes under the shared ruff.toml
+fbbd8c9c932d72e2d37815f23eaace4b4c368efd
