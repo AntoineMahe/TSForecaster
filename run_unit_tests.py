@@ -6,14 +6,14 @@ Unit tests are tests that don't require external dependencies like databases or 
 This script runs only the unit test files and provides a comprehensive summary.
 """
 
-import sys
+import contextlib
 import subprocess
+import sys
 import time
 from pathlib import Path
-from typing import Tuple, Dict, Set
 
 
-def _load_script_only_files() -> Set[str]:
+def _load_script_only_files() -> set[str]:
     """Read ``collect_ignore`` from ``tests/conftest.py``.
 
     pytest's ``collect_ignore`` is only honored during directory traversal,
@@ -25,7 +25,7 @@ def _load_script_only_files() -> Set[str]:
     conftest_path = Path(__file__).parent / "tests" / "conftest.py"
     if not conftest_path.exists():
         return set()
-    namespace: Dict[str, object] = {}
+    namespace: dict[str, object] = {}
     exec(conftest_path.read_text(), namespace)  # noqa: S102 — local trusted file
     return {f"tests/{name}" for name in namespace.get("collect_ignore", []) or []}
 
@@ -99,7 +99,9 @@ UNIT_TEST_FILES = [
     # Inference and serving
     "tests/test_inference_engine.py",
     "tests/test_inference_server.py",
+    "tests/test_batch_inference.py",
     # Infrastructure
+    "tests/test_config_save.py",
     "tests/test_visualization.py",
     "tests/test_enhanced_checkpointing.py",
     "tests/test_power_monitoring.py",
@@ -184,13 +186,14 @@ def print_failure_extract(output: str, max_lines: int = 80) -> None:
     if not printed:
         # Last-ditch: dump the tail
         print(
-            f"{Colors.YELLOW}(no recognisable failure format — last lines):{Colors.RESET}"
+            f"{Colors.YELLOW}(no recognisable failure format — last "
+            f"lines):{Colors.RESET}"
         )
         for line in lines[-max_lines:]:
             print(line)
 
 
-def run_test_file(test_file: str) -> Tuple[bool, str, float, Dict]:
+def run_test_file(test_file: str) -> tuple[bool, str, float, dict]:
     """
     Run a single test file via pytest and return results.
 
@@ -287,11 +290,12 @@ def run_test_file(test_file: str) -> Tuple[bool, str, float, Dict]:
     return success, output, duration, stats
 
 
-def parse_test_output(output: str) -> Dict:
+def parse_test_output(output: str) -> dict:
     """Parse unittest- or pytest-style output to extract statistics.
 
     Handles both:
-    - unittest: ``Ran N tests in X.XXXs`` plus optional ``FAILED (failures=A, errors=B)``
+    - unittest: ``Ran N tests in X.XXXs`` plus optional ``FAILED (failures=A,
+    errors=B)``
     - pytest:   ``===== N passed, N failed, N error(s), N skipped in X.XXs =====``
     """
     import re
@@ -355,10 +359,8 @@ def parse_test_output(output: str) -> Dict:
     failed_summary_re = re.compile(r"^FAILED\s*\((.+)\)\s*$")
     for line in output.split("\n"):
         if line.startswith("Ran "):
-            try:
+            with contextlib.suppress(IndexError, ValueError):
                 stats["tests_run"] = int(line.split()[1])
-            except (IndexError, ValueError):
-                pass
             continue
         m = failed_summary_re.match(line.strip())
         if not m:
@@ -370,10 +372,8 @@ def parse_test_output(output: str) -> Dict:
             key, value = item.split("=", 1)
             key = key.strip()
             if key in stats:
-                try:
+                with contextlib.suppress(ValueError):
                     stats[key] = int(value.strip())
-                except ValueError:
-                    pass
 
     return stats
 
@@ -397,7 +397,8 @@ def main():
 
     if len(existing_files) < len(UNIT_TEST_FILES):
         print(
-            f"\n{Colors.YELLOW}Warning: {len(UNIT_TEST_FILES) - len(existing_files)} test file(s) not found{Colors.RESET}"
+            f"\n{Colors.YELLOW}Warning: {len(UNIT_TEST_FILES) - len(existing_files)} "
+            f"test file(s) not found{Colors.RESET}"
         )
 
     if not existing_files:
@@ -438,7 +439,8 @@ def main():
     print(f"{Colors.BOLD}Overall Results:{Colors.RESET}")
     print(f"  Test Files:  {passed_files}/{len(results)} passed")
     print(
-        f"  Total Tests: {total_tests} run, {total_tests - total_failures - total_errors} passed"
+        f"  Total Tests: {total_tests} run, "
+        f"{total_tests - total_failures - total_errors} passed"
     )
     if total_failures > 0:
         print(f"  Failures:    {Colors.RED}{total_failures}{Colors.RESET}")
@@ -459,7 +461,8 @@ def main():
             else f"{Colors.RED}FAIL{Colors.RESET}"
         )
         print(
-            f"  {status}  {result['file']:<40} {result['stats']['tests_run']:>3} tests  {result['duration']:>6.2f}s"
+            f"  {status}  {result['file']:<40} {result['stats']['tests_run']:>3} tests "
+            f" {result['duration']:>6.2f}s"
         )
 
     # Show failed test details
@@ -479,7 +482,8 @@ def main():
         return 0
     else:
         print(
-            f"\n{Colors.RED}{Colors.BOLD}✗ {failed_files} TEST FILE(S) FAILED{Colors.RESET}\n"
+            f"\n{Colors.RED}{Colors.BOLD}✗ {failed_files} TEST FILE(S) "
+            f"FAILED{Colors.RESET}\n"
         )
         return 1
 
