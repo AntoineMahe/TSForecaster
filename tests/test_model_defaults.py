@@ -3,26 +3,42 @@
 Non-regression tests for BUG-007: Model default configurations.
 
 These tests ensure that:
-1. Models work correctly with default configs (no explicit lstm_units, conv_filters, etc.)
+1. Models work correctly with default configs (no explicit lstm_units, conv_filters,
+etc.)
 2. Invalid configurations raise explicit errors instead of silent failures
 
 This prevents regression of BUG-007 where models would fail silently or with
 cryptic errors when config values were not explicitly set.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf  # noqa: E402
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
-from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention, MultiHeadAttention  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
+from models import (  # noqa: E402
+    CNN,
+    GRU,
+    LSTM,
+    MHCNN,
+    MLP,
+    RNN,
+    Attention,
+    MultiHeadAttention,
+)
 
 
 class TestModelDefaultConfigs(unittest.TestCase):
@@ -287,7 +303,7 @@ class TestModelConfigValidation(unittest.TestCase):
         model = LSTM(config, output_dim=1)
         test_input = tf.random.normal((2, 24, 5))
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(tf.errors.InvalidArgumentError):
             # Currently raises InvalidArgumentError during reshape
             # Ideally should raise ValueError with clear message at init
             model(test_input, training=False)
@@ -466,6 +482,7 @@ class TestDistributionalDefaults(unittest.TestCase):
         """
         import sys
         from unittest.mock import patch
+
         from config import parse_args
 
         argv = ["train.py", "--model", "LSTM", "--product", "test_product"]
@@ -503,9 +520,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "superbatch_size"):
@@ -524,9 +541,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "test_idx"):
@@ -546,9 +563,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "val_idx"):
@@ -568,9 +585,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "target_columns"):
@@ -589,9 +606,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "target_column"):
@@ -609,12 +626,13 @@ class TestConfigValidation(unittest.TestCase):
 
     def test_target_column_emits_deprecation_warning(self):
         import warnings
+
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with warnings.catch_warnings(record=True) as w:
@@ -638,9 +656,9 @@ class TestConfigValidation(unittest.TestCase):
         from config import (
             Config,
             DataConfig,
+            LoggingConfig,
             ModelConfig,
             TrainingConfig,
-            LoggingConfig,
         )
 
         with self.assertRaisesRegex(ValueError, "steps_per_granularity"):

@@ -6,22 +6,22 @@ Demonstrates efficiency gains from batch inference.
 """
 
 import logging
-import numpy as np
-import tensorflow as tf
+import shutil
 import time
 from pathlib import Path
-import shutil
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+import numpy as np
+import tensorflow as tf
+from fastapi.testclient import TestClient
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
+from inference_server import app
 from models import MLP
 from trainer import Trainer
-from fastapi.testclient import TestClient
-from inference_server import app, inference_engine as global_inference_engine
 
 # Setup logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
 logger = logging.getLogger(__name__)
@@ -33,22 +33,17 @@ def create_test_model():
 
     config = Config(
         data=DataConfig(
-            product='batch_test',
-            source_type='synthetic',
+            product="batch_test",
+            source_type="synthetic",
             sequence_length=10,
             forecast_horizon=1,
-            features=['f1', 'f2', 'f3'],
+            features=["f1", "f2", "f3"],
         ),
         model=ModelConfig(
-            model_type='MLP',
-            hidden_units=[32, 16],
-            dropout=0.1,
-            activation='relu'
+            model_type="MLP", hidden_units=[32, 16], dropout=0.1, activation="relu"
         ),
         training=TrainingConfig(epochs=1, batch_size=16),
-        logging=LoggingConfig(
-            checkpoint_dir=Path('./test_batch_checkpoints')
-        )
+        logging=LoggingConfig(checkpoint_dir=Path("./test_batch_checkpoints")),
     )
 
     model = MLP(config, output_dim=3)
@@ -68,6 +63,9 @@ def create_test_model():
 
 def test_batch_vs_individual():
     """Compare batch prediction vs individual predictions."""
+    # TF32 matmul (default on Ampere+ GPUs) makes batched and single-sample
+    # kernels differ at ~1e-3; disable it so the check tests batching logic.
+    tf.config.experimental.enable_tensor_float_32_execution(False)
     print("\n" + "=" * 80)
     print("Testing Batch Prediction Efficiency")
     print("=" * 80)
@@ -81,8 +79,8 @@ def test_batch_vs_individual():
         "/load_model",
         params={
             "experiment_name": config.experiment_name,
-            "checkpoint_dir": str(config.logging.checkpoint_dir)
-        }
+            "checkpoint_dir": str(config.logging.checkpoint_dir),
+        },
     )
     assert load_response.status_code == 200
     print(f"✓ Model loaded: {load_response.json()['model_type']}")
@@ -98,37 +96,29 @@ def test_batch_vs_individual():
     individual_start = time.time()
     individual_results = []
 
-    for i, sequence in enumerate(test_sequences):
+    for _, sequence in enumerate(test_sequences):
         response = client.post(
-            "/predict",
-            json={
-                "input_sequence": sequence,
-                "denormalize": False
-            }
+            "/predict", json={"input_sequence": sequence, "denormalize": False}
         )
         assert response.status_code == 200
-        individual_results.append(response.json()['predictions'])
+        individual_results.append(response.json()["predictions"])
 
     individual_time = time.time() - individual_start
-    print(f"  ✓ Individual predictions completed: {individual_time*1000:.2f}ms total")
+    print(f"  ✓ Individual predictions completed: {individual_time * 1000:.2f}ms total")
 
     # Method 2: Batch prediction
     print("\n  Method 2: Batch prediction (single /predict_batch call)")
     batch_start = time.time()
 
     batch_response = client.post(
-        "/predict_batch",
-        json={
-            "input_sequences": test_sequences,
-            "denormalize": False
-        }
+        "/predict_batch", json={"input_sequences": test_sequences, "denormalize": False}
     )
 
     batch_time = time.time() - batch_start
     assert batch_response.status_code == 200
 
     batch_data = batch_response.json()
-    print(f"  ✓ Batch prediction completed: {batch_time*1000:.2f}ms total")
+    print(f"  ✓ Batch prediction completed: {batch_time * 1000:.2f}ms total")
     print(f"    - Batch size: {batch_data['batch_size']}")
     print(f"    - Inference time: {batch_data['inference_time_ms']:.2f}ms")
     print(f"    - Avg per sample: {batch_data['avg_inference_time_ms']:.2f}ms")
@@ -136,20 +126,27 @@ def test_batch_vs_individual():
     # Compare results
     print("\n3. Performance comparison:")
     speedup = individual_time / batch_time
-    print(f"  Individual: {individual_time*1000:.2f}ms ({individual_time*1000/batch_size:.2f}ms per sample)")
-    print(f"  Batch:      {batch_time*1000:.2f}ms ({batch_data['avg_inference_time_ms']:.2f}ms per sample)")
+    print(
+        f"  Individual: {individual_time * 1000:.2f}ms "
+        f"({individual_time * 1000 / batch_size:.2f}ms per sample)"
+    )
+    print(
+        f"  Batch:      {batch_time * 1000:.2f}ms "
+        f"({batch_data['avg_inference_time_ms']:.2f}ms per sample)"
+    )
     print(f"  Speedup:    {speedup:.2f}x faster! 🚀")
 
     # Verify results match
-    batch_results = batch_data['predictions']
+    batch_results = batch_data["predictions"]
     for i in range(batch_size):
         np.testing.assert_allclose(
             individual_results[i],
             batch_results[i],
             rtol=1e-5,
-            err_msg=f"Results don't match for sample {i}"
+            atol=1e-6,  # float32 rounding on near-zero outputs (~6e-8 seen)
+            err_msg=f"Results don't match for sample {i}",
         )
-    print(f"  ✓ Results verified: batch and individual predictions match")
+    print("  ✓ Results verified: batch and individual predictions match")
 
     # Clean up
     print("\n4. Cleaning up...")
@@ -157,18 +154,19 @@ def test_batch_vs_individual():
     print("✓ Test checkpoint directory removed")
 
     print("\n" + "=" * 80)
-    print(f"✓ Batch prediction test passed!")
+    print("✓ Batch prediction test passed!")
     print("=" * 80)
-    print(f"\nKey benefits:")
+    print("\nKey benefits:")
     print(f"  - {speedup:.1f}x faster than individual predictions")
-    print(f"  - Single API call for multiple predictions")
-    print(f"  - Better GPU utilization")
-    print(f"  - Lower network overhead")
+    print("  - Single API call for multiple predictions")
+    print("  - Better GPU utilization")
+    print("  - Lower network overhead")
 
 
 if __name__ == "__main__":
     # Reset global inference engine
     import inference_server
+
     inference_server.inference_engine = None
 
     test_batch_vs_individual()

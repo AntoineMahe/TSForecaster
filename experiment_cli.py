@@ -11,8 +11,8 @@ Commands:
 
 import argparse
 import sys
-from pathlib import Path
-from experiment_manager import ExperimentManager, ExperimentStatus
+
+from experiment_manager import ExperimentManager
 
 
 def simple_table(data, headers):
@@ -24,21 +24,25 @@ def simple_table(data, headers):
             col_widths[i] = max(col_widths[i], len(str(cell)))
 
     # Print header
-    header_line = " | ".join(h.ljust(w) for h, w in zip(headers, col_widths))
+    header_line = " | ".join(
+        h.ljust(w) for h, w in zip(headers, col_widths, strict=True)
+    )
     print(header_line)
     print("-" * len(header_line))
 
     # Print rows
     for row in data:
-        print(" | ".join(str(cell).ljust(w) for cell, w in zip(row, col_widths)))
+        print(
+            " | ".join(
+                str(cell).ljust(w) for cell, w in zip(row, col_widths, strict=False)
+            )
+        )
 
 
 def cmd_list(manager: ExperimentManager, args):
     """List experiments."""
     experiments = manager.list_experiments(
-        status=args.status,
-        model_type=args.model,
-        limit=args.limit
+        status=args.status, model_type=args.model, limit=args.limit
     )
 
     if not experiments:
@@ -48,15 +52,17 @@ def cmd_list(manager: ExperimentManager, args):
     # Format for table
     table_data = []
     for exp in experiments:
-        table_data.append([
-            exp.id,
-            exp.name[:40],  # Truncate long names
-            exp.model_type,
-            exp.training_scheme,
-            exp.status,
-            f"{exp.current_epoch}/{exp.total_epochs}",
-            f"{exp.best_val_loss:.6f}" if exp.best_val_loss else "N/A"
-        ])
+        table_data.append(
+            [
+                exp.id,
+                exp.name[:40],  # Truncate long names
+                exp.model_type,
+                exp.training_scheme,
+                exp.status,
+                f"{exp.current_epoch}/{exp.total_epochs}",
+                f"{exp.best_val_loss:.6f}" if exp.best_val_loss else "N/A",
+            ]
+        )
 
     headers = ["ID", "Name", "Model", "Scheme", "Status", "Epoch", "Best Loss"]
     simple_table(table_data, headers)
@@ -68,7 +74,7 @@ def cmd_show(manager: ExperimentManager, args):
     exp = manager.get_experiment(name=args.name, exp_id=args.id)
 
     if not exp:
-        print(f"Experiment not found")
+        print("Experiment not found")
         return
 
     print("=" * 70)
@@ -78,8 +84,16 @@ def cmd_show(manager: ExperimentManager, args):
     print(f"Training Scheme:  {exp.training_scheme}")
     print(f"Status:           {exp.status}")
     print(f"Epochs:           {exp.current_epoch}/{exp.total_epochs}")
-    print(f"Best Val Loss:    {exp.best_val_loss:.6f}" if exp.best_val_loss else "Best Val Loss:    N/A")
-    print(f"Best Val MAE:     {exp.best_val_mae:.6f}" if exp.best_val_mae else "Best Val MAE:     N/A")
+    print(
+        f"Best Val Loss:    {exp.best_val_loss:.6f}"
+        if exp.best_val_loss
+        else "Best Val Loss:    N/A"
+    )
+    print(
+        f"Best Val MAE:     {exp.best_val_mae:.6f}"
+        if exp.best_val_mae
+        else "Best Val MAE:     N/A"
+    )
     print(f"Start Time:       {exp.start_time}")
     print(f"End Time:         {exp.end_time}")
     print(f"Git Commit:       {exp.git_commit}")
@@ -94,16 +108,25 @@ def cmd_show(manager: ExperimentManager, args):
         print("\nMetrics:")
         table_data = []
         for m in metrics[-10:]:  # Last 10 epochs
-            table_data.append([
-                m.epoch,
-                f"{m.train_loss:.6f}" if m.train_loss else "N/A",
-                f"{m.val_loss:.6f}" if m.val_loss else "N/A",
-                f"{m.train_mae:.6f}" if m.train_mae else "N/A",
-                f"{m.val_mae:.6f}" if m.val_mae else "N/A",
-                f"{m.duration_seconds:.2f}s" if m.duration_seconds else "N/A"
-            ])
+            table_data.append(
+                [
+                    m.epoch,
+                    f"{m.train_loss:.6f}" if m.train_loss else "N/A",
+                    f"{m.val_loss:.6f}" if m.val_loss else "N/A",
+                    f"{m.train_mae:.6f}" if m.train_mae else "N/A",
+                    f"{m.val_mae:.6f}" if m.val_mae else "N/A",
+                    f"{m.duration_seconds:.2f}s" if m.duration_seconds else "N/A",
+                ]
+            )
 
-        headers = ["Epoch", "Train Loss", "Val Loss", "Train MAE", "Val MAE", "Duration"]
+        headers = [
+            "Epoch",
+            "Train Loss",
+            "Val Loss",
+            "Train MAE",
+            "Val MAE",
+            "Duration",
+        ]
         simple_table(table_data, headers)
 
         if len(metrics) > 10:
@@ -121,20 +144,20 @@ def cmd_summary(manager: ExperimentManager, args):
     print()
 
     print("By Status:")
-    for status, count in summary['by_status'].items():
+    for status, count in summary["by_status"].items():
         print(f"  {status:15s}: {count}")
     print()
 
     print("By Model Type:")
-    for model, count in summary['by_model_type'].items():
+    for model, count in summary["by_model_type"].items():
         print(f"  {model:15s}: {count}")
     print()
 
-    if summary['best_experiments']:
+    if summary["best_experiments"]:
         print("Best Experiments (by validation loss):")
         table_data = [
-            [exp['name'][:50], exp['model'], f"{exp['loss']:.6f}"]
-            for exp in summary['best_experiments']
+            [exp["name"][:50], exp["model"], f"{exp['loss']:.6f}"]
+            for exp in summary["best_experiments"]
         ]
         headers = ["Name", "Model", "Best Loss"]
         simple_table(table_data, headers)
@@ -153,7 +176,7 @@ def cmd_delete(manager: ExperimentManager, args):
 
     if not args.force:
         response = input(f"Delete experiment '{exp.name}' (ID: {exp.id})? [y/N]: ")
-        if response.lower() != 'y':
+        if response.lower() != "y":
             print("Cancelled")
             return
 
@@ -163,30 +186,32 @@ def cmd_delete(manager: ExperimentManager, args):
 
 def main():
     parser = argparse.ArgumentParser(description="Experiment management CLI")
-    parser.add_argument('--db', default='experiments.db', help='Database path')
+    parser.add_argument("--db", default="experiments.db", help="Database path")
 
-    subparsers = parser.add_subparsers(dest='command', help='Command')
+    subparsers = parser.add_subparsers(dest="command", help="Command")
 
     # List command
-    list_parser = subparsers.add_parser('list', help='List experiments')
-    list_parser.add_argument('--status', help='Filter by status')
-    list_parser.add_argument('--model', help='Filter by model type')
-    list_parser.add_argument('--limit', type=int, help='Limit results')
+    list_parser = subparsers.add_parser("list", help="List experiments")
+    list_parser.add_argument("--status", help="Filter by status")
+    list_parser.add_argument("--model", help="Filter by model type")
+    list_parser.add_argument("--limit", type=int, help="Limit results")
 
     # Show command
-    show_parser = subparsers.add_parser('show', help='Show experiment details')
-    show_parser.add_argument('--name', help='Experiment name')
-    show_parser.add_argument('--id', type=int, help='Experiment ID')
-    show_parser.add_argument('--metrics', action='store_true', help='Show epoch metrics')
+    show_parser = subparsers.add_parser("show", help="Show experiment details")
+    show_parser.add_argument("--name", help="Experiment name")
+    show_parser.add_argument("--id", type=int, help="Experiment ID")
+    show_parser.add_argument(
+        "--metrics", action="store_true", help="Show epoch metrics"
+    )
 
     # Summary command
-    summary_parser = subparsers.add_parser('summary', help='Show summary statistics')
+    subparsers.add_parser("summary", help="Show summary statistics")
 
     # Delete command
-    delete_parser = subparsers.add_parser('delete', help='Delete experiment')
-    delete_parser.add_argument('--name', help='Experiment name')
-    delete_parser.add_argument('--id', type=int, help='Experiment ID')
-    delete_parser.add_argument('--force', action='store_true', help='Skip confirmation')
+    delete_parser = subparsers.add_parser("delete", help="Delete experiment")
+    delete_parser.add_argument("--name", help="Experiment name")
+    delete_parser.add_argument("--id", type=int, help="Experiment ID")
+    delete_parser.add_argument("--force", action="store_true", help="Skip confirmation")
 
     args = parser.parse_args()
 
@@ -197,10 +222,10 @@ def main():
     manager = ExperimentManager(db_path=args.db)
 
     commands = {
-        'list': cmd_list,
-        'show': cmd_show,
-        'summary': cmd_summary,
-        'delete': cmd_delete
+        "list": cmd_list,
+        "show": cmd_show,
+        "summary": cmd_summary,
+        "delete": cmd_delete,
     }
 
     try:
@@ -211,5 +236,5 @@ def main():
         return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

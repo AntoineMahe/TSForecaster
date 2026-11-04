@@ -15,9 +15,9 @@ Algorithm:
 Reference: Deep-Model-Identification-Toolbox/networks/samplers.py (GRADSampler)
 """
 
-import tensorflow as tf
 import numpy as np
-from typing import Tuple
+import tensorflow as tf
+
 from trainer import Trainer
 from utils.profiling import PhaseProfiler
 
@@ -69,7 +69,8 @@ class GRADTrainer(Trainer):
                 else "gradient-upper-bound (paper's GRAD: ∂L/∂ŷ)"
             )
             self.logger.info(
-                f"GRAD enabled - superbatch_size={self.superbatch_size}, method={sampling_method}"
+                f"GRAD enabled - superbatch_size={self.superbatch_size}, "
+                f"method={sampling_method}"
             )
 
             # Ensure superbatch is larger than batch
@@ -84,7 +85,8 @@ class GRADTrainer(Trainer):
             self.profiler = PhaseProfiler(enabled=profiling_enabled)
             if profiling_enabled:
                 self.logger.info(
-                    "Time profiling ENABLED - using PhaseProfiler for performance tracking"
+                    "Time profiling ENABLED - using PhaseProfiler for performance "
+                    "tracking"
                 )
 
     def compute_sample_gradients(self, x, y: tf.Tensor) -> tf.Tensor:
@@ -175,7 +177,8 @@ class GRADTrainer(Trainer):
         y = tf.cast(y, predictions.dtype)
 
         if self.is_distributional:
-            # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+            # For distributional models: predictions = (batch, horizon, features,
+            # n_quantiles)
             from models.distributional.quantile import quantile_loss
 
             horizon = tf.shape(predictions)[1]
@@ -280,7 +283,8 @@ class GRADTrainer(Trainer):
             y = tf.cast(y, predictions.dtype)
 
             if self.is_distributional:
-                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                # For distributional models: predictions = (batch, horizon, features,
+                # n_quantiles)
                 from models.distributional.quantile import quantile_loss
 
                 horizon = tf.shape(predictions)[1]
@@ -326,7 +330,9 @@ class GRADTrainer(Trainer):
 
         # Compute and apply gradients
         gradients = tape.gradient(weighted_loss, self.model.trainable_variables)
-        self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
+        self.optimizer.apply_gradients(
+            zip(gradients, self.model.trainable_variables, strict=True)
+        )
 
         # Update metrics with importance sampling weights
         # This ensures logged metrics match what the model is actually optimizing
@@ -335,7 +341,7 @@ class GRADTrainer(Trainer):
 
         return weighted_loss
 
-    def train_epoch_grad(self, dataset: tf.data.Dataset) -> Tuple[float, float]:
+    def train_epoch_grad(self, dataset: tf.data.Dataset) -> tuple[float, float]:
         """
         Train one epoch with GRAD sampling.
 
@@ -374,7 +380,7 @@ class GRADTrainer(Trainer):
                 if isinstance(superbatch_x_list[0], dict):
                     # Multi-granularity: concatenate each granularity separately
                     superbatch_x = {}
-                    for gran in superbatch_x_list[0].keys():
+                    for gran in superbatch_x_list[0]:
                         superbatch_x[gran] = tf.concat(
                             [batch[gran] for batch in superbatch_x_list[:num_batches]],
                             axis=0,
@@ -395,7 +401,8 @@ class GRADTrainer(Trainer):
                         superbatch_x, superbatch_y
                     )
                 else:
-                    # SLOW: Individual forward+backward passes to get per-sample gradients
+                    # SLOW: Individual forward+backward passes to get per-sample
+                    # gradients
                     priorities = self.compute_sample_gradients(
                         superbatch_x, superbatch_y
                     )
@@ -434,8 +441,8 @@ class GRADTrainer(Trainer):
             final: Whether this is the final report (end of training)
             epoch: Current epoch number (for periodic saves)
         """
-        from pathlib import Path
         import time as time_module
+        from pathlib import Path
 
         # Save JSON report
         profiling_dir = Path(self.config.logging.checkpoint_dir) / "profiling"
@@ -505,7 +512,8 @@ class GRADTrainer(Trainer):
             )
 
             self.logger.info(
-                f"Epoch {epoch + 1}/{self.config.training.epochs} ({epoch_time:.1f}s) - "
+                f"Epoch {epoch + 1}/{self.config.training.epochs} ({epoch_time:.1f}s) "
+                "- "
                 f"train_loss: {train_loss:.4f}, train_mae: {train_mae:.4f}, "
                 f"val_loss: {val_loss:.4f}, val_mae: {val_mae:.4f}"
             )

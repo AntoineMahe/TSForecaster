@@ -3,18 +3,19 @@
 Unit tests for k-fold cross-validation implementation.
 """
 
-import unittest
+import json
 import sys
+import tempfile
+import unittest
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
-import tempfile
-import json
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from kfold import KFoldSplitter, KFoldResults
+from kfold import KFoldResults, KFoldSplitter
 
 
 class TestKFoldSplitter(unittest.TestCase):
@@ -112,11 +113,13 @@ class TestKFoldSplitter(unittest.TestCase):
 
     def test_split_dataframe(self):
         """Test split_dataframe with pandas DataFrame."""
-        df = pd.DataFrame({
-            'feature1': np.random.randn(1000),
-            'feature2': np.random.randn(1000),
-            'feature3': np.random.randn(1000)
-        })
+        df = pd.DataFrame(
+            {
+                "feature1": np.random.randn(1000),
+                "feature2": np.random.randn(1000),
+                "feature3": np.random.randn(1000),
+            }
+        )
 
         splitter = KFoldSplitter(n_folds=5, test_idx=4, val_idx=3)
         train_df, val_df, test_df = splitter.split_dataframe(df)
@@ -222,19 +225,19 @@ class TestKFoldResults(unittest.TestCase):
             val_loss=0.4,
             val_mae=0.25,
             test_idx=4,
-            val_idx=3
+            val_idx=3,
         )
 
         self.assertEqual(len(self.results.fold_results), 1)
 
         result = self.results.fold_results[0]
-        self.assertEqual(result['fold_number'], 0)
-        self.assertEqual(result['test_loss'], 0.5)
-        self.assertEqual(result['test_mae'], 0.3)
-        self.assertEqual(result['val_loss'], 0.4)
-        self.assertEqual(result['val_mae'], 0.25)
-        self.assertEqual(result['test_idx'], 4)
-        self.assertEqual(result['val_idx'], 3)
+        self.assertEqual(result["fold_number"], 0)
+        self.assertEqual(result["test_loss"], 0.5)
+        self.assertEqual(result["test_mae"], 0.3)
+        self.assertEqual(result["val_loss"], 0.4)
+        self.assertEqual(result["val_mae"], 0.25)
+        self.assertEqual(result["test_idx"], 4)
+        self.assertEqual(result["val_idx"], 3)
 
     def test_add_multiple_folds(self):
         """Test adding multiple fold results."""
@@ -246,7 +249,7 @@ class TestKFoldResults(unittest.TestCase):
                 val_loss=0.4 + i * 0.1,
                 val_mae=0.25 + i * 0.05,
                 test_idx=i,
-                val_idx=i % 4
+                val_idx=i % 4,
             )
 
         self.assertEqual(len(self.results.fold_results), 5)
@@ -267,24 +270,24 @@ class TestKFoldResults(unittest.TestCase):
                 val_loss=val_losses[i],
                 val_mae=val_maes[i],
                 test_idx=i,
-                val_idx=i % 4
+                val_idx=i % 4,
             )
 
         summary = self.results.get_summary_statistics()
 
         # Check summary contains expected keys
-        self.assertIn('n_folds', summary)
-        self.assertIn('test_loss_mean', summary)
-        self.assertIn('test_loss_std', summary)
-        self.assertIn('test_mae_mean', summary)
-        self.assertIn('test_mae_std', summary)
+        self.assertIn("n_folds", summary)
+        self.assertIn("test_loss_mean", summary)
+        self.assertIn("test_loss_std", summary)
+        self.assertIn("test_mae_mean", summary)
+        self.assertIn("test_mae_std", summary)
 
         # Check computed values
-        self.assertEqual(summary['n_folds'], 5)
-        self.assertAlmostEqual(summary['test_loss_mean'], np.mean(test_losses))
-        self.assertAlmostEqual(summary['test_loss_std'], np.std(test_losses))
-        self.assertAlmostEqual(summary['test_mae_mean'], np.mean(test_maes))
-        self.assertAlmostEqual(summary['test_mae_std'], np.std(test_maes))
+        self.assertEqual(summary["n_folds"], 5)
+        self.assertAlmostEqual(summary["test_loss_mean"], np.mean(test_losses))
+        self.assertAlmostEqual(summary["test_loss_std"], np.std(test_losses))
+        self.assertAlmostEqual(summary["test_mae_mean"], np.mean(test_maes))
+        self.assertAlmostEqual(summary["test_mae_std"], np.std(test_maes))
 
     def test_get_summary_statistics_empty(self):
         """Test that get_summary_statistics raises error when no results."""
@@ -302,11 +305,11 @@ class TestKFoldResults(unittest.TestCase):
                 val_loss=0.4 + i * 0.1,
                 val_mae=0.25 + i * 0.05,
                 test_idx=i,
-                val_idx=i % 4
+                val_idx=i % 4,
             )
 
         # Save to temporary file
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
+        with tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".json") as f:
             filepath = f.name
 
         try:
@@ -315,13 +318,13 @@ class TestKFoldResults(unittest.TestCase):
             # Verify file exists and can be loaded
             self.assertTrue(Path(filepath).exists())
 
-            with open(filepath, 'r') as f:
+            with open(filepath) as f:
                 loaded = json.load(f)
 
             # Check structure
-            self.assertIn('summary', loaded)
-            self.assertIn('fold_results', loaded)
-            self.assertEqual(len(loaded['fold_results']), 3)
+            self.assertIn("summary", loaded)
+            self.assertIn("fold_results", loaded)
+            self.assertEqual(len(loaded["fold_results"]), 3)
 
         finally:
             # Clean up
@@ -339,14 +342,14 @@ class TestKFoldResults(unittest.TestCase):
                 val_loss=0.4,
                 val_mae=0.25,
                 test_idx=i,
-                val_idx=i % 4
+                val_idx=i % 4,
             )
 
         # Best fold should be fold 1 (test_loss=0.5)
-        best_fold = self.results.get_best_fold('test_loss')
+        best_fold = self.results.get_best_fold("test_loss")
 
-        self.assertEqual(best_fold['fold_number'], 1)
-        self.assertEqual(best_fold['test_loss'], 0.5)
+        self.assertEqual(best_fold["fold_number"], 1)
+        self.assertEqual(best_fold["test_loss"], 0.5)
 
     def test_additional_metrics(self):
         """Test adding custom additional metrics."""
@@ -358,18 +361,14 @@ class TestKFoldResults(unittest.TestCase):
             val_mae=0.25,
             test_idx=4,
             val_idx=3,
-            additional_metrics={
-                'rmse': 0.45,
-                'r2': 0.85,
-                'training_time': 123.4
-            }
+            additional_metrics={"rmse": 0.45, "r2": 0.85, "training_time": 123.4},
         )
 
         result = self.results.fold_results[0]
-        self.assertEqual(result['rmse'], 0.45)
-        self.assertEqual(result['r2'], 0.85)
-        self.assertEqual(result['training_time'], 123.4)
+        self.assertEqual(result["rmse"], 0.45)
+        self.assertEqual(result["r2"], 0.85)
+        self.assertEqual(result["training_time"], 123.4)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

@@ -3,9 +3,10 @@
 Base model class for all forecasting models.
 """
 
-import tensorflow as tf
 import logging
-from typing import Dict, Any
+from typing import Any
+
+import tensorflow as tf
 
 
 class BaseForecaster(tf.keras.Model):
@@ -43,7 +44,7 @@ class BaseForecaster(tf.keras.Model):
         """
         raise NotImplementedError("Subclasses must implement call() method")
 
-    def get_config(self) -> Dict[str, Any]:
+    def get_config(self) -> dict[str, Any]:
         """
         Get model configuration for serialization.
 

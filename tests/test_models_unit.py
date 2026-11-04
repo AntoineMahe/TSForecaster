@@ -3,23 +3,35 @@
 Unit tests for model architectures.
 """
 
-import unittest
-import sys
 import os
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
 import numpy as np
 
 # Force CPU for tests to avoid CUDA errors
-os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
+os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import BaseForecaster, MLP, CNN, LSTM, GRU, Attention, MultiHeadAttention, Informer, TransformerDecoder
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
+from models import (
+    CNN,
+    GRU,
+    LSTM,
+    MLP,
+    Attention,
+    BaseForecaster,
+    Informer,
+    MultiHeadAttention,
+    TransformerDecoder,
+)
 
 
 class TestBaseForecaster(unittest.TestCase):
@@ -31,15 +43,15 @@ class TestBaseForecaster(unittest.TestCase):
         self.temp_path = Path(self.temp_dir)
 
         self.config = Config(
-            data=DataConfig(product='btc_eur_5m'),
-            model=ModelConfig(model_type='TestModel'),
+            data=DataConfig(product="btc_eur_5m"),
+            model=ModelConfig(model_type="TestModel"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -61,10 +73,10 @@ class TestBaseForecaster(unittest.TestCase):
         model = BaseForecaster(self.config)
         config_dict = model.get_config()
 
-        self.assertIn('model_type', config_dict)
-        self.assertIn('hidden_units', config_dict)
-        self.assertIn('dropout', config_dict)
-        self.assertIn('activation', config_dict)
+        self.assertIn("model_type", config_dict)
+        self.assertIn("hidden_units", config_dict)
+        self.assertIn("dropout", config_dict)
+        self.assertIn("activation", config_dict)
 
 
 class TestMLP(unittest.TestCase):
@@ -77,23 +89,18 @@ class TestMLP(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=12,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=12, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='MLP',
-                hidden_units=[64, 32],
-                dropout=0.1,
-                activation='relu'
+                model_type="MLP", hidden_units=[64, 32], dropout=0.1, activation="relu"
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -121,8 +128,13 @@ class TestMLP(unittest.TestCase):
         # Forward pass
         output = model(x, training=False)
 
-        # Output should be (batch=4, horizon=1, output_dim=self.config.data.get_num_outputs())
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        # Output should be (batch=4, horizon=1,
+        # output_dim=self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_mlp_multi_step_forecast(self):
@@ -130,18 +142,16 @@ class TestMLP(unittest.TestCase):
         # Config with forecast_horizon=3
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=12,
-                forecast_horizon=3
+                product="btc_eur_5m", sequence_length=12, forecast_horizon=3
             ),
-            model=ModelConfig(model_type='MLP', hidden_units=[64, 32]),
+            model=ModelConfig(model_type="MLP", hidden_units=[64, 32]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = MLP(config, output_dim=config.data.get_num_outputs())
@@ -184,15 +194,15 @@ class TestMLP(unittest.TestCase):
         """Test MLP with different hidden layer configurations."""
         # Single layer
         config1 = Config(
-            data=DataConfig(product='btc_eur_5m'),
-            model=ModelConfig(model_type='MLP', hidden_units=[128]),
+            data=DataConfig(product="btc_eur_5m"),
+            model=ModelConfig(model_type="MLP", hidden_units=[128]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
         model1 = MLP(config1, output_dim=config1.data.get_num_outputs())
         x = tf.random.normal((2, 12, 5))
@@ -201,15 +211,15 @@ class TestMLP(unittest.TestCase):
 
         # Three layers
         config2 = Config(
-            data=DataConfig(product='btc_eur_5m'),
-            model=ModelConfig(model_type='MLP', hidden_units=[128, 64, 32]),
+            data=DataConfig(product="btc_eur_5m"),
+            model=ModelConfig(model_type="MLP", hidden_units=[128, 64, 32]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
         model2 = MLP(config2, output_dim=config2.data.get_num_outputs())
         output2 = model2(x)
@@ -220,10 +230,10 @@ class TestMLP(unittest.TestCase):
         model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
-        self.assertEqual(config_dict['model_type'], 'MLP')
-        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
-        self.assertEqual(config_dict['forecast_horizon'], 1)
-        self.assertEqual(config_dict['hidden_units'], [64, 32])
+        self.assertEqual(config_dict["model_type"], "MLP")
+        self.assertEqual(config_dict["output_dim"], self.config.data.get_num_outputs())
+        self.assertEqual(config_dict["forecast_horizon"], 1)
+        self.assertEqual(config_dict["hidden_units"], [64, 32])
 
     def test_mlp_gradient_flow(self):
         """Test that gradients flow through MLP correctly."""
@@ -270,24 +280,22 @@ class TestCNN(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='CNN',
+                model_type="CNN",
                 conv_filters=[32, 64, 128],
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -316,25 +324,29 @@ class TestCNN(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_cnn_multi_step_forecast(self):
         """Test CNN with multi-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=5
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=5
             ),
-            model=ModelConfig(model_type='CNN', conv_filters=[32, 64], hidden_units=[64, 32]),
+            model=ModelConfig(
+                model_type="CNN", conv_filters=[32, 64], hidden_units=[64, 32]
+            ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = CNN(config, output_dim=config.data.get_num_outputs())
@@ -381,9 +393,9 @@ class TestCNN(unittest.TestCase):
         model = CNN(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
-        self.assertEqual(config_dict['model_type'], 'CNN')
-        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
-        self.assertEqual(config_dict['forecast_horizon'], 1)
+        self.assertEqual(config_dict["model_type"], "CNN")
+        self.assertEqual(config_dict["output_dim"], self.config.data.get_num_outputs())
+        self.assertEqual(config_dict["forecast_horizon"], 1)
 
 
 class TestLSTM(unittest.TestCase):
@@ -396,24 +408,22 @@ class TestLSTM(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='LSTM',
+                model_type="LSTM",
                 lstm_units=[64, 32],
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -440,25 +450,29 @@ class TestLSTM(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_lstm_multi_step_forecast(self):
         """Test LSTM with multi-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=5
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=5
             ),
-            model=ModelConfig(model_type='LSTM', lstm_units=[64, 32], hidden_units=[64, 32]),
+            model=ModelConfig(
+                model_type="LSTM", lstm_units=[64, 32], hidden_units=[64, 32]
+            ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = LSTM(config, output_dim=config.data.get_num_outputs())
@@ -503,15 +517,15 @@ class TestLSTM(unittest.TestCase):
     def test_lstm_single_layer(self):
         """Test LSTM with single layer."""
         config = Config(
-            data=DataConfig(product='btc_eur_5m', sequence_length=24),
-            model=ModelConfig(model_type='LSTM', lstm_units=[128], hidden_units=[16]),
+            data=DataConfig(product="btc_eur_5m", sequence_length=24),
+            model=ModelConfig(model_type="LSTM", lstm_units=[128], hidden_units=[16]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = LSTM(config, output_dim=config.data.get_num_outputs())
@@ -526,10 +540,10 @@ class TestLSTM(unittest.TestCase):
         model = LSTM(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
-        self.assertEqual(config_dict['model_type'], 'LSTM')
-        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
-        self.assertEqual(config_dict['forecast_horizon'], 1)
-        self.assertEqual(config_dict['lstm_units'], [64, 32])
+        self.assertEqual(config_dict["model_type"], "LSTM")
+        self.assertEqual(config_dict["output_dim"], self.config.data.get_num_outputs())
+        self.assertEqual(config_dict["forecast_horizon"], 1)
+        self.assertEqual(config_dict["lstm_units"], [64, 32])
 
 
 class TestGRU(unittest.TestCase):
@@ -542,24 +556,22 @@ class TestGRU(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='GRU',
+                model_type="GRU",
                 lstm_units=[64, 32],  # GRU reuses lstm_units config
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -586,25 +598,29 @@ class TestGRU(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_gru_multi_step_forecast(self):
         """Test GRU with multi-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=5
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=5
             ),
-            model=ModelConfig(model_type='GRU', lstm_units=[64, 32], hidden_units=[64, 32]),
+            model=ModelConfig(
+                model_type="GRU", lstm_units=[64, 32], hidden_units=[64, 32]
+            ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = GRU(config, output_dim=config.data.get_num_outputs())
@@ -640,10 +656,10 @@ class TestGRU(unittest.TestCase):
         model = GRU(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
-        self.assertEqual(config_dict['model_type'], 'GRU')
-        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
-        self.assertEqual(config_dict['forecast_horizon'], 1)
-        self.assertEqual(config_dict['gru_units'], [64, 32])
+        self.assertEqual(config_dict["model_type"], "GRU")
+        self.assertEqual(config_dict["output_dim"], self.config.data.get_num_outputs())
+        self.assertEqual(config_dict["forecast_horizon"], 1)
+        self.assertEqual(config_dict["gru_units"], [64, 32])
 
 
 class TestAttention(unittest.TestCase):
@@ -656,23 +672,21 @@ class TestAttention(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='Attention',
+                model_type="Attention",
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -700,25 +714,27 @@ class TestAttention(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_attention_multi_step_forecast(self):
         """Test Attention with multi-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=5
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=5
             ),
-            model=ModelConfig(model_type='Attention', hidden_units=[64, 32]),
+            model=ModelConfig(model_type="Attention", hidden_units=[64, 32]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = Attention(config, output_dim=config.data.get_num_outputs())
@@ -787,10 +803,10 @@ class TestAttention(unittest.TestCase):
         model = Attention(self.config, output_dim=self.config.data.get_num_outputs())
         config_dict = model.get_config()
 
-        self.assertEqual(config_dict['model_type'], 'Attention')
-        self.assertEqual(config_dict['output_dim'], self.config.data.get_num_outputs())
-        self.assertEqual(config_dict['forecast_horizon'], 1)
-        self.assertEqual(config_dict['attention_dim'], 64)
+        self.assertEqual(config_dict["model_type"], "Attention")
+        self.assertEqual(config_dict["output_dim"], self.config.data.get_num_outputs())
+        self.assertEqual(config_dict["forecast_horizon"], 1)
+        self.assertEqual(config_dict["attention_dim"], 64)
 
 
 class TestMultiHeadAttention(unittest.TestCase):
@@ -803,24 +819,22 @@ class TestMultiHeadAttention(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=1
             ),
             model=ModelConfig(
-                model_type='MultiHeadAttention',
+                model_type="MultiHeadAttention",
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='relu',
-                attention_dim=64
+                activation="relu",
+                attention_dim=64,
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -829,7 +843,9 @@ class TestMultiHeadAttention(unittest.TestCase):
 
     def test_multihead_attention_initialization(self):
         """Test MultiHeadAttention model can be initialized."""
-        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+        model = MultiHeadAttention(
+            self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4
+        )
 
         self.assertIsNotNone(model)
         self.assertEqual(model.output_dim, self.config.data.get_num_outputs())
@@ -843,11 +859,15 @@ class TestMultiHeadAttention(unittest.TestCase):
         """Test that attention_dim must be divisible by num_heads."""
         # attention_dim=64, num_heads=5 should fail
         with self.assertRaises(ValueError):
-            MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=5)
+            MultiHeadAttention(
+                self.config, output_dim=self.config.data.get_num_outputs(), num_heads=5
+            )
 
     def test_multihead_attention_forward_pass_shape(self):
         """Test MultiHeadAttention forward pass produces correct output shape."""
-        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+        model = MultiHeadAttention(
+            self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4
+        )
 
         batch_size = 4
         sequence_length = 24
@@ -856,32 +876,34 @@ class TestMultiHeadAttention(unittest.TestCase):
 
         output = model(x, training=False)
 
-        expected_shape = (batch_size, self.config.data.forecast_horizon, self.config.data.get_num_outputs())
+        expected_shape = (
+            batch_size,
+            self.config.data.forecast_horizon,
+            self.config.data.get_num_outputs(),
+        )
         self.assertEqual(output.shape, expected_shape)
 
     def test_multihead_attention_multi_step_forecast(self):
         """Test MultiHeadAttention with multi-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=24,
-                forecast_horizon=5
+                product="btc_eur_5m", sequence_length=24, forecast_horizon=5
             ),
             model=ModelConfig(
-                model_type='MultiHeadAttention',
-                hidden_units=[64, 32],
-                attention_dim=64
+                model_type="MultiHeadAttention", hidden_units=[64, 32], attention_dim=64
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        model = MultiHeadAttention(config, output_dim=config.data.get_num_outputs(), num_heads=4)
+        model = MultiHeadAttention(
+            config, output_dim=config.data.get_num_outputs(), num_heads=4
+        )
 
         batch_size = 4
         x = tf.random.normal((batch_size, 24, 5))
@@ -893,7 +915,11 @@ class TestMultiHeadAttention(unittest.TestCase):
     def test_multihead_attention_different_num_heads(self):
         """Test MultiHeadAttention with different numbers of heads."""
         for num_heads in [1, 2, 4, 8]:
-            model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=num_heads)
+            model = MultiHeadAttention(
+                self.config,
+                output_dim=self.config.data.get_num_outputs(),
+                num_heads=num_heads,
+            )
 
             self.assertEqual(model.num_heads, num_heads)
             self.assertEqual(model.head_dim, 64 // num_heads)
@@ -905,7 +931,9 @@ class TestMultiHeadAttention(unittest.TestCase):
 
     def test_multihead_attention_trainable_params(self):
         """Test that MultiHeadAttention has trainable parameters."""
-        model = MultiHeadAttention(self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4)
+        model = MultiHeadAttention(
+            self.config, output_dim=self.config.data.get_num_outputs(), num_heads=4
+        )
 
         # Build model by calling it
         x = tf.random.normal((4, 24, 5))
@@ -929,23 +957,21 @@ class TestInformer(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=48,
-                forecast_horizon=12
+                product="btc_eur_5m", sequence_length=48, forecast_horizon=12
             ),
             model=ModelConfig(
-                model_type='Informer',
+                model_type="Informer",
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='gelu'
+                activation="gelu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -960,7 +986,7 @@ class TestInformer(unittest.TestCase):
             d_model=128,
             n_heads=4,
             e_layers=2,
-            d_layers=1
+            d_layers=1,
         )
 
         self.assertIsNotNone(model)
@@ -977,7 +1003,7 @@ class TestInformer(unittest.TestCase):
             d_model=128,
             n_heads=4,
             e_layers=2,
-            d_layers=1
+            d_layers=1,
         )
 
         batch_size = 4
@@ -994,21 +1020,21 @@ class TestInformer(unittest.TestCase):
         """Test Informer with single-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=48,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=48, forecast_horizon=1
             ),
-            model=ModelConfig(model_type='Informer', hidden_units=[64]),
+            model=ModelConfig(model_type="Informer", hidden_units=[64]),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
-        model = Informer(config, output_dim=config.data.get_num_outputs(), d_model=64, n_heads=4)
+        model = Informer(
+            config, output_dim=config.data.get_num_outputs(), d_model=64, n_heads=4
+        )
 
         batch_size = 4
         x = tf.random.normal((batch_size, 48, 5))
@@ -1025,7 +1051,7 @@ class TestInformer(unittest.TestCase):
             d_model=64,
             n_heads=4,
             e_layers=1,
-            d_layers=1
+            d_layers=1,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1052,7 +1078,7 @@ class TestInformer(unittest.TestCase):
             n_heads=4,
             e_layers=3,
             d_layers=1,
-            distil=True
+            distil=True,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1069,7 +1095,7 @@ class TestInformer(unittest.TestCase):
             n_heads=4,
             e_layers=2,
             d_layers=1,
-            distil=False
+            distil=False,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1088,23 +1114,21 @@ class TestTransformerDecoder(unittest.TestCase):
 
         self.config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=48,
-                forecast_horizon=12
+                product="btc_eur_5m", sequence_length=48, forecast_horizon=12
             ),
             model=ModelConfig(
-                model_type='TransformerDecoder',
+                model_type="TransformerDecoder",
                 hidden_units=[64, 32],
                 dropout=0.1,
-                activation='gelu'
+                activation="gelu",
             ),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
     def tearDown(self):
@@ -1118,7 +1142,7 @@ class TestTransformerDecoder(unittest.TestCase):
             output_dim=self.config.data.get_num_outputs(),
             d_model=128,
             n_heads=4,
-            n_layers=4
+            n_layers=4,
         )
 
         self.assertIsNotNone(model)
@@ -1135,7 +1159,7 @@ class TestTransformerDecoder(unittest.TestCase):
             output_dim=self.config.data.get_num_outputs(),
             d_model=64,
             n_heads=4,
-            n_layers=2
+            n_layers=2,
         )
 
         batch_size = 4
@@ -1152,18 +1176,16 @@ class TestTransformerDecoder(unittest.TestCase):
         """Test TransformerDecoder with single-step forecasting."""
         config = Config(
             data=DataConfig(
-                product='btc_eur_5m',
-                sequence_length=48,
-                forecast_horizon=1
+                product="btc_eur_5m", sequence_length=48, forecast_horizon=1
             ),
-            model=ModelConfig(model_type='TransformerDecoder'),
+            model=ModelConfig(model_type="TransformerDecoder"),
             training=TrainingConfig(),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard'
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         model = TransformerDecoder(config, output_dim=config.data.get_num_outputs())
@@ -1180,7 +1202,7 @@ class TestTransformerDecoder(unittest.TestCase):
             output_dim=self.config.data.get_num_outputs(),
             d_model=64,
             n_heads=4,
-            n_layers=2
+            n_layers=2,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1207,7 +1229,7 @@ class TestTransformerDecoder(unittest.TestCase):
             n_heads=4,
             n_layers=2,
             use_patching=True,
-            patch_len=8
+            patch_len=8,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1217,7 +1239,9 @@ class TestTransformerDecoder(unittest.TestCase):
         # Output will take last forecast_horizon from available patches
         # Since we have only 6 patches and need 12, it will take last 6
         expected_output_len = min(self.config.data.forecast_horizon, 48 // 8)
-        self.assertEqual(output.shape, (4, expected_output_len, self.config.data.get_num_outputs()))
+        self.assertEqual(
+            output.shape, (4, expected_output_len, self.config.data.get_num_outputs())
+        )
 
     def test_transformer_decoder_without_patching(self):
         """Test TransformerDecoder without patch embedding."""
@@ -1227,7 +1251,7 @@ class TestTransformerDecoder(unittest.TestCase):
             d_model=64,
             n_heads=4,
             n_layers=2,
-            use_patching=False
+            use_patching=False,
         )
 
         x = tf.random.normal((4, 48, 5))
@@ -1241,7 +1265,7 @@ class TestTransformerDecoder(unittest.TestCase):
             self.config,
             output_dim=self.config.data.get_num_outputs(),
             d_model=64,
-            n_heads=4
+            n_heads=4,
         )
 
         # Test the mask creation method directly
@@ -1266,7 +1290,7 @@ class TestTransformerDecoder(unittest.TestCase):
                 self.assertLess(mask_np[i, j], -1e8)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("Model Architecture Unit Tests")
     print("=" * 70)

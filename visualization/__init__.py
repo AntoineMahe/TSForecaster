@@ -28,28 +28,6 @@ Usage:
     )
 """
 
-from .prediction_plots import (
-    plot_single_step_predictions,
-    plot_multi_step_trajectories,
-    plot_error_analysis,
-    plot_horizon_performance,
-    plot_prediction_intervals,
-    compute_prediction_metrics,
-    generate_autoregressive_predictions,
-    plot_autoregressive_predictions,
-)
-
-from .report_generator import PredictionReportGenerator, generate_prediction_report
-
-from .distributional_plots import (
-    plot_fan_chart,
-    plot_multi_step_fan_chart,
-    compute_coverage_statistics,
-    print_coverage_statistics,
-)
-
-from .enhanced_plots import plot_architecture_diagram
-
 # Standard library imports
 import sys
 from pathlib import Path
@@ -57,9 +35,32 @@ from pathlib import Path
 # Third-party imports
 import numpy as np
 
+from .distributional_plots import (
+    compute_coverage_statistics,
+    plot_fan_chart,
+    plot_multi_step_fan_chart,
+    print_coverage_statistics,
+)
+from .enhanced_plots import plot_architecture_diagram
+from .prediction_plots import (
+    compute_prediction_metrics,
+    generate_autoregressive_predictions,
+    plot_autoregressive_predictions,
+    plot_error_analysis,
+    plot_horizon_performance,
+    plot_multi_step_trajectories,
+    plot_prediction_intervals,
+    plot_single_step_predictions,
+)
+from .report_generator import PredictionReportGenerator, generate_prediction_report
+
 # Import old visualize.py functions for backward compatibility
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from visualize import plot_predictions, plot_loss_landscape, quick_analysis  # noqa: E402
+from visualize import (  # noqa: E402
+    plot_loss_landscape,
+    plot_predictions,
+    quick_analysis,
+)
 
 __all__ = [
     # New prediction plotting functions
@@ -132,7 +133,8 @@ def validate_and_fix_timestamps(
             # Slice from end (windowing removes samples from beginning)
             timestamps_fixed = timestamps[-data_length:]
             logger.info(
-                f"{context}: Adjusted timestamps from {len(timestamps)} to {data_length} "
+                f"{context}: Adjusted timestamps from {len(timestamps)} to "
+                f"{data_length} "
                 "(trimmed excess from beginning)"
             )
             return timestamps_fixed
@@ -213,8 +215,9 @@ def analyze_predictions(
     Returns:
         Dictionary with metrics and paths to generated files
     """
-    import numpy as np
     from pathlib import Path
+
+    import numpy as np
 
     output_dir = Path(output_dir) / experiment_name
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -249,7 +252,8 @@ def analyze_predictions(
 
     logger = logging.getLogger(__name__)
     logger.info(
-        f"Raw predictions: actual shape={actual.shape}, predicted shape={predicted.shape}"
+        f"Raw predictions: actual shape={actual.shape}, predicted "
+        f"shape={predicted.shape}"
     )
 
     # Validate and adjust timestamps to match actual prediction count
@@ -271,12 +275,14 @@ def analyze_predictions(
             f"Distributional model detected with {predicted.shape[-1]} quantiles"
         )
         # Keep full quantile predictions; extract median as the point estimate.
-        # Avoid .copy() — just reassign names so the original array stays as quantiles_data.
+        # Avoid .copy() — just reassign names so the original array stays as
+        # quantiles_data.
         quantiles_data = predicted
         median_idx = predicted.shape[-1] // 2
         predicted = predicted[:, :, :, median_idx].copy()
         logger.info(
-            f"Extracted median quantile (index {median_idx}) for point plots: shape={predicted.shape}"
+            f"Extracted median quantile (index {median_idx}) for point plots: "
+            f"shape={predicted.shape}"
         )
 
     # Denormalize if function provided
@@ -291,7 +297,8 @@ def analyze_predictions(
             n_quantiles = original_shape[-1]
             n_features = original_shape[-2]
 
-            # Reshape: (samples, horizon, n_quantiles, features) -> flat -> denorm -> reshape back
+            # Reshape: (samples, horizon, n_quantiles, features) -> flat -> denorm ->
+            # reshape back
             quantiles_flat = np.transpose(quantiles_data, (0, 1, 3, 2)).reshape(
                 -1, n_features
             )
@@ -307,11 +314,14 @@ def analyze_predictions(
             del quantiles_denorm
 
     # Determine if single-step or multi-step
-    # Shape: (samples, features), (samples, 1, features), or (samples, horizon, features)
+    # Shape: (samples, features), (samples, 1, features), or (samples, horizon,
+    # features)
     is_multi_step = len(actual.shape) == 3 and actual.shape[1] > 1
 
     logger.info(
-        f"Visualization: actual shape={actual.shape}, predicted shape={predicted.shape}, is_multi_step={is_multi_step}, is_distributional={is_distributional}"
+        f"Visualization: actual shape={actual.shape}, predicted "
+        f"shape={predicted.shape}, is_multi_step={is_multi_step}, "
+        f"is_distributional={is_distributional}"
     )
 
     # Track which plots were successfully generated
@@ -348,10 +358,12 @@ def analyze_predictions(
         )
 
         # Generate multiple samples overview
-        # Create timestamp list (same timestamps for all samples since they share time grid structure)
+        # Create timestamp list (same timestamps for all samples since they share time
+        # grid structure)
         timestamps_list_for_samples = None
         if timestamps_data is not None:
-            # Each sample needs its own timestamp array (though they're typically the same structure)
+            # Each sample needs its own timestamp array (though they're typically the
+            # same structure)
             timestamps_list_for_samples = [
                 timestamps_data for _ in range(min(6, actual.shape[0]))
             ]
@@ -375,7 +387,8 @@ def analyze_predictions(
         )
 
         # Only show prediction intervals for distributional models
-        # Point estimate models don't output uncertainty, so empirical intervals are meaningless
+        # Point estimate models don't output uncertainty, so empirical intervals are
+        # meaningless
         if is_distributional and quantiles_data is not None:
             plot_prediction_intervals(
                 actual,
@@ -387,7 +400,8 @@ def analyze_predictions(
             )
 
     # ALWAYS generate 10-step autoregressive predictions for ALL experiments
-    # This allows comparing how horizon=1, 3, and 5 models perform when iteratively predicting
+    # This allows comparing how horizon=1, 3, and 5 models perform when iteratively
+    # predicting
     logger.info("Generating 10-step autoregressive predictions for model comparison...")
 
     # Get initial data for autoregressive predictions
@@ -419,7 +433,7 @@ def analyze_predictions(
     if isinstance(all_x_batches[0], dict):
         # Multi-granularity case
         combined_x = {}
-        for key in all_x_batches[0].keys():
+        for key in all_x_batches[0]:
             combined_x[key] = tf.concat([b[key] for b in all_x_batches], axis=0)[
                 :n_samples_needed
             ]
@@ -444,7 +458,8 @@ def analyze_predictions(
 
     # Build CORRECT ground truth from consecutive target values
     # For sample i predicting steps [1..10], ground truth comes from y_batch[i:i+10]
-    # Since windows shift by 1, sample[i+j]'s target is the true future value at step j+1
+    # Since windows shift by 1, sample[i+j]'s target is the true future value at step
+    # j+1
     combined_y_np = (
         combined_y.numpy()
         if isinstance(combined_y, (tf.Tensor, tf.Variable))
@@ -459,7 +474,8 @@ def analyze_predictions(
     ground_truth = np.zeros((n_prediction_samples, n_autoreg_steps, n_features))
     for i in range(n_prediction_samples):
         for step in range(n_autoreg_steps):
-            # Sample i's prediction at step 'step' corresponds to the target of sample i+step
+            # Sample i's prediction at step 'step' corresponds to the target of sample
+            # i+step
             # Use the first horizon step of that target (step 0)
             if i + step < len(combined_y_np):
                 ground_truth[i, step, :] = combined_y_np[
@@ -527,7 +543,8 @@ def analyze_predictions(
 
         # Multi-step fan chart
         if is_multi_step:
-            # Transform data: (samples, horizon, features, quantiles) -> List[horizon] of (samples, features, quantiles)
+            # Transform data: (samples, horizon, features, quantiles) -> List[horizon]
+            # of (samples, features, quantiles)
             horizon = quantiles_data.shape[1]
             multi_step_preds = [quantiles_data[:, h, :, :] for h in range(horizon)]
 
@@ -575,7 +592,8 @@ def analyze_predictions(
         # Compute and print coverage statistics
         # Reshape multi-step data for coverage computation
         if is_multi_step:
-            # Flatten horizon dimension: (samples, horizon, features, quantiles) -> (samples*horizon, features, quantiles)
+            # Flatten horizon dimension: (samples, horizon, features, quantiles) ->
+            # (samples*horizon, features, quantiles)
             actual_flat = actual.reshape(-1, actual.shape[-1])
             quantiles_flat = quantiles_data.reshape(
                 -1, quantiles_data.shape[-2], quantiles_data.shape[-1]
@@ -673,7 +691,8 @@ def analyze_predictions(
         )
 
         # Create enhanced config for diagram with actual data
-        # CRITICAL: forecast_horizon and target_columns are in data_config, not model_config
+        # CRITICAL: forecast_horizon and target_columns are in data_config, not
+        # model_config
         diagram_model_config = {
             **model_config,
             "granularities": actual_granularities,
@@ -859,13 +878,16 @@ def create_denormalization_function(pipeline, target_indices=None):
         and hasattr(pipeline, "base_granularity")
     ):
         logger.info(
-            f"Denormalization: Using pipeline.denormalize() method from {type(pipeline).__name__}"
+            "Denormalization: Using pipeline.denormalize() method from "
+            f"{type(pipeline).__name__}"
         )
         logger.info(
-            f"Denormalization: normalization_stats keys={list(pipeline.normalization_stats.keys())}"
+            "Denormalization: normalization_stats "
+            f"keys={list(pipeline.normalization_stats.keys())}"
         )
 
-        # Get base granularity for denormalization (typically the finest granularity used for outputs)
+        # Get base granularity for denormalization (typically the finest granularity
+        # used for outputs)
         base_gran = pipeline.base_granularity
         if base_gran not in pipeline.normalization_stats:
             # Fallback to first available granularity
@@ -920,11 +942,14 @@ def create_denormalization_function(pipeline, target_indices=None):
                         std = std[:n_features_data]
 
             # Denormalize: data * std + mean (broadcast across appropriate dimensions)
-            # Supports shapes: (samples, features), (samples, horizon, features), (samples, seq, features), etc.
+            # Supports shapes: (samples, features), (samples, horizon, features),
+            # (samples, seq, features), etc.
             result = data * std + mean
 
             logger.debug(
-                f"Denormalized (multi-gran): input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+                f"Denormalized (multi-gran): input range=[{np.min(data):.4f}, "
+                f"{np.max(data):.4f}] -> output range=[{np.min(result):.4f}, "
+                f"{np.max(result):.4f}]"
             )
             return result
 
@@ -934,7 +959,8 @@ def create_denormalization_function(pipeline, target_indices=None):
         full_mean = pipeline.normalizer.mean
         full_std = pipeline.normalizer.std
         logger.info(
-            f"Denormalization: Using pipeline.normalizer - mean shape={full_mean.shape}, std shape={full_std.shape}"
+            "Denormalization: Using pipeline.normalizer - mean "
+            f"shape={full_mean.shape}, std shape={full_std.shape}"
         )
 
         def denormalize(data):
@@ -951,7 +977,9 @@ def create_denormalization_function(pipeline, target_indices=None):
                     std = full_std[: data.shape[-1]]
             result = data * std + mean
             logger.debug(
-                f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+                f"Denormalized data: input range=[{np.min(data):.4f}, "
+                f"{np.max(data):.4f}] -> output range=[{np.min(result):.4f}, "
+                f"{np.max(result):.4f}]"
             )
             return result
 
@@ -961,7 +989,8 @@ def create_denormalization_function(pipeline, target_indices=None):
         full_mean = pipeline.mean
         full_std = pipeline.std
         logger.info(
-            f"Denormalization: Using pipeline.mean/std - mean shape={full_mean.shape}, std shape={full_std.shape}"
+            f"Denormalization: Using pipeline.mean/std - mean shape={full_mean.shape}, "
+            f"std shape={full_std.shape}"
         )
 
         def denormalize(data):
@@ -978,7 +1007,9 @@ def create_denormalization_function(pipeline, target_indices=None):
                     std = full_std[: data.shape[-1]]
             result = data * std + mean
             logger.debug(
-                f"Denormalized data: input range=[{np.min(data):.4f}, {np.max(data):.4f}] -> output range=[{np.min(result):.4f}, {np.max(result):.4f}]"
+                f"Denormalized data: input range=[{np.min(data):.4f}, "
+                f"{np.max(data):.4f}] -> output range=[{np.min(result):.4f}, "
+                f"{np.max(result):.4f}]"
             )
             return result
 
@@ -986,7 +1017,8 @@ def create_denormalization_function(pipeline, target_indices=None):
     else:
         # No normalization params - return identity function
         logger.warning(
-            "⚠️ NO NORMALIZATION PARAMS FOUND - returning identity function (no denormalization will occur)!"
+            "⚠️ NO NORMALIZATION PARAMS FOUND - returning identity function (no "
+            "denormalization will occur)!"
         )
         logger.warning(f"Pipeline type: {type(pipeline)}")
         logger.warning(
@@ -994,7 +1026,8 @@ def create_denormalization_function(pipeline, target_indices=None):
         )
         logger.warning(f"Pipeline has normalizer: {hasattr(pipeline, 'normalizer')}")
         logger.warning(
-            f"Pipeline has mean/std: {hasattr(pipeline, 'mean')}/{hasattr(pipeline, 'std')}"
+            "Pipeline has mean/std: "
+            f"{hasattr(pipeline, 'mean')}/{hasattr(pipeline, 'std')}"
         )
         return lambda x: x
 
@@ -1017,12 +1050,9 @@ def prepare_model_config(exp, config, include_extended_fields=False):
         "params": exp.model_params if hasattr(exp, "model_params") else {},
     }
 
-    if include_extended_fields:
-        if hasattr(config, "model"):
-            model_cfg["distributional"] = getattr(
-                config.model, "use_distributional", False
-            )
-            model_cfg["quantiles"] = getattr(config.model, "quantiles", None)
+    if include_extended_fields and hasattr(config, "model"):
+        model_cfg["distributional"] = getattr(config.model, "use_distributional", False)
+        model_cfg["quantiles"] = getattr(config.model, "quantiles", None)
 
     return model_cfg
 
@@ -1039,7 +1069,8 @@ def prepare_training_config(exp, config):
         Dictionary with training configuration
     """
     training_cfg = {
-        "training_scheme": exp.training_scheme,  # FIXED: use 'training_scheme' not 'scheme'
+        # FIXED: use 'training_scheme' not 'scheme'
+        "training_scheme": exp.training_scheme,
         "params": exp.training_params if hasattr(exp, "training_params") else {},
     }
 

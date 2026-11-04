@@ -6,9 +6,9 @@ Tests GPU/CPU metrics collection, energy tracking, and integration with training
 """
 
 import sys
-from pathlib import Path
-import unittest
 import time
+import unittest
+from pathlib import Path
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -54,7 +54,8 @@ class TestPowerMetrics(unittest.TestCase):
                 print(f"    Power: {metrics['power_watts']:.1f} W")
                 print(f"    Utilization: {metrics['utilization']:.1f}%")
                 print(
-                    f"    Memory: {metrics['memory_used_mb']:.0f} / {metrics['memory_total_mb']:.0f} MB"
+                    f"    Memory: {metrics['memory_used_mb']:.0f} / "
+                    f"{metrics['memory_total_mb']:.0f} MB"
                 )
                 print(f"    Temperature: {metrics['temperature']:.1f}°C")
 
@@ -150,7 +151,7 @@ class TestPowerMetrics(unittest.TestCase):
         power_metrics.start_monitoring()
 
         # Simulate processing batches
-        for i in range(10):
+        for _ in range(10):
             power_metrics.update_samples_processed(32)  # 32 samples per batch
             time.sleep(0.1)
 
@@ -178,7 +179,7 @@ class TestPowerMetrics(unittest.TestCase):
         power_metrics.start_monitoring()
 
         # Simulate some work
-        for i in range(5):
+        for _ in range(5):
             power_metrics.update_samples_processed(64)
             time.sleep(0.2)
 

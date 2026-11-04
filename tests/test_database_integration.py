@@ -6,28 +6,30 @@ Tests connectivity to pytrading PostgreSQL database and
 verifies that we can access existing cryptocurrency data.
 """
 
-import unittest
-import sys
-from pathlib import Path
-from datetime import datetime, timedelta
 import logging
+import sys
+import unittest
+from datetime import timedelta
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Setup logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
 try:
-    from database.dbmanager import DBManager, get_training_data, get_available_products
+    from database.dbmanager import DBManager, get_available_products, get_training_data
 except ImportError as e:
     print(f"ERROR: Cannot import from database.dbmanager: {e}")
     print("Make sure:")
     print("  1. timeseriesdb package is installed: pip install -e ../timeseriesdb")
-    print("  2. PostgreSQL is running: cd ../timeseriesdb && docker-compose up -d postgres")
+    print(
+        "  2. PostgreSQL is running: cd ../timeseriesdb && docker-compose up -d "
+        "postgres"
+    )
     sys.exit(1)
 
 
@@ -53,7 +55,7 @@ class TestDatabaseConnection(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         """Cleanup after all tests."""
-        if hasattr(cls, 'db'):
+        if hasattr(cls, "db"):
             cls.db.close_connection()
             cls.logger.info("Database connection closed")
 
@@ -76,8 +78,8 @@ class TestDatabaseConnection(unittest.TestCase):
         tables = self.db.get_table_names()
 
         # Check for common crypto tables
-        expected_products = ['btc_eur', 'eth_eur', 'ltc_eur']
-        expected_granularities = ['5m', '1h', '1d']
+        expected_products = ["btc_eur", "eth_eur", "ltc_eur"]
+        expected_granularities = ["5m", "1h", "1d"]
 
         found_tables = []
         for product in expected_products:
@@ -87,8 +89,9 @@ class TestDatabaseConnection(unittest.TestCase):
                     found_tables.append(table_name)
 
         self.assertGreater(
-            len(found_tables), 0,
-            "No cryptocurrency data tables found. Run pytrading data download scripts."
+            len(found_tables),
+            0,
+            "No cryptocurrency data tables found. Run pytrading data download scripts.",
         )
         self.logger.info(f"✓ Found {len(found_tables)} cryptocurrency tables")
         for table in found_tables:
@@ -106,9 +109,9 @@ class TestDataRetrieval(unittest.TestCase):
 
         # Find a table with data
         tables = cls.db.get_table_names()
-        crypto_tables = [t for t in tables if any(
-            crypto in t for crypto in ['btc', 'eth', 'ltc']
-        )]
+        crypto_tables = [
+            t for t in tables if any(crypto in t for crypto in ["btc", "eth", "ltc"])
+        ]
 
         if not crypto_tables:
             raise RuntimeError("No cryptocurrency tables found for testing")
@@ -154,7 +157,7 @@ class TestDataRetrieval(unittest.TestCase):
         self.assertGreater(len(df), 0, "DataFrame is empty")
 
         # Check expected columns
-        expected_cols = ['low', 'high', 'open', 'close', 'volume']
+        expected_cols = ["low", "high", "open", "close", "volume"]
         for col in expected_cols:
             self.assertIn(col, df.columns, f"Missing column: {col}")
 
@@ -174,7 +177,7 @@ class TestForcastHelpers(unittest.TestCase):
 
         # Find a table with data
         tables = cls.db.get_table_names()
-        crypto_tables = [t for t in tables if 'btc' in t.lower()]
+        crypto_tables = [t for t in tables if "btc" in t.lower()]
         if not crypto_tables:
             raise RuntimeError("No BTC tables found")
         cls.test_table = crypto_tables[0]
@@ -194,8 +197,13 @@ class TestForcastHelpers(unittest.TestCase):
         start = max(first_time, end - timedelta(days=30))
 
         train_df, val_df, test_df = get_training_data(
-            self.db, self.test_table, start, end,
-            train_ratio=0.7, val_ratio=0.2, test_ratio=0.1
+            self.db,
+            self.test_table,
+            start,
+            end,
+            train_ratio=0.7,
+            val_ratio=0.2,
+            test_ratio=0.1,
         )
 
         self.assertIsNotNone(train_df, "Training data is None")
@@ -211,21 +219,19 @@ class TestForcastHelpers(unittest.TestCase):
         val_pct = len(val_df) / total
         test_pct = len(test_df) / total
 
-        self.logger.info(f"✓ Data split successfully")
+        self.logger.info("✓ Data split successfully")
         self.logger.info(f"  Train: {len(train_df)} rows ({train_pct:.1%})")
         self.logger.info(f"  Val:   {len(val_df)} rows ({val_pct:.1%})")
         self.logger.info(f"  Test:  {len(test_df)} rows ({test_pct:.1%})")
 
         # Verify chronological order
         self.assertLess(
-            train_df.index[-1], val_df.index[0],
-            "Training and validation sets overlap"
+            train_df.index[-1], val_df.index[0], "Training and validation sets overlap"
         )
         self.assertLess(
-            val_df.index[-1], test_df.index[0],
-            "Validation and test sets overlap"
+            val_df.index[-1], test_df.index[0], "Validation and test sets overlap"
         )
-        self.logger.info(f"  ✓ Chronological split verified")
+        self.logger.info("  ✓ Chronological split verified")
 
     def test_02_get_available_products(self):
         """Test getting available products and granularities."""
@@ -240,13 +246,15 @@ class TestForcastHelpers(unittest.TestCase):
             self.logger.info(f"  {product}: {granularities}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("Database Integration Tests")
     print("=" * 70)
     print("\nPrerequisites:")
     print("  1. timeseriesdb package installed: pip install -e ../timeseriesdb")
-    print("  2. PostgreSQL running: cd ../timeseriesdb && docker-compose up -d postgres")
+    print(
+        "  2. PostgreSQL running: cd ../timeseriesdb && docker-compose up -d postgres"
+    )
     print("  3. .env configured with database credentials")
     print("\n" + "=" * 70 + "\n")
 

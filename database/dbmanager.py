@@ -22,8 +22,8 @@ Usage:
 """
 
 import logging
-from typing import Tuple
 from datetime import datetime
+
 import pandas as pd
 
 try:
@@ -39,7 +39,8 @@ except ImportError as e:
     logger = logging.getLogger(__name__)
     logger.error(f"Failed to import timeseriesdb: {e}")
     logger.error(
-        "Install with: cd /home/nol/Workspace/projects/ml/TSForecaster && pip install -e ../timeseriesdb"
+        "Install with: cd /home/nol/Workspace/projects/ml/TSForecaster && pip install "
+        "-e ../timeseriesdb"
     )
     raise ImportError(
         "timeseriesdb package not found. Install with:\n"
@@ -56,7 +57,7 @@ def get_training_data(
     train_ratio: float = 0.7,
     val_ratio: float = 0.2,
     test_ratio: float = 0.1,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Load data and split into train/val/test sets for time-series forecasting.
 
@@ -100,7 +101,8 @@ def get_training_data(
     test_df = df.iloc[val_end:]
 
     logger.info(
-        f"Split {table_name}: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}"
+        f"Split {table_name}: train={len(train_df)}, val={len(val_df)}, "
+        f"test={len(test_df)}"
     )
 
     return train_df, val_df, test_df

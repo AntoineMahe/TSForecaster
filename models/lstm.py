@@ -4,8 +4,9 @@ LSTM and GRU models for time-series forecasting.
 """
 
 import tensorflow as tf
-from .base import BaseForecaster
+
 from ._rnn_compat import USE_UNROLL
+from .base import BaseForecaster
 
 
 def create_sequence_mask(inputs):
@@ -148,7 +149,8 @@ class LSTM(BaseForecaster):
         self.logger.info(
             f"LSTM initialized with {len(self.lstm_units)} LSTM layers: "
             f"units={self.lstm_units}, dense={config.model.hidden_units}, "
-            f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
+            f"dropout={config.model.dropout}, "
+            f"recurrent_dropout={self.recurrent_dropout}, "
             f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
             f"stateful={self.stateful}"
             + (f", batch_size={self.batch_size}" if self.stateful else "")
@@ -325,7 +327,8 @@ class GRU(BaseForecaster):
         self.logger.info(
             f"GRU initialized with {len(self.gru_units)} GRU layers: "
             f"units={self.gru_units}, dense={config.model.hidden_units}, "
-            f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
+            f"dropout={config.model.dropout}, "
+            f"recurrent_dropout={self.recurrent_dropout}, "
             f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
             f"stateful={self.stateful}"
             + (f", batch_size={self.batch_size}" if self.stateful else "")

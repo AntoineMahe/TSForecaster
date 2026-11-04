@@ -14,46 +14,56 @@ Usage:
     python experiment_runner.py --config experiments/btc_multistep_comparison.yaml
 
     # Resume interrupted experiment
-    python experiment_runner.py --config experiments/btc_multistep_comparison.yaml --resume
+    python experiment_runner.py --config experiments/btc_multistep_comparison.yaml
+    --resume
 
     # Dry run (time estimation only)
-    python experiment_runner.py --config experiments/btc_multistep_comparison.yaml --dry-run
+    python experiment_runner.py --config experiments/btc_multistep_comparison.yaml
+    --dry-run
 """
 
-import sys
-import json
-import yaml
-import time
-import logging
-from pathlib import Path
-from typing import Dict, List, Optional, Any
-from datetime import datetime, timedelta
-from dataclasses import dataclass, asdict
 import argparse
+import json
+import logging
+import sys
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 import numpy as np
+import yaml
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
+from experiments.distributional_metrics import (
+    evaluate_distributional_model,  # noqa: E402
+)
+from grad_trainer import GRADTrainer  # noqa: E402
 from models import (  # noqa: E402
-    MLP,
     CNN,
-    RNN,
-    LSTM,
     GRU,
+    LSTM,
+    MLP,
+    RNN,
     Attention,
-    MultiHeadAttention,
     Informer,
+    MultiHeadAttention,
     TransformerDecoder,
 )
 from models.distributional import create_distributional_model  # noqa: E402
-from trainer import Trainer  # noqa: E402
 from per_trainer import PERTrainer  # noqa: E402
-from grad_trainer import GRADTrainer  # noqa: E402
-from experiments.distributional_metrics import evaluate_distributional_model  # noqa: E402
+from trainer import Trainer  # noqa: E402
 from visualization import analyze_predictions  # noqa: E402
 
 
@@ -65,16 +75,16 @@ class ExperimentConfig:
     model_name: str
     model_type: str
     architecture_size: str
-    model_params: Dict[str, Any]
+    model_params: dict[str, Any]
     training_scheme: str
-    training_params: Dict[str, Any]
+    training_params: dict[str, Any]
     distribution_type: str
-    distribution_params: Dict[str, Any]
-    fold_idx: Optional[int] = None
-    test_idx: Optional[int] = None
-    val_idx: Optional[int] = None
-    forecast_horizon: Optional[int] = None  # Per-model forecast horizon
-    sequence_length: Optional[int] = None  # Per-model sequence length
+    distribution_params: dict[str, Any]
+    fold_idx: int | None = None
+    test_idx: int | None = None
+    val_idx: int | None = None
+    forecast_horizon: int | None = None  # Per-model forecast horizon
+    sequence_length: int | None = None  # Per-model sequence length
     kfold_actually_used: bool = (
         False  # Track if K-fold was actually used during training
     )
@@ -86,29 +96,29 @@ class ExperimentResult:
 
     experiment_id: str
     status: str  # 'pending', 'running', 'completed', 'failed'
-    start_time: Optional[str] = None
-    end_time: Optional[str] = None
-    duration_seconds: Optional[float] = None
+    start_time: str | None = None
+    end_time: str | None = None
+    duration_seconds: float | None = None
 
     # Metrics
-    train_loss: Optional[float] = None
-    val_loss: Optional[float] = None
-    test_loss: Optional[float] = None
-    train_mae: Optional[float] = None
-    val_mae: Optional[float] = None
-    test_mae: Optional[float] = None
+    train_loss: float | None = None
+    val_loss: float | None = None
+    test_loss: float | None = None
+    train_mae: float | None = None
+    val_mae: float | None = None
+    test_mae: float | None = None
 
     # Distributional metrics (if applicable)
-    crps: Optional[float] = None
-    calibration_error: Optional[float] = None
-    sharpness: Optional[float] = None
+    crps: float | None = None
+    calibration_error: float | None = None
+    sharpness: float | None = None
 
     # Model info
-    num_parameters: Optional[int] = None
-    checkpoint_path: Optional[str] = None
+    num_parameters: int | None = None
+    checkpoint_path: str | None = None
 
     # Error info
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
 
 class ExperimentRunner:
@@ -126,7 +136,7 @@ class ExperimentRunner:
         self.resume = resume
 
         # Load experiment configuration
-        with open(config_path, "r") as f:
+        with open(config_path) as f:
             self.exp_config = yaml.safe_load(f)
 
         self.experiment_name = self.exp_config["experiment"]["name"]
@@ -140,8 +150,8 @@ class ExperimentRunner:
         self.state_file = self.output_dir / "experiment_state.json"
 
         # Load or initialize experiment state
-        self.experiments: List[ExperimentConfig] = []
-        self.results: Dict[str, ExperimentResult] = {}
+        self.experiments: list[ExperimentConfig] = []
+        self.results: dict[str, ExperimentResult] = {}
 
         if resume and self.state_file.exists():
             self.load_state()
@@ -244,7 +254,7 @@ class ExperimentRunner:
 
     def load_state(self):
         """Load experiment state from file."""
-        with open(self.state_file, "r") as f:
+        with open(self.state_file) as f:
             state = json.load(f)
 
         self.experiments = [ExperimentConfig(**exp) for exp in state["experiments"]]
@@ -266,7 +276,8 @@ class ExperimentRunner:
 
         self.logger.info(f"\n{'=' * 80}")
         self.logger.info(
-            f"Starting {exp.experiment_id}: {exp.model_name} + {exp.training_scheme} + {exp.distribution_type}"
+            f"Starting {exp.experiment_id}: {exp.model_name} + {exp.training_scheme} + "
+            f"{exp.distribution_type}"
         )
         self.logger.info(f"Fold: test_idx={exp.test_idx}, val_idx={exp.val_idx}")
         self.logger.info(f"{'=' * 80}\n")
@@ -380,9 +391,9 @@ class ExperimentRunner:
 
                 # Prepare configurations for visualization using extracted utilities
                 from visualization import (
+                    prepare_data_config,
                     prepare_model_config,
                     prepare_training_config,
-                    prepare_data_config,
                 )
 
                 model_config = prepare_model_config(
@@ -450,7 +461,8 @@ class ExperimentRunner:
         Run a two-stage transfer learning experiment: pretrain then finetune.
 
         Stage 1: Train on pretrain_product to convergence, save best weights.
-        Stage 2: Load weights, switch to finetune_product, train with finetune_learning_rate.
+        Stage 2: Load weights, switch to finetune_product, train with
+        finetune_learning_rate.
         """
         exp_cfg = self.exp_config["experiment"]
         training_section = exp_cfg["training"]
@@ -652,7 +664,8 @@ class ExperimentRunner:
                 data_config_kwargs["stratified_strategy"] = data_cfg[
                     "stratified_strategy"
                 ]
-            # Use per-model sequence_length if set, otherwise use default for multi-granularity
+            # Use per-model sequence_length if set, otherwise use default for
+            # multi-granularity
             # (multi-granularity uses steps_per_granularity instead)
         else:
             # Use per-model sequence_length if set, otherwise fallback to data config
@@ -666,7 +679,8 @@ class ExperimentRunner:
         if "kfold" in exp_cfg and exp_cfg["kfold"].get("enabled", False):
             data_config_kwargs["use_kfold"] = True
             data_config_kwargs["n_folds"] = exp_cfg["kfold"].get("n_folds", 3)
-            # Use fold indices from experiment state if available, otherwise use defaults
+            # Use fold indices from experiment state if available, otherwise use
+            # defaults
             data_config_kwargs["test_idx"] = (
                 exp.test_idx
                 if hasattr(exp, "test_idx") and exp.test_idx is not None
@@ -928,7 +942,7 @@ class ExperimentRunner:
 
         return trainer
 
-    def estimate_time(self, benchmark_epochs: int = 1) -> Dict[str, Any]:
+    def estimate_time(self, benchmark_epochs: int = 1) -> dict[str, Any]:
         """
         Estimate total experiment time by running quick benchmarks.
 
@@ -954,7 +968,8 @@ class ExperimentRunner:
                     break
 
         self.logger.info(
-            f"Benchmarking {len(benchmark_experiments)} representative configurations..."
+            f"Benchmarking {len(benchmark_experiments)} representative "
+            "configurations..."
         )
 
         # Run benchmarks
@@ -1019,7 +1034,8 @@ class ExperimentRunner:
         self.logger.info("TIME ESTIMATION SUMMARY")
         self.logger.info("=" * 80)
         self.logger.info(
-            f"Benchmarked {len(benchmark_experiments)} configurations with {benchmark_epochs} epoch(s)"
+            f"Benchmarked {len(benchmark_experiments)} configurations with "
+            f"{benchmark_epochs} epoch(s)"
         )
         self.logger.info(f"Average time per epoch: {avg_time_per_epoch:.1f}s")
         self.logger.info(f"\nTotal experiments: {len(self.experiments)}")
@@ -1069,7 +1085,8 @@ class ExperimentRunner:
         # Run experiments
         for i, exp in enumerate(pending, 1):
             self.logger.info(
-                f"\nProgress: {i}/{len(pending)} (Total: {len(self.experiments) - len(pending) + i}/{len(self.experiments)})"
+                f"\nProgress: {i}/{len(pending)} (Total: "
+                f"{len(self.experiments) - len(pending) + i}/{len(self.experiments)})"
             )
 
             # Estimate time remaining
@@ -1083,7 +1100,8 @@ class ExperimentRunner:
                 remaining_time = avg_duration * (len(pending) - i + 1)
                 eta = datetime.now() + timedelta(seconds=remaining_time)
                 self.logger.info(
-                    f"Estimated time remaining: {remaining_time/3600:.1f} hours (ETA: {eta:%Y-%m-%d %H:%M})"
+                    f"Estimated time remaining: {remaining_time / 3600:.1f} hours "
+                    f"(ETA: {eta:%Y-%m-%d %H:%M})"
                 )
 
             self.run_experiment(exp)
@@ -1133,8 +1151,8 @@ class ExperimentRunner:
                 )
 
     def find_best_models(
-        self, completed_results: List[ExperimentResult]
-    ) -> Dict[str, List[Dict]]:
+        self, completed_results: list[ExperimentResult]
+    ) -> dict[str, list[dict]]:
         """Find best models in different categories."""
         best = {
             "overall": [],

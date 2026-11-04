@@ -2,11 +2,13 @@
 Generate HTML report from experiment results.
 Generic script that works for any experiment structure.
 """
+
 import argparse
 import base64
+import contextlib
 import json
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 
 def image_to_base64(image_path):
@@ -73,12 +75,15 @@ def generate_html_report(
 
     # Get model name from best_models or experiment result
     model_name = experiment_id  # Fallback
-    if "best_models" in summary and "overall" in summary["best_models"]:
-        if len(summary["best_models"]["overall"]) > 0:
-            for model in summary["best_models"]["overall"]:
-                if model.get("experiment_id") == experiment_id:
-                    model_name = model.get("model_name", model_name)
-                    break
+    if (
+        "best_models" in summary
+        and "overall" in summary["best_models"]
+        and len(summary["best_models"]["overall"]) > 0
+    ):
+        for model in summary["best_models"]["overall"]:
+            if model.get("experiment_id") == experiment_id:
+                model_name = model.get("model_name", model_name)
+                break
 
     # Load metrics file if exists
     metrics_text = ""
@@ -117,10 +122,8 @@ def generate_html_report(
     if "close_mape" in metrics_text:
         for line in metrics_text.split("\n"):
             if "close_mape" in line.lower():
-                try:
+                with contextlib.suppress(Exception):
                     _price_mape = float(line.split(":")[-1].strip())
-                except Exception:
-                    pass
 
     # Format dates
     start_time = safe_get(exp_result, "start_time", "")
@@ -299,32 +302,42 @@ def generate_html_report(
                 <div class="metrics-grid">
                     <div class="metric-card success">
                         <h3>Test MAE</h3>
-                        <div class="value">{format_value(safe_get(exp_result, 'test_mae'))}</div>
+                        <div \
+class="value">{format_value(safe_get(exp_result, "test_mae"))}</div>
                         <div class="label">Test set performance</div>
                     </div>
                     <div class="metric-card success">
                         <h3>Val MAE</h3>
-                        <div class="value">{format_value(safe_get(exp_result, 'val_mae'))}</div>
+                        <div \
+class="value">{format_value(safe_get(exp_result, "val_mae"))}</div>
                         <div class="label">Validation performance</div>
                     </div>
                     <div class="metric-card success">
                         <h3>Test Loss</h3>
-                        <div class="value">{format_value(safe_get(exp_result, 'test_loss'))}</div>
+                        <div \
+class="value">{format_value(safe_get(exp_result, "test_loss"))}</div>
                         <div class="label">Test loss</div>
                     </div>
                     <div class="metric-card">
                         <h3>Generalization Gap</h3>
-                        <div class="value">{format_value(gen_gap) if gen_gap != 'N/A' else 'N/A'}</div>
+                        <div \
+class="value">{format_value(gen_gap) if gen_gap != "N/A" else "N/A"}</div>
                         <div class="label">Val → Test (%)</div>
                     </div>
                     <div class="metric-card">
                         <h3>Duration</h3>
-                        <div class="value">{int(safe_get(exp_result, 'duration_seconds', 0) / 60) if safe_get(exp_result, 'duration_seconds') != 'N/A' else 'N/A'}</div>
+                        <div \
+class="value">{
+        int(safe_get(exp_result, "duration_seconds", 0) / 60)
+        if safe_get(exp_result, "duration_seconds") != "N/A"
+        else "N/A"
+    }</div>
                         <div class="label">minutes</div>
                     </div>
                     <div class="metric-card">
                         <h3>Parameters</h3>
-                        <div class="value">{safe_get(exp_result, 'num_parameters', 'N/A'):,}</div>
+                        <div \
+class="value">{safe_get(exp_result, "num_parameters", "N/A"):,}</div>
                         <div class="label">Model size</div>
                     </div>
                 </div>
@@ -347,27 +360,27 @@ def generate_html_report(
                     </tr>
                     <tr>
                         <td><strong>Status</strong></td>
-                        <td>{safe_get(exp_result, 'status', 'Unknown').upper()}</td>
+                        <td>{safe_get(exp_result, "status", "Unknown").upper()}</td>
                     </tr>
                     <tr>
                         <td><strong>Train Loss</strong></td>
-                        <td>{format_value(safe_get(exp_result, 'train_loss'))}</td>
+                        <td>{format_value(safe_get(exp_result, "train_loss"))}</td>
                     </tr>
                     <tr>
                         <td><strong>Train MAE</strong></td>
-                        <td>{format_value(safe_get(exp_result, 'train_mae'))}</td>
+                        <td>{format_value(safe_get(exp_result, "train_mae"))}</td>
                     </tr>
                     <tr>
                         <td><strong>Val Loss</strong></td>
-                        <td>{format_value(safe_get(exp_result, 'val_loss'))}</td>
+                        <td>{format_value(safe_get(exp_result, "val_loss"))}</td>
                     </tr>
                     <tr>
                         <td><strong>Test Loss</strong></td>
-                        <td>{format_value(safe_get(exp_result, 'test_loss'))}</td>
+                        <td>{format_value(safe_get(exp_result, "test_loss"))}</td>
                     </tr>
                     <tr>
                         <td><strong>Checkpoint Path</strong></td>
-                        <td>{safe_get(exp_result, 'checkpoint_path', 'N/A')}</td>
+                        <td>{safe_get(exp_result, "checkpoint_path", "N/A")}</td>
                     </tr>
                 </table>
             </div>
@@ -389,7 +402,9 @@ def generate_html_report(
             html += f"""
                 <div class="plot-container">
                     <h3>Single-Step Predictions</h3>
-                    <img src="data:image/png;base64,{images['single_step_predictions']}" alt="Single-Step Predictions">
+                    <img \
+src="data:image/png;base64,{images["single_step_predictions"]}" \
+alt="Single-Step Predictions">
                 </div>
 """
 
@@ -397,7 +412,9 @@ def generate_html_report(
             html += f"""
                 <div class="plot-container">
                     <h3>Multi-Step Predictions</h3>
-                    <img src="data:image/png;base64,{images['multi_step_predictions']}" alt="Multi-Step Predictions">
+                    <img \
+src="data:image/png;base64,{images["multi_step_predictions"]}" \
+alt="Multi-Step Predictions">
                 </div>
 """
 
@@ -405,7 +422,8 @@ def generate_html_report(
             html += f"""
                 <div class="plot-container">
                     <h3>Error Analysis</h3>
-                    <img src="data:image/png;base64,{images['error_analysis']}" alt="Error Analysis">
+                    <img src="data:image/png;base64,{images["error_analysis"]}" \
+alt="Error Analysis">
                 </div>
 """
 
@@ -413,7 +431,8 @@ def generate_html_report(
             html += f"""
                 <div class="plot-container">
                     <h3>Prediction Intervals</h3>
-                    <img src="data:image/png;base64,{images['prediction_intervals']}" alt="Prediction Intervals">
+                    <img src="data:image/png;base64,{images["prediction_intervals"]}" \
+alt="Prediction Intervals">
                 </div>
 """
 
@@ -421,7 +440,8 @@ def generate_html_report(
             html += f"""
                 <div class="plot-container">
                     <h3>Horizon Performance</h3>
-                    <img src="data:image/png;base64,{images['horizon_performance']}" alt="Horizon Performance">
+                    <img src="data:image/png;base64,{images["horizon_performance"]}" \
+alt="Horizon Performance">
                 </div>
 """
 
@@ -434,7 +454,8 @@ def generate_html_report(
 
         <div class="footer">
             <p><strong>Experiment:</strong> {experiment_id}</p>
-            <p><strong>Generated:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
+            <p><strong>Generated:</strong> \
+{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
             <p style="margin-top: 10px; color: #999;">
                 TSForecaster - Time Series Forecasting Framework
             </p>
@@ -466,7 +487,8 @@ def main():
         epilog="""
 Examples:
   python generate_html_report.py experiments/results/eth_usd_1m_single_best exp_0000
-  python generate_html_report.py experiments/results/my_experiment exp_0001 --output custom_report.html
+  python generate_html_report.py experiments/results/my_experiment exp_0001 --output \
+custom_report.html
         """,
     )
 

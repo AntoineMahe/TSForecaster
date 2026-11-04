@@ -43,8 +43,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from jint_config import build_jint_config  # noqa: E402
 from data_loader import build_jint_datasets  # noqa: E402
+from jint_config import build_jint_config  # noqa: E402
 
 from grad_trainer import GRADTrainer  # noqa: E402
 from models import MLP  # noqa: E402
@@ -410,14 +410,14 @@ def _write_report(results: list[dict], output: Path) -> None:
     agg = _aggregate(results)
     rows = ["# JINT paper reproduction — incremental report", ""]
     rows.append(
-        f"Runs completed: **{agg['n_runs']}** "
-        f"(see comparison.json for per-run records)"
+        f"Runs completed: **{agg['n_runs']}** (see comparison.json for per-run records)"
     )
     rows.append("")
     rows.append("## Aggregate (mean ± std over seeds)")
     rows.append("")
     rows.append(
-        "| Scheme | super_batch | α | β | warmup | n_seeds | single-step RMSE | multi-step RMSE |"
+        "| Scheme | super_batch | α | β | warmup | n_seeds | single-step RMSE | "
+        "multi-step RMSE |"
     )
     rows.append("|---|---:|---:|---:|---:|---:|---:|---:|")
     for s in agg["summary"]:
@@ -546,7 +546,9 @@ def main() -> int:
         "--per-refresh-rate",
         type=int,
         default=None,
-        help="If set, refresh PER buffer priorities every N iterations (RSS-2020: 3000).",
+        help=(
+            "If set, refresh PER buffer priorities every N iterations (RSS-2020: 3000)."
+        ),
     )
     parser.add_argument(
         "--paper-hparams",

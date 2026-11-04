@@ -5,9 +5,9 @@ Predicts multiple quantiles of the target distribution,
 enabling non-parametric uncertainty quantification and risk metrics.
 """
 
-import tensorflow as tf
 import numpy as np
-from typing import List, Union
+import tensorflow as tf
+
 from models.distributional.base import DistributionalOutput
 
 
@@ -20,7 +20,7 @@ class QuantileHead(tf.keras.layers.Layer):
 
     def __init__(
         self,
-        quantiles: List[float] = None,
+        quantiles: list[float] = None,
         n_features: int = 1,
         hidden_units: int = None,
         enforce_monotonicity: bool = True,
@@ -29,7 +29,8 @@ class QuantileHead(tf.keras.layers.Layer):
     ):
         """
         Args:
-            quantiles: List of quantile levels in [0, 1] (default: [0.1, 0.25, 0.5, 0.75, 0.9])
+            quantiles: List of quantile levels in [0, 1] (default: [0.1, 0.25, 0.5,
+            0.75, 0.9])
             n_features: Number of features to predict
             hidden_units: Optional hidden layer before quantile outputs
             enforce_monotonicity: If True, enforce q_τ1 <= q_τ2 if τ1 <= τ2
@@ -131,11 +132,12 @@ class QuantileDistOutput(DistributionalOutput):
         self,
         quantile_values: tf.Tensor,
         quantile_levels: np.ndarray,
-        feature_names: List[str] = None,
+        feature_names: list[str] = None,
     ):
         """
         Args:
-            quantile_values: Predicted quantile values, shape (batch, n_features, n_quantiles)
+            quantile_values: Predicted quantile values, shape (batch, n_features,
+            n_quantiles)
             quantile_levels: Quantile levels (e.g., [0.1, 0.25, 0.5, 0.75, 0.9])
             feature_names: Names of predicted features
         """
@@ -222,7 +224,7 @@ class QuantileDistOutput(DistributionalOutput):
 
         return samples
 
-    def quantile(self, q: Union[float, List[float]]) -> tf.Tensor:
+    def quantile(self, q: float | list[float]) -> tf.Tensor:
         """
         Compute quantile(s) by linear interpolation.
 
@@ -359,7 +361,8 @@ class QuantileDistOutput(DistributionalOutput):
         PDF(y) ≈ dF(y)/dy
 
         Args:
-            y: Values to evaluate, shape (batch, n_features) or (batch, n_features, n_points)
+            y: Values to evaluate, shape (batch, n_features) or (batch, n_features,
+            n_points)
 
         Returns:
             PDF values, same shape as y
@@ -383,7 +386,8 @@ class QuantileDistOutput(DistributionalOutput):
         Given quantiles Q(p) at levels p, find F(y) = p such that Q(p) = y.
 
         Args:
-            y: Values to evaluate, shape (batch, n_features) or (batch, n_features, n_points)
+            y: Values to evaluate, shape (batch, n_features) or (batch, n_features,
+            n_points)
 
         Returns:
             CDF values in [0, 1], same shape as y

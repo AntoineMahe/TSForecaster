@@ -8,10 +8,9 @@ to avoid code duplication and ensure consistency.
 
 import matplotlib.pyplot as plt
 import numpy as np
-from typing import Optional, List, Tuple
 
 
-def detect_volume_feature(feature_names: List[str]) -> Optional[int]:
+def detect_volume_feature(feature_names: list[str]) -> int | None:
     """
     Detect the index of the volume feature (case-insensitive).
 
@@ -28,8 +27,8 @@ def detect_volume_feature(feature_names: List[str]) -> Optional[int]:
 
 
 def create_2subplot_figure(
-    figsize: Tuple[int, int] = (16, 10), height_ratios: List[float] = None
-) -> Tuple[plt.Figure, plt.Axes, plt.Axes]:
+    figsize: tuple[int, int] = (16, 10), height_ratios: list[float] = None
+) -> tuple[plt.Figure, plt.Axes, plt.Axes]:
     """
     Create a figure with 2 subplots (price on top, volume on bottom).
 
@@ -64,7 +63,7 @@ def generate_feature_colors(n_features: int) -> np.ndarray:
 
 
 def create_top_subplot_label(
-    feature_names: List[str], volume_idx: Optional[int], max_shown: int = 3
+    feature_names: list[str], volume_idx: int | None, max_shown: int = 3
 ) -> str:
     """
     Create label for top subplot showing feature names.
@@ -96,7 +95,7 @@ def create_top_subplot_label(
 
 def setup_subplot_for_feature(
     ax: plt.Axes,
-    volume_idx: Optional[int],
+    volume_idx: int | None,
     feature_idx: int,
     ax_price: plt.Axes,
     ax_volume: plt.Axes,

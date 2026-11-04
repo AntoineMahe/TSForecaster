@@ -3,18 +3,25 @@
 Unit tests for Trainer class.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import tensorflow as tf  # noqa: E402
 import numpy as np  # noqa: E402
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+import tensorflow as tf  # noqa: E402
+
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from models import MLP  # noqa: E402
 from trainer import Trainer  # noqa: E402
 
@@ -184,7 +191,8 @@ class TestTrainerSteps(unittest.TestCase):
         self.assertGreater(train_mae, 0)
 
     def test_train_step_updates_weights(self):
-        """Test that train_step actually updates model weights by checking loss decreases."""
+        """Test that train_step actually updates model weights by checking loss
+        decreases."""
         # Use constant data for deterministic behavior
         x = tf.ones((8, 12, 5))
         y = tf.ones((8, 1, self.config.data.get_num_outputs())) * 5.0
@@ -377,7 +385,10 @@ class TestTrainerCheckpointing(unittest.TestCase):
         # Check that weights match
         restored_weights = [w.numpy() for w in model2.trainable_variables]
 
-        for trained, restored in zip(trained_weights, restored_weights):
+        # strict=False keeps the original truncating behaviour: the restored
+        # model currently exposes fewer trainable variables than the trained
+        # one, so only the common prefix is compared (known test weakness).
+        for trained, restored in zip(trained_weights, restored_weights, strict=False):
             np.testing.assert_allclose(trained, restored, rtol=1e-5)
 
 
@@ -414,7 +425,8 @@ class TestRestoreBestCheckpoint(unittest.TestCase):
         shutil.rmtree(self.temp_dir)
 
     def test_best_weights_path_set(self):
-        """Train a model and verify best_model_weights_path is set and exists on disk."""
+        """Train a model and verify best_model_weights_path is set and exists on
+        disk."""
         model = MLP(self.config, output_dim=self.config.data.get_num_outputs())
         trainer = Trainer(model, self.config)
 

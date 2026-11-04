@@ -14,16 +14,20 @@ Usage:
 
 import sys
 from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
 from models.distributional import create_distributional_model
-from visualization import plot_fan_chart, plot_multi_step_fan_chart
-from visualization import compute_coverage_statistics, print_coverage_statistics
+from visualization import (
+    compute_coverage_statistics,
+    plot_fan_chart,
+    plot_multi_step_fan_chart,
+    print_coverage_statistics,
+)
 
 
 def create_synthetic_data(n_samples=200, seq_len=60, horizon=10, n_features=3):
@@ -60,12 +64,12 @@ def create_synthetic_data(n_samples=200, seq_len=60, horizon=10, n_features=3):
 
         if end_idx + horizon < len(data):
             X.append(data[start_idx:end_idx, :])
-            y.append(data[end_idx:end_idx + horizon, :])
+            y.append(data[end_idx : end_idx + horizon, :])
 
     X = np.array(X, dtype=np.float32)
     y = np.array(y, dtype=np.float32)
 
-    print(f"✓ Generated data:")
+    print("✓ Generated data:")
     print(f"  X shape: {X.shape} (samples, sequence_length, features)")
     print(f"  y shape: {y.shape} (samples, horizon, features)")
     print(f"  Data range: [{data.min():.2f}, {data.max():.2f}]")
@@ -76,16 +80,17 @@ def create_synthetic_data(n_samples=200, seq_len=60, horizon=10, n_features=3):
 
 def create_simple_config():
     """Create a simple configuration for testing."""
+
     class SimpleConfig:
         class Data:
             sequence_length = 60
             forecast_horizon = 10
-            features = ['feature_1', 'feature_2', 'feature_3']
+            features = ["feature_1", "feature_2", "feature_3"]
 
         class Model:
             hidden_units = [64, 32]
             dropout = 0.1
-            activation = 'relu'
+            activation = "relu"
             attention_dim = 64
 
         data = Data()
@@ -124,10 +129,10 @@ def main():
     quantiles = [0.1, 0.25, 0.5, 0.75, 0.9]
 
     model = create_distributional_model(
-        model_type='attention',
+        model_type="attention",
         config=config,
         output_dim=3,  # Predict all 3 features
-        quantiles=quantiles
+        quantiles=quantiles,
     )
 
     # Build model with sample input to count parameters
@@ -176,7 +181,9 @@ def main():
                 loss = tf.reduce_mean(losses)
 
             gradients = tape.gradient(loss, model.trainable_variables)
-            optimizer.apply_gradients(zip(gradients, model.trainable_variables))
+            optimizer.apply_gradients(
+                zip(gradients, model.trainable_variables, strict=True)
+            )
 
             epoch_loss.append(loss.numpy())
 
@@ -191,7 +198,7 @@ def main():
 
     quantile_preds = model(X_test, training=False).numpy()
     print(f"✓ Predictions shape: {quantile_preds.shape}")
-    print(f"  (batch, horizon, features, quantiles)")
+    print("  (batch, horizon, features, quantiles)")
     print("=" * 70)
 
     # Create fan charts
@@ -199,7 +206,7 @@ def main():
     print("  CREATING FAN CHART VISUALIZATIONS".center(70))
     print("=" * 70)
 
-    output_dir = Path('results/distributional_viz_example')
+    output_dir = Path("results/distributional_viz_example")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Fan chart for single horizon step (first forecast step)
@@ -207,14 +214,14 @@ def main():
     single_step_actual = y_test[:, 0, :]  # (samples, features)
     single_step_preds = quantile_preds[:, 0, :, :]  # (samples, features, quantiles)
 
-    fig1 = plot_fan_chart(
+    plot_fan_chart(
         actual=single_step_actual,
         quantile_predictions=single_step_preds,
         quantile_levels=quantiles,
-        feature_names=['Feature 1', 'Feature 2', 'Feature 3'],
+        feature_names=["Feature 1", "Feature 2", "Feature 3"],
         confidence_levels=[0.5, 0.8, 0.9],
         title="Distributional Forecast - Single Step (Horizon 1)",
-        save_path=output_dir / "fan_chart_single_step.png"
+        save_path=output_dir / "fan_chart_single_step.png",
     )
 
     print(f"   ✓ Saved: {output_dir / 'fan_chart_single_step.png'}")
@@ -225,18 +232,20 @@ def main():
     # Prepare multi-step predictions (list of arrays, one per horizon)
     multi_step_preds = []
     for h in range(10):
-        multi_step_preds.append(quantile_preds[:, h, :, :])  # (samples, features, quantiles)
+        multi_step_preds.append(
+            quantile_preds[:, h, :, :]
+        )  # (samples, features, quantiles)
 
-    fig2 = plot_multi_step_fan_chart(
+    plot_multi_step_fan_chart(
         actual=y_test,
         multi_step_quantile_predictions=multi_step_preds,
         quantile_levels=quantiles,
-        feature_names=['Feature 1', 'Feature 2', 'Feature 3'],
+        feature_names=["Feature 1", "Feature 2", "Feature 3"],
         feature_idx=0,  # Plot first feature
         confidence_levels=[0.5, 0.8, 0.9],
         title="Multi-Step Forecast Trajectories - Feature 1",
         save_path=output_dir / "fan_chart_multi_step_feature1.png",
-        max_examples=6
+        max_examples=6,
     )
 
     print(f"   ✓ Saved: {output_dir / 'fan_chart_multi_step_feature1.png'}")
@@ -252,7 +261,7 @@ def main():
         actual=single_step_actual,
         quantile_predictions=single_step_preds,
         quantile_levels=quantiles,
-        confidence_levels=[0.5, 0.8]
+        confidence_levels=[0.5, 0.8],
     )
 
     print_coverage_statistics(stats)
@@ -263,14 +272,14 @@ def main():
     print("=" * 70)
 
     print(f"\n✓ Generated visualizations saved to: {output_dir}/")
-    print(f"\nFiles created:")
-    print(f"  - fan_chart_single_step.png")
-    print(f"  - fan_chart_multi_step_feature1.png")
+    print("\nFiles created:")
+    print("  - fan_chart_single_step.png")
+    print("  - fan_chart_multi_step_feature1.png")
 
     print("\n" + "=" * 70 + "\n")
 
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

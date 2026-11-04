@@ -18,11 +18,12 @@ Example:
     train_df, val_df, test_df = kfold.split_dataframe(df, train_transform=sampler)
 """
 
-from datetime import datetime, timedelta
-from typing import List, Tuple, Callable
-import pandas as pd
 import logging
 import warnings
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -87,13 +88,16 @@ def stratified_ratio_sampling(
     rows_per_period = rows_to_sample // n_periods
 
     logger.info(
-        f"Stratified ratio sampling: {ratio:.0%} of {total_rows:,} rows = {rows_to_sample:,} rows"
+        f"Stratified ratio sampling: {ratio:.0%} of {total_rows:,} rows = "
+        f"{rows_to_sample:,} rows"
     )
     logger.info(
-        f"  Data range: {start_date.date()} to {end_date.date()} ({total_duration:.1f} years)"
+        f"  Data range: {start_date.date()} to {end_date.date()} ({total_duration:.1f} "
+        "years)"
     )
     logger.info(
-        f"  Strategy: '{strategy}' with {n_periods} periods (~{rows_per_period:,} rows each)"
+        f"  Strategy: '{strategy}' with {n_periods} periods (~{rows_per_period:,} rows "
+        "each)"
     )
 
     # Calculate period boundaries based on strategy
@@ -123,7 +127,7 @@ def stratified_ratio_sampling(
         period_df = df[mask]
 
         if len(period_df) == 0:
-            logger.warning(f"  Period {i+1}: No data found")
+            logger.warning(f"  Period {i + 1}: No data found")
             continue
 
         # For last period, take all remaining rows needed
@@ -147,7 +151,7 @@ def stratified_ratio_sampling(
         remaining_rows -= len(sampled_period)
 
         logger.info(
-            f"  Period {i+1}: {period_start.date()} to {period_end.date()} "
+            f"  Period {i + 1}: {period_start.date()} to {period_end.date()} "
             f"({len(sampled_period):,}/{len(period_df):,} rows)"
         )
         sampled_dfs.append(sampled_period)
@@ -167,7 +171,8 @@ def stratified_ratio_sampling(
         )
 
     logger.info(
-        f"Sampled total: {len(result):,} rows ({100*len(result)/total_rows:.1f}% of original)"
+        f"Sampled total: {len(result):,} rows ({100 * len(result) / total_rows:.1f}% "
+        "of original)"
     )
 
     return result
@@ -175,7 +180,7 @@ def stratified_ratio_sampling(
 
 def _get_distributed_boundaries(
     df: pd.DataFrame, n_periods: int
-) -> List[Tuple[datetime, datetime]]:
+) -> list[tuple[datetime, datetime]]:
     """Get evenly distributed period boundaries."""
     start_date = df.index.min()
     end_date = df.index.max()
@@ -197,8 +202,9 @@ def _get_distributed_boundaries(
 
 def _get_recent_weighted_boundaries(
     df: pd.DataFrame,
-) -> List[Tuple[datetime, datetime]]:
-    """Get boundaries weighted towards recent data (early 20%, middle 20%, recent 60%)."""
+) -> list[tuple[datetime, datetime]]:
+    """Get boundaries weighted towards recent data (early 20%, middle 20%, recent
+    60%)."""
     start_date = df.index.min()
     end_date = df.index.max()
     total_duration = (end_date - start_date).days
@@ -214,7 +220,7 @@ def _get_recent_weighted_boundaries(
     ]
 
 
-def _get_edges_boundaries(df: pd.DataFrame) -> List[Tuple[datetime, datetime]]:
+def _get_edges_boundaries(df: pd.DataFrame) -> list[tuple[datetime, datetime]]:
     """Get boundaries for edge sampling (first 50% and last 50%)."""
     start_date = df.index.min()
     end_date = df.index.max()
@@ -233,8 +239,10 @@ def create_stratified_train_sampler_ratio(
     """
     Create a ratio-based stratified sampling function for k-fold train_transform.
 
-    This factory returns a callable that can be passed to KFoldSplitter.split_dataframe()
-    to apply stratified sampling only to training data, preserving contiguous val/test periods.
+    This factory returns a callable that can be passed to
+    KFoldSplitter.split_dataframe()
+    to apply stratified sampling only to training data, preserving contiguous val/test
+    periods.
 
     Unlike the deprecated years-based sampler, this ratio-based approach works with
     any data size and k-fold configuration.
@@ -253,7 +261,8 @@ def create_stratified_train_sampler_ratio(
     Example:
         >>> sampler = create_stratified_train_sampler_ratio(ratio=0.8)
         >>> kfold = KFoldSplitter(n_folds=5, test_idx=4, val_idx=3)
-        >>> train_df, val_df, test_df = kfold.split_dataframe(df, train_transform=sampler)
+        >>> train_df, val_df, test_df = kfold.split_dataframe(df,
+        train_transform=sampler)
         >>> # train_df: ~80% of original, sampled from 3 periods
         >>> # val_df, test_df: unchanged, temporally contiguous
     """
@@ -296,7 +305,8 @@ def stratified_time_sampling(
         df_sampled = stratified_ratio_sampling(df, ratio=0.8)
     """
     warnings.warn(
-        "stratified_time_sampling() is deprecated. Use stratified_ratio_sampling() instead. "
+        "stratified_time_sampling() is deprecated. Use stratified_ratio_sampling() "
+        "instead. "
         "Ratio-based sampling works correctly with k-fold cross-validation.",
         DeprecationWarning,
         stacklevel=2,
@@ -312,11 +322,14 @@ def stratified_time_sampling(
     # Validate that requested years doesn't exceed available data
     if n_years_total > total_duration:
         raise StratifiedSamplingError(
-            f"Requested {n_years_total:.2f} years of data, but only {total_duration:.2f} years "
+            f"Requested {n_years_total:.2f} years of data, but only "
+            f"{total_duration:.2f} years "
             f"available ({start_date.date()} to {end_date.date()}). "
-            f"This would cause overlapping periods and data INCREASE instead of reduction. "
+            "This would cause overlapping periods and data INCREASE instead of "
+            "reduction. "
             f"When using k-fold CV, training data is only a fraction of total data. "
-            f"Set stratified_years <= {total_duration:.2f} or disable stratified sampling. "
+            f"Set stratified_years <= {total_duration:.2f} or disable stratified "
+            "sampling. "
             f"\n\nMIGRATION: Use stratified_ratio_sampling(df, ratio=0.8) instead."
         )
 
@@ -366,7 +379,7 @@ def create_stratified_train_sampler(
 
 def get_time_windows(
     start_date: datetime, end_date: datetime, n_years: float = 1.0
-) -> List[Tuple[datetime, datetime]]:
+) -> list[tuple[datetime, datetime]]:
     """
     Get list of time windows for sampling.
 

@@ -5,20 +5,21 @@ Unit tests for InferenceEngine.
 Tests model loading, prediction, and sequence prediction functionality.
 """
 
-import unittest
+import shutil
 import sys
 import tempfile
-import shutil
+import unittest
+from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
-from pathlib import Path
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
 from inference_engine import InferenceEngine
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from models import MLP, LSTM, CNN
+from models import CNN, LSTM, MLP
 from trainer import Trainer
 
 
@@ -29,29 +30,24 @@ class TestInferenceEngine(unittest.TestCase):
     def setUpClass(cls):
         """Create a temporary trained model for testing."""
         cls.temp_dir = tempfile.mkdtemp()
-        cls.checkpoint_dir = Path(cls.temp_dir) / 'checkpoints'
+        cls.checkpoint_dir = Path(cls.temp_dir) / "checkpoints"
         cls.checkpoint_dir.mkdir(parents=True)
 
         # Create simple config
         cls.config = Config(
             data=DataConfig(
-                product='test',
-                source_type='synthetic',
+                product="test",
+                source_type="synthetic",
                 sequence_length=10,
                 forecast_horizon=1,
-                features=['f1', 'f2', 'f3'],
+                features=["f1", "f2", "f3"],
             ),
             model=ModelConfig(
-                model_type='MLP',
-                hidden_units=[32, 16],
-                dropout=0.1,
-                activation='relu'
+                model_type="MLP", hidden_units=[32, 16], dropout=0.1, activation="relu"
             ),
             training=TrainingConfig(epochs=1, batch_size=16),
-            logging=LoggingConfig(
-                checkpoint_dir=cls.checkpoint_dir / 'test_model'
-            ),
-            experiment_name='test_model'
+            logging=LoggingConfig(checkpoint_dir=cls.checkpoint_dir / "test_model"),
+            experiment_name="test_model",
         )
 
         # Create and train a simple model
@@ -68,10 +64,10 @@ class TestInferenceEngine(unittest.TestCase):
         trainer = Trainer(model, cls.config)
         trainer.train(train_dataset, val_dataset)
 
-        cls.checkpoint_path = cls.checkpoint_dir / 'test_model' / 'test_model'
+        cls.checkpoint_path = cls.checkpoint_dir / "test_model" / "test_model"
         cls.normalization_params = {
-            'mean': np.array([0.0, 0.0, 0.0]),
-            'std': np.array([1.0, 1.0, 1.0])
+            "mean": np.array([0.0, 0.0, 0.0]),
+            "std": np.array([1.0, 1.0, 1.0]),
         }
 
     @classmethod
@@ -84,19 +80,19 @@ class TestInferenceEngine(unittest.TestCase):
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         self.assertIsNotNone(engine.model)
         self.assertIsNotNone(engine.checkpoint)
-        self.assertEqual(engine.config.model.model_type, 'MLP')
+        self.assertEqual(engine.config.model.model_type, "MLP")
 
     def test_single_prediction(self):
         """Test single-step prediction."""
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         # Create test input (sequence_length, num_features)
@@ -114,7 +110,7 @@ class TestInferenceEngine(unittest.TestCase):
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         # Create batch input (batch_size, sequence_length, num_features)
@@ -132,7 +128,7 @@ class TestInferenceEngine(unittest.TestCase):
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         # Create initial sequence
@@ -140,9 +136,7 @@ class TestInferenceEngine(unittest.TestCase):
 
         # Predict 5 steps ahead
         predictions = engine.predict_sequence(
-            initial_input=initial_input,
-            num_steps=5,
-            denormalize=False
+            initial_input=initial_input, num_steps=5, denormalize=False
         )
 
         # Check output shape (should be num_steps x output_dim)
@@ -155,15 +149,12 @@ class TestInferenceEngine(unittest.TestCase):
         mean = np.array([1.0, 2.0, 3.0])
         std = np.array([0.5, 1.0, 1.5])
 
-        normalization_params = {
-            'mean': mean,
-            'std': std
-        }
+        normalization_params = {"mean": mean, "std": std}
 
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=normalization_params
+            normalization_params=normalization_params,
         )
 
         test_input = np.random.randn(10, 3).astype(np.float32)
@@ -184,7 +175,7 @@ class TestInferenceEngine(unittest.TestCase):
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         # Wrong sequence length
@@ -201,9 +192,9 @@ class TestInferenceEngine(unittest.TestCase):
         """Test that invalid checkpoint path raises error."""
         with self.assertRaises(ValueError):
             InferenceEngine(
-                checkpoint_path=Path('/nonexistent/path'),
+                checkpoint_path=Path("/nonexistent/path"),
                 config=self.config,
-                normalization_params=self.normalization_params
+                normalization_params=self.normalization_params,
             )
 
     def test_sequence_prediction_length(self):
@@ -211,16 +202,14 @@ class TestInferenceEngine(unittest.TestCase):
         engine = InferenceEngine(
             checkpoint_path=self.checkpoint_path,
             config=self.config,
-            normalization_params=self.normalization_params
+            normalization_params=self.normalization_params,
         )
 
         initial_input = np.random.randn(10, 3).astype(np.float32)
 
         for num_steps in [1, 3, 10]:
             predictions = engine.predict_sequence(
-                initial_input=initial_input,
-                num_steps=num_steps,
-                denormalize=False
+                initial_input=initial_input, num_steps=num_steps, denormalize=False
             )
             self.assertEqual(predictions.shape[0], num_steps)
             self.assertEqual(predictions.shape[1], 3)  # output_dim
@@ -232,7 +221,7 @@ class TestInferenceEngineDifferentModels(unittest.TestCase):
     def setUp(self):
         """Create temporary directory for each test."""
         self.temp_dir = tempfile.mkdtemp()
-        self.checkpoint_dir = Path(self.temp_dir) / 'checkpoints'
+        self.checkpoint_dir = Path(self.temp_dir) / "checkpoints"
         self.checkpoint_dir.mkdir(parents=True)
 
     def tearDown(self):
@@ -244,24 +233,24 @@ class TestInferenceEngineDifferentModels(unittest.TestCase):
         """Helper to train a simple model."""
         config = Config(
             data=DataConfig(
-                product='test',
-                source_type='synthetic',
+                product="test",
+                source_type="synthetic",
                 sequence_length=8,
                 forecast_horizon=1,
-                features=['f1', 'f2'],
+                features=["f1", "f2"],
             ),
             model=ModelConfig(
                 model_type=model_type,
                 hidden_units=[16],
                 lstm_units=[16],
                 dropout=0.0,
-                activation='relu'
+                activation="relu",
             ),
             training=TrainingConfig(epochs=1, batch_size=8),
             logging=LoggingConfig(
-                checkpoint_dir=self.checkpoint_dir / f'test_{model_type}'
+                checkpoint_dir=self.checkpoint_dir / f"test_{model_type}"
             ),
-            experiment_name=f'test_{model_type}'
+            experiment_name=f"test_{model_type}",
         )
 
         model = model_class(config, output_dim=2, **model_kwargs)
@@ -276,16 +265,16 @@ class TestInferenceEngineDifferentModels(unittest.TestCase):
         trainer = Trainer(model, config)
         trainer.train(train_dataset, val_dataset)
 
-        return config, self.checkpoint_dir / f'test_{model_type}' / f'test_{model_type}'
+        return config, self.checkpoint_dir / f"test_{model_type}" / f"test_{model_type}"
 
     def test_lstm_inference(self):
         """Test inference with LSTM model."""
-        config, checkpoint_path = self._train_simple_model('LSTM', LSTM)
+        config, checkpoint_path = self._train_simple_model("LSTM", LSTM)
 
         engine = InferenceEngine(
             checkpoint_path=checkpoint_path,
             config=config,
-            normalization_params={'mean': np.zeros(2), 'std': np.ones(2)}
+            normalization_params={"mean": np.zeros(2), "std": np.ones(2)},
         )
 
         test_input = np.random.randn(8, 2).astype(np.float32)
@@ -296,12 +285,12 @@ class TestInferenceEngineDifferentModels(unittest.TestCase):
 
     def test_cnn_inference(self):
         """Test inference with CNN model."""
-        config, checkpoint_path = self._train_simple_model('CNN', CNN)
+        config, checkpoint_path = self._train_simple_model("CNN", CNN)
 
         engine = InferenceEngine(
             checkpoint_path=checkpoint_path,
             config=config,
-            normalization_params={'mean': np.zeros(2), 'std': np.ones(2)}
+            normalization_params={"mean": np.zeros(2), "std": np.ones(2)},
         )
 
         test_input = np.random.randn(8, 2).astype(np.float32)
@@ -311,5 +300,5 @@ class TestInferenceEngineDifferentModels(unittest.TestCase):
         self.assertTrue(np.isfinite(prediction).all())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

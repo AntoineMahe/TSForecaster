@@ -29,7 +29,7 @@ TSForecaster is an experimental time-series forecasting framework with 13+ model
 - Data: PostgreSQL, CSV, HDF5, Synthetic sources
 - Evaluation: K-fold cross-validation, distributional metrics
 
-**Status**: Publication-ready (v0.2.0) — 443+ tests passing; JINT paper claim quantitatively reproduced (see `experiments/paper_reproduction_jint/REPORT.md`).
+Current status and roadmap live in Claude's project memory and `TODO.md`; paper reproduction details in `experiments/paper_reproduction_jint/REPORT.md`.
 
 ## Quick Commands
 

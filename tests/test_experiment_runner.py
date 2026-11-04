@@ -3,9 +3,9 @@
 Unit tests for ExperimentRunner.
 """
 
-import unittest
-import sys
 import inspect
+import sys
+import unittest
 from pathlib import Path
 
 # Add project root to path

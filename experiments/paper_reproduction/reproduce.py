@@ -22,6 +22,7 @@ Outputs land under ``results/paper_reproduction/``:
     - ``comparison.json``      machine-readable test metrics
     - ``REPORT.md``            human-readable summary table
 """
+
 from __future__ import annotations
 
 import argparse
@@ -205,7 +206,8 @@ def _write_report(results: dict[str, dict], output: Path) -> None:
     rows.append("**step-1 MSE per output**.")
     rows.append("")
     rows.append(
-        "| Scheme | test loss | test MAE | step-1 MSE v_lin | step-1 MSE v_rot | train time (s) |"
+        "| Scheme | test loss | test MAE | step-1 MSE v_lin | step-1 MSE v_rot | train "
+        "time (s) |"
     )
     rows.append("|---|---:|---:|---:|---:|---:|")
     for scheme in SCHEMES:

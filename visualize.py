@@ -5,12 +5,13 @@ Simple visualization utilities for time-series forecasting.
 Easy-to-use functions for plotting predictions, losses, and analysis.
 """
 
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from pathlib import Path
-from typing import Optional, List, Tuple
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -19,9 +20,9 @@ def plot_predictions(
     actual: np.ndarray,
     predicted: np.ndarray,
     title: str = "Predictions vs Actual",
-    save_path: Optional[Path] = None,
+    save_path: Path | None = None,
     show: bool = True,
-    max_points: int = 500
+    max_points: int = 500,
 ):
     """
     Plot actual vs predicted values.
@@ -47,39 +48,41 @@ def plot_predictions(
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 8))
 
     # Top: Actual vs Predicted
-    ax1.plot(actual, label='Actual', linewidth=1.5, alpha=0.8)
-    ax1.plot(predicted, label='Predicted', linewidth=1.5, alpha=0.8)
-    ax1.set_title(title, fontsize=14, fontweight='bold')
-    ax1.set_xlabel('Time Step')
-    ax1.set_ylabel('Value')
+    ax1.plot(actual, label="Actual", linewidth=1.5, alpha=0.8)
+    ax1.plot(predicted, label="Predicted", linewidth=1.5, alpha=0.8)
+    ax1.set_title(title, fontsize=14, fontweight="bold")
+    ax1.set_xlabel("Time Step")
+    ax1.set_ylabel("Value")
     ax1.legend()
     ax1.grid(True, alpha=0.3)
 
     # Bottom: Prediction Error
     error = actual - predicted
-    ax2.plot(error, label='Error', color='red', linewidth=1, alpha=0.8)
-    ax2.axhline(y=0, color='black', linestyle='--', linewidth=0.8)
-    ax2.fill_between(range(len(error)), error, 0, alpha=0.3, color='red')
-    ax2.set_title('Prediction Error', fontsize=12)
-    ax2.set_xlabel('Time Step')
-    ax2.set_ylabel('Error')
+    ax2.plot(error, label="Error", color="red", linewidth=1, alpha=0.8)
+    ax2.axhline(y=0, color="black", linestyle="--", linewidth=0.8)
+    ax2.fill_between(range(len(error)), error, 0, alpha=0.3, color="red")
+    ax2.set_title("Prediction Error", fontsize=12)
+    ax2.set_xlabel("Time Step")
+    ax2.set_ylabel("Error")
     ax2.grid(True, alpha=0.3)
 
     # Add metrics
     mae = np.mean(np.abs(error))
     rmse = np.sqrt(np.mean(error**2))
     ax2.text(
-        0.02, 0.98, f'MAE: {mae:.6f}\nRMSE: {rmse:.6f}',
+        0.02,
+        0.98,
+        f"MAE: {mae:.6f}\nRMSE: {rmse:.6f}",
         transform=ax2.transAxes,
-        verticalalignment='top',
-        bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5),
-        fontsize=10
+        verticalalignment="top",
+        bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
+        fontsize=10,
     )
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Saved plot to {save_path}")
 
     if show:
@@ -95,8 +98,8 @@ def plot_multi_step_predictions(
     predicted: np.ndarray,
     num_examples: int = 4,
     title: str = "Multi-Step Predictions",
-    save_path: Optional[Path] = None,
-    show: bool = True
+    save_path: Path | None = None,
+    show: bool = True,
 ):
     """
     Plot multiple examples of multi-step predictions.
@@ -123,33 +126,49 @@ def plot_multi_step_predictions(
         ax = axes[i]
         horizon = actual.shape[1]
 
-        ax.plot(range(horizon), actual[i], 'o-', label='Actual',
-                linewidth=2, markersize=6, alpha=0.8)
-        ax.plot(range(horizon), predicted[i], 's-', label='Predicted',
-                linewidth=2, markersize=6, alpha=0.8)
+        ax.plot(
+            range(horizon),
+            actual[i],
+            "o-",
+            label="Actual",
+            linewidth=2,
+            markersize=6,
+            alpha=0.8,
+        )
+        ax.plot(
+            range(horizon),
+            predicted[i],
+            "s-",
+            label="Predicted",
+            linewidth=2,
+            markersize=6,
+            alpha=0.8,
+        )
 
-        ax.set_title(f'Example {i+1}', fontsize=12, fontweight='bold')
-        ax.set_xlabel('Forecast Horizon')
-        ax.set_ylabel('Value')
+        ax.set_title(f"Example {i + 1}", fontsize=12, fontweight="bold")
+        ax.set_xlabel("Forecast Horizon")
+        ax.set_ylabel("Value")
         ax.legend()
         ax.grid(True, alpha=0.3)
 
         # Add MAE for this example
         mae = np.mean(np.abs(actual[i] - predicted[i]))
         ax.text(
-            0.98, 0.02, f'MAE: {mae:.6f}',
+            0.98,
+            0.02,
+            f"MAE: {mae:.6f}",
             transform=ax.transAxes,
-            horizontalalignment='right',
-            verticalalignment='bottom',
-            bbox=dict(boxstyle='round', facecolor='lightblue', alpha=0.7),
-            fontsize=9
+            horizontalalignment="right",
+            verticalalignment="bottom",
+            bbox=dict(boxstyle="round", facecolor="lightblue", alpha=0.7),
+            fontsize=9,
         )
 
-    plt.suptitle(title, fontsize=16, fontweight='bold', y=1.00)
+    plt.suptitle(title, fontsize=16, fontweight="bold", y=1.00)
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Saved plot to {save_path}")
 
     if show:
@@ -162,9 +181,9 @@ def plot_multi_step_predictions(
 
 def plot_training_history(
     history_file: Path,
-    metrics: List[str] = ['loss', 'mae'],
-    save_path: Optional[Path] = None,
-    show: bool = True
+    metrics: list[str] | None = None,
+    save_path: Path | None = None,
+    show: bool = True,
 ):
     """
     Plot training history from TensorBoard event files or CSV.
@@ -177,11 +196,16 @@ def plot_training_history(
     """
     # TODO: Implement TensorBoard event file parsing
     # For now, support CSV format
-    if history_file.suffix == '.csv':
+    if history_file.suffix == ".csv":
         df = pd.read_csv(history_file)
     else:
-        logger.warning("TensorBoard event parsing not yet implemented. Use CSV for now.")
+        logger.warning(
+            "TensorBoard event parsing not yet implemented. Use CSV for now."
+        )
         return None
+
+    if metrics is None:
+        metrics = ["loss", "mae"]
 
     num_metrics = len(metrics)
     fig, axes = plt.subplots(num_metrics, 1, figsize=(12, 4 * num_metrics))
@@ -189,25 +213,25 @@ def plot_training_history(
     if num_metrics == 1:
         axes = [axes]
 
-    for ax, metric in zip(axes, metrics):
-        train_col = f'train_{metric}'
-        val_col = f'val_{metric}'
+    for ax, metric in zip(axes, metrics, strict=False):
+        train_col = f"train_{metric}"
+        val_col = f"val_{metric}"
 
         if train_col in df.columns:
-            ax.plot(df['epoch'], df[train_col], label=f'Train {metric}', linewidth=2)
+            ax.plot(df["epoch"], df[train_col], label=f"Train {metric}", linewidth=2)
         if val_col in df.columns:
-            ax.plot(df['epoch'], df[val_col], label=f'Val {metric}', linewidth=2)
+            ax.plot(df["epoch"], df[val_col], label=f"Val {metric}", linewidth=2)
 
-        ax.set_xlabel('Epoch')
+        ax.set_xlabel("Epoch")
         ax.set_ylabel(metric.upper())
-        ax.set_title(f'{metric.upper()} over Training', fontsize=12, fontweight='bold')
+        ax.set_title(f"{metric.upper()} over Training", fontsize=12, fontweight="bold")
         ax.legend()
         ax.grid(True, alpha=0.3)
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Saved plot to {save_path}")
 
     if show:
@@ -222,8 +246,8 @@ def plot_loss_landscape(
     train_losses: np.ndarray,
     val_losses: np.ndarray,
     title: str = "Loss Landscape",
-    save_path: Optional[Path] = None,
-    show: bool = True
+    save_path: Path | None = None,
+    show: bool = True,
 ):
     """
     Simple plot of train vs validation loss over epochs.
@@ -239,37 +263,51 @@ def plot_loss_landscape(
 
     fig, ax = plt.subplots(figsize=(10, 6))
 
-    ax.plot(epochs, train_losses, 'o-', label='Training Loss',
-            linewidth=2, markersize=4, alpha=0.8)
-    ax.plot(epochs, val_losses, 's-', label='Validation Loss',
-            linewidth=2, markersize=4, alpha=0.8)
+    ax.plot(
+        epochs,
+        train_losses,
+        "o-",
+        label="Training Loss",
+        linewidth=2,
+        markersize=4,
+        alpha=0.8,
+    )
+    ax.plot(
+        epochs,
+        val_losses,
+        "s-",
+        label="Validation Loss",
+        linewidth=2,
+        markersize=4,
+        alpha=0.8,
+    )
 
     # Mark best validation loss
     best_epoch = np.argmin(val_losses) + 1
     best_loss = np.min(val_losses)
-    ax.plot(best_epoch, best_loss, 'r*', markersize=15, label='Best Model')
+    ax.plot(best_epoch, best_loss, "r*", markersize=15, label="Best Model")
 
-    ax.set_xlabel('Epoch', fontsize=12)
-    ax.set_ylabel('Loss', fontsize=12)
-    ax.set_title(title, fontsize=14, fontweight='bold')
+    ax.set_xlabel("Epoch", fontsize=12)
+    ax.set_ylabel("Loss", fontsize=12)
+    ax.set_title(title, fontsize=14, fontweight="bold")
     ax.legend(fontsize=11)
     ax.grid(True, alpha=0.3)
 
     # Add text annotation for best model
     ax.annotate(
-        f'Best: Epoch {best_epoch}\nLoss: {best_loss:.6f}',
+        f"Best: Epoch {best_epoch}\nLoss: {best_loss:.6f}",
         xy=(best_epoch, best_loss),
         xytext=(10, 20),
-        textcoords='offset points',
-        bbox=dict(boxstyle='round,pad=0.5', facecolor='yellow', alpha=0.7),
-        arrowprops=dict(arrowstyle='->', connectionstyle='arc3,rad=0'),
-        fontsize=10
+        textcoords="offset points",
+        bbox=dict(boxstyle="round,pad=0.5", facecolor="yellow", alpha=0.7),
+        arrowprops=dict(arrowstyle="->", connectionstyle="arc3,rad=0"),
+        fontsize=10,
     )
 
     plt.tight_layout()
 
     if save_path:
-        plt.savefig(save_path, dpi=150, bbox_inches='tight')
+        plt.savefig(save_path, dpi=150, bbox_inches="tight")
         logger.info(f"Saved plot to {save_path}")
 
     if show:
@@ -285,7 +323,7 @@ def quick_analysis(
     test_dataset,
     experiment_name: str,
     result_dir: Path,
-    denormalize_fn: Optional[callable] = None
+    denormalize_fn: Callable | None = None,
 ):
     """
     Quick analysis with multiple plots saved to result directory.
@@ -297,7 +335,6 @@ def quick_analysis(
         result_dir: Directory to save plots
         denormalize_fn: Optional function to denormalize predictions
     """
-    import tensorflow as tf
 
     result_dir = Path(result_dir) / experiment_name
     result_dir.mkdir(parents=True, exist_ok=True)
@@ -331,7 +368,7 @@ def quick_analysis(
             predicted.flatten(),
             title=f"{experiment_name} - Predictions vs Actual",
             save_path=result_dir / "predictions.png",
-            show=False
+            show=False,
         )
     else:
         # Multi-step: plot examples
@@ -341,7 +378,7 @@ def quick_analysis(
             num_examples=4,
             title=f"{experiment_name} - Multi-Step Predictions",
             save_path=result_dir / "multi_step_predictions.png",
-            show=False
+            show=False,
         )
 
     # Plot 2: Scatter plot (actual vs predicted)
@@ -351,22 +388,28 @@ def quick_analysis(
     # Perfect prediction line
     min_val = min(actual.min(), predicted.min())
     max_val = max(actual.max(), predicted.max())
-    ax.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='Perfect Prediction')
+    ax.plot(
+        [min_val, max_val],
+        [min_val, max_val],
+        "r--",
+        linewidth=2,
+        label="Perfect Prediction",
+    )
 
-    ax.set_xlabel('Actual', fontsize=12)
-    ax.set_ylabel('Predicted', fontsize=12)
-    ax.set_title(f'{experiment_name} - Scatter Plot', fontsize=14, fontweight='bold')
+    ax.set_xlabel("Actual", fontsize=12)
+    ax.set_ylabel("Predicted", fontsize=12)
+    ax.set_title(f"{experiment_name} - Scatter Plot", fontsize=14, fontweight="bold")
     ax.legend()
     ax.grid(True, alpha=0.3)
-    ax.set_aspect('equal', adjustable='box')
+    ax.set_aspect("equal", adjustable="box")
 
     plt.tight_layout()
-    plt.savefig(result_dir / "scatter.png", dpi=150, bbox_inches='tight')
+    plt.savefig(result_dir / "scatter.png", dpi=150, bbox_inches="tight")
     plt.close()
 
     # Compute and save metrics
     mae = np.mean(np.abs(actual - predicted))
-    rmse = np.sqrt(np.mean((actual - predicted)**2))
+    rmse = np.sqrt(np.mean((actual - predicted) ** 2))
     mape = np.mean(np.abs((actual - predicted) / (actual + 1e-8))) * 100
 
     metrics_text = f"""
@@ -385,23 +428,18 @@ Test samples: {len(actual)}
 Forecast horizon: {actual.shape[1]}
     """
 
-    with open(result_dir / "metrics.txt", 'w') as f:
+    with open(result_dir / "metrics.txt", "w") as f:
         f.write(metrics_text)
 
-    logger.info(f"Analysis complete!")
+    logger.info("Analysis complete!")
     logger.info(f"  MAE: {mae:.6f}")
     logger.info(f"  RMSE: {rmse:.6f}")
     logger.info(f"  Plots saved to {result_dir}")
 
-    return {
-        'mae': mae,
-        'rmse': rmse,
-        'mape': mape,
-        'result_dir': result_dir
-    }
+    return {"mae": mae, "rmse": rmse, "mape": mape, "result_dir": result_dir}
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     """Demo of visualization tools."""
     print("Visualization Tools Demo")
     print("=" * 50)
@@ -413,10 +451,11 @@ if __name__ == '__main__':
 
     # Demo single-step prediction plot
     plot_predictions(
-        actual, predicted,
+        actual,
+        predicted,
         title="Demo: Single-Step Predictions",
         save_path=Path("demo_predictions.png"),
-        show=False
+        show=False,
     )
 
     # Demo multi-step
@@ -424,10 +463,11 @@ if __name__ == '__main__':
     predicted_multi = actual_multi + np.random.randn(10, 5) * 0.2
 
     plot_multi_step_predictions(
-        actual_multi, predicted_multi,
+        actual_multi,
+        predicted_multi,
         title="Demo: Multi-Step Predictions",
         save_path=Path("demo_multi_step.png"),
-        show=False
+        show=False,
     )
 
     # Demo loss landscape
@@ -435,10 +475,11 @@ if __name__ == '__main__':
     val_losses = 1.0 / (np.arange(1, 21) + 1) + np.random.randn(20) * 0.02
 
     plot_loss_landscape(
-        train_losses, val_losses,
+        train_losses,
+        val_losses,
         title="Demo: Training History",
         save_path=Path("demo_loss.png"),
-        show=False
+        show=False,
     )
 
     print("Demo plots saved:")

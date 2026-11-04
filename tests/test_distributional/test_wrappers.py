@@ -17,15 +17,15 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from config import (  # noqa: E402
     Config,
     DataConfig,
+    LoggingConfig,
     ModelConfig,
     TrainingConfig,
-    LoggingConfig,
 )
+from models.distributional.quantile import QuantileDistOutput  # noqa: E402
 from models.distributional.wrappers import (  # noqa: E402
     create_distributional_model,
     make_distributional_attention,
 )
-from models.distributional.quantile import QuantileDistOutput  # noqa: E402
 
 
 def _tiny_config(forecast_horizon: int = 1) -> Config:

@@ -6,9 +6,9 @@ Architecture with separate attention heads per temporal granularity,
 enabling the model to learn patterns at different time scales.
 """
 
-import tensorflow as tf
-from typing import Dict, List, Optional
 import logging
+
+import tensorflow as tf
 
 logger = logging.getLogger(__name__)
 
@@ -31,15 +31,15 @@ class MultiGranularityAttention(tf.keras.Model):
 
     def __init__(
         self,
-        granularities: List[str],
+        granularities: list[str],
         attention_dim: int,
-        hidden_units: List[int],
+        hidden_units: list[int],
         forecast_horizon: int,
         output_dim: int,
         dropout: float = 0.1,
         l2_reg: float = 1e-4,
         use_distributional: bool = False,
-        quantiles: Optional[List[float]] = None,
+        quantiles: list[float] | None = None,
         combiner_type: str = "dense",
         **kwargs,
     ):
@@ -56,7 +56,8 @@ class MultiGranularityAttention(tf.keras.Model):
             l2_reg: L2 regularization weight for all Dense layers
             use_distributional: Whether to use quantile regression
             quantiles: Quantiles for distributional forecasting
-            combiner_type: Type of combiner network ('dense', 'deep_dense', 'residual', 'gru')
+            combiner_type: Type of combiner network ('dense', 'deep_dense', 'residual',
+            'gru')
         """
         super().__init__(**kwargs)
 
@@ -96,7 +97,7 @@ class MultiGranularityAttention(tf.keras.Model):
             attention_dim,
         )
 
-    def _build_combiner(self, hidden_units: List[int], dropout: float, l2_reg: float):
+    def _build_combiner(self, hidden_units: list[int], dropout: float, l2_reg: float):
         """Build combiner network based on combiner_type."""
         regularizer = tf.keras.regularizers.L2(l2_reg) if l2_reg > 0 else None
         self.combiner_layers = []
@@ -194,7 +195,8 @@ class MultiGranularityAttention(tf.keras.Model):
 
         # Position embeddings for multi-step forecasting
         # Each forecast horizon step gets a unique learnable embedding
-        # This allows the model to produce different predictions for different future timesteps
+        # This allows the model to produce different predictions for different future
+        # timesteps
         self.position_embeddings = self.add_weight(
             name="position_embeddings",
             shape=(forecast_horizon, hidden_units[-1]),
@@ -229,7 +231,7 @@ class MultiGranularityAttention(tf.keras.Model):
             f"distributional={use_distributional}"
         )
 
-    def call(self, inputs: Dict[str, tf.Tensor], training: bool = False):
+    def call(self, inputs: dict[str, tf.Tensor], training: bool = False):
         """
         Forward pass.
 
@@ -281,7 +283,8 @@ class MultiGranularityAttention(tf.keras.Model):
             # For multi-step, we need to apply the quantile head to each step
             # Create separate outputs for each horizon step
 
-            # Add positional encoding for each horizon step to create step-specific inputs
+            # Add positional encoding for each horizon step to create step-specific
+            # inputs
             # x shape: (batch, hidden_dim)
             # position_embeddings shape: (forecast_horizon, hidden_dim)
             all_predictions = []

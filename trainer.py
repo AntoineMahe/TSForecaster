@@ -3,22 +3,23 @@
 Training infrastructure using TensorFlow 2.x eager execution and tf.GradientTape.
 """
 
-import tensorflow as tf
+import json
 import logging
 import random as _py_random
-from pathlib import Path
-from datetime import datetime
-from typing import Tuple
-import time
 import signal
-import json
 import subprocess
+import time
+from datetime import datetime
+from pathlib import Path
+
 import numpy as np
-from monitoring.training_metrics import TrainingMetrics
-from monitoring.power_metrics import PowerMetrics
+import tensorflow as tf
+
 from experiment_manager import ExperimentManager, ExperimentStatus
 from models.distributional.base import DistributionalModel
 from models.distributional.quantile import quantile_loss
+from monitoring.power_metrics import PowerMetrics
+from monitoring.training_metrics import TrainingMetrics
 
 
 class Trainer:
@@ -42,7 +43,8 @@ class Trainer:
         self.logger = logging.getLogger(self.__class__.__name__)
 
         # Check if model is distributional
-        # Either DistributionalModel or has dist_head attribute (e.g., MultiGranularityAttention)
+        # Either DistributionalModel or has dist_head attribute (e.g.,
+        # MultiGranularityAttention)
         self.is_distributional = isinstance(model, DistributionalModel) or hasattr(
             model, "dist_head"
         )
@@ -111,7 +113,8 @@ class Trainer:
                 if existing_exp:
                     self.experiment_id = existing_exp.id
                     self.logger.info(
-                        f"Found existing experiment: {config.experiment_name} (ID: {self.experiment_id})"
+                        f"Found existing experiment: {config.experiment_name} (ID: "
+                        f"{self.experiment_id})"
                     )
                 else:
                     # Create new experiment
@@ -126,7 +129,8 @@ class Trainer:
                         git_commit=self._get_git_commit(),
                     )
                     self.logger.info(
-                        f"Created new experiment: {config.experiment_name} (ID: {self.experiment_id})"
+                        f"Created new experiment: {config.experiment_name} (ID: "
+                        f"{self.experiment_id})"
                     )
 
             except Exception as e:
@@ -213,7 +217,8 @@ class Trainer:
 
         self.logger.info(f"Trainer initialized for {config.experiment_name}")
         self.logger.info(
-            f"Optimizer: {config.training.optimizer}, LR: {config.training.learning_rate}"
+            f"Optimizer: {config.training.optimizer}, LR: "
+            f"{config.training.learning_rate}"
         )
         self.logger.info(f"Loss: {config.training.loss}")
 
@@ -275,7 +280,7 @@ class Trainer:
 
     def _setup_checkpointing(
         self,
-    ) -> Tuple[tf.train.Checkpoint, tf.train.CheckpointManager]:
+    ) -> tuple[tf.train.Checkpoint, tf.train.CheckpointManager]:
         """Setup model checkpointing with full training state."""
         # Create checkpoint with all training state
         checkpoint = tf.train.Checkpoint(
@@ -316,7 +321,8 @@ class Trainer:
                 f"  Epoch: {int(self.current_epoch.numpy())}, "
                 f"Step: {int(self.global_step.numpy())}, "
                 f"Best val_loss: {float(self.best_val_loss.numpy()):.4f}, "
-                f"Epochs w/o improvement: {int(self.epochs_without_improvement.numpy())}"
+                "Epochs w/o improvement: "
+                f"{int(self.epochs_without_improvement.numpy())}"
             )
 
             # Restore random state if exists
@@ -384,7 +390,8 @@ class Trainer:
                 "has_gauss": int(np_full[3]),
                 "cached_gauss": float(np_full[4]),
             },
-            # Python's random.getstate() returns (version, internal_state_tuple, gauss_next).
+            # Python's random.getstate() returns (version, internal_state_tuple,
+            # gauss_next).
             # The internal state is itself a long tuple of ints; tolist
             # would be a no-op but we explicitly cast for json safety.
             "python": {
@@ -409,7 +416,7 @@ class Trainer:
 
     def _restore_random_state(self, path: Path):
         """Restore NumPy, Python and (best-effort) TF random state."""
-        with open(path, "r") as f:
+        with open(path) as f:
             state = json.load(f)
 
         np_state = (
@@ -446,7 +453,7 @@ class Trainer:
 
     def _setup_tensorboard(
         self,
-    ) -> Tuple[tf.summary.SummaryWriter, tf.summary.SummaryWriter]:
+    ) -> tuple[tf.summary.SummaryWriter, tf.summary.SummaryWriter]:
         """Setup TensorBoard writers."""
         tb_dir = self.config.logging.tensorboard_dir / self.config.experiment_name
         train_writer = tf.summary.create_file_writer(str(tb_dir / "train"))
@@ -471,7 +478,8 @@ class Trainer:
             predictions = self.model(x, training=True)
 
             if self.is_distributional:
-                # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+                # For distributional models: predictions = (batch, horizon, features,
+                # n_quantiles)
                 # Compute quantile loss for each horizon step
                 horizon = tf.shape(predictions)[1]
 
@@ -518,7 +526,9 @@ class Trainer:
         gradients = tape.gradient(loss, self.model.trainable_variables)
 
         # Apply gradients
-        self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
+        self.optimizer.apply_gradients(
+            zip(gradients, self.model.trainable_variables, strict=True)
+        )
 
         # Update metrics
         self.train_loss_metric.update_state(loss)
@@ -541,7 +551,8 @@ class Trainer:
         predictions = self.model(x, training=False)
 
         if self.is_distributional:
-            # For distributional models: predictions = (batch, horizon, features, n_quantiles)
+            # For distributional models: predictions = (batch, horizon, features,
+            # n_quantiles)
             horizon = tf.shape(predictions)[1]
 
             # Use TensorArray to collect losses in tf.function
@@ -593,15 +604,12 @@ class Trainer:
         self.train_loss_metric.reset_state()
         self.train_mae_metric.reset_state()
 
-        num_batches = 0
-
-        for x_batch, y_batch in train_dataset:
+        for num_batches, (x_batch, y_batch) in enumerate(train_dataset, start=1):
             step_time_start = time.time()
             loss = self.train_step(x_batch, y_batch)
             step_time = time.time() - step_time_start
 
             self.global_step.assign_add(1)
-            num_batches += 1
 
             # Update Prometheus metrics per step
             if self.metrics:
@@ -673,7 +681,7 @@ class Trainer:
         self.logger.info("=" * 70)
         if start_epoch > 0:
             self.logger.info(
-                f"Resuming training from epoch {start_epoch+1}/{total_epochs}"
+                f"Resuming training from epoch {start_epoch + 1}/{total_epochs}"
             )
         else:
             self.logger.info("Starting training")
@@ -712,7 +720,7 @@ class Trainer:
 
             # Log to console
             self.logger.info(
-                f"Epoch {epoch+1}/{total_epochs} "
+                f"Epoch {epoch + 1}/{total_epochs} "
                 f"({epoch_time:.1f}s) - "
                 f"train_loss: {train_loss:.4f}, train_mae: {train_mae:.4f}, "
                 f"val_loss: {val_loss:.4f}, val_mae: {val_mae:.4f}"
@@ -818,7 +826,7 @@ class Trainer:
             # Early stopping
             if epochs_no_improve >= self.config.training.patience:
                 self.logger.info(
-                    f"Early stopping after {epoch+1} epochs "
+                    f"Early stopping after {epoch + 1} epochs "
                     f"(no improvement for {self.config.training.patience} epochs)"
                 )
 
@@ -955,7 +963,8 @@ class Trainer:
         elif self.checkpoint_manager.latest_checkpoint:
             self.checkpoint.restore(self.checkpoint_manager.latest_checkpoint)
             self.logger.info(
-                f"No best weights found, restored latest checkpoint: {self.checkpoint_manager.latest_checkpoint}"
+                "No best weights found, restored latest checkpoint: "
+                f"{self.checkpoint_manager.latest_checkpoint}"
             )
         else:
             self.logger.warning("No checkpoint found to restore")
