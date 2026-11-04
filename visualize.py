@@ -6,6 +6,7 @@ Easy-to-use functions for plotting predictions, losses, and analysis.
 """
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -322,7 +323,7 @@ def quick_analysis(
     test_dataset,
     experiment_name: str,
     result_dir: Path,
-    denormalize_fn: callable | None = None,
+    denormalize_fn: Callable | None = None,
 ):
     """
     Quick analysis with multiple plots saved to result directory.

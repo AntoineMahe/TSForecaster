@@ -63,6 +63,9 @@ def create_test_model():
 
 def test_batch_vs_individual():
     """Compare batch prediction vs individual predictions."""
+    # TF32 matmul (default on Ampere+ GPUs) makes batched and single-sample
+    # kernels differ at ~1e-3; disable it so the check tests batching logic.
+    tf.config.experimental.enable_tensor_float_32_execution(False)
     print("\n" + "=" * 80)
     print("Testing Batch Prediction Efficiency")
     print("=" * 80)
@@ -140,6 +143,7 @@ def test_batch_vs_individual():
             individual_results[i],
             batch_results[i],
             rtol=1e-5,
+            atol=1e-6,  # float32 rounding on near-zero outputs (~6e-8 seen)
             err_msg=f"Results don't match for sample {i}",
         )
     print("  ✓ Results verified: batch and individual predictions match")
