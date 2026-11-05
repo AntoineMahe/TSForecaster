@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **JINT loader used the timestamp as a feature and as target 0.**
+  The `boat_simu` files store `[t | v_lin, v_lat, v_rot | cmd_lin,
+  cmd_ang]`; the loader now validates and drops `t`, so the targets are
+  the three velocities. Regression tests in
+  `tests/test_jint_data_loader.py`.
+
+### Changed
+- **Erratum for the 0.2.0 JINT reproduction numbers.** They were
+  measured on targets `[t, v_lin, v_lat]`. Corrected 5-fold × 5-seed
+  single-step RMSE: uniform 0.0937, PER warm-start 0.0807 (−13.8%),
+  GRAD 0.0810 (−13.5%), previously reported as −15.6% and −13.7%. PER
+  and GRAD beat uniform on 25/25 paired runs. Raw v3 runs kept as
+  `comparison_v3_timestamp_bug.json`; details in
+  `experiments/paper_reproduction_jint/REPORT.md`.
+
 ## [0.2.0] - 2026-05-01
 
 Publication-readiness release. Major feature: end-to-end reproduction of

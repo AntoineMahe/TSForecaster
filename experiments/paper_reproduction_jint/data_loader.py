@@ -2,7 +2,10 @@
 
 Each ``simu_heron_walk_*.bag.h5`` file in ``boat_simu/`` stores a single
 continuous trajectory under the ``train_X`` key as a 2D array of shape
-``(n_samples, n_features)`` with row layout ``[cmd... | state...]``.
+``(n_samples, 6)`` with row layout ``[t | v_lin, v_lat, v_rot | cmd_lin,
+cmd_ang]``. The timestamp ``t`` is dropped on read, so models see
+``[state(3) | cmd(2)]`` and ``state_indices=(0, 1, 2)`` selects the three
+velocities (the original toolbox ran with ``--timestamp_idx 0``).
 
 Standard pipeline assumptions break here for two reasons that the v1
 RSS-Kingfisher reproduction surfaced:
@@ -32,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 _HDF5_KEYS = ("train_X", "data", "dataset")
 
+# Column 0 of every boat_simu file is a timestamp (0.2 s step, 5 Hz).
+TIMESTAMP_COLUMN = 0
+
 
 @dataclass
 class JINTNormalizationStats:
@@ -42,8 +48,29 @@ class JINTNormalizationStats:
         return (x - self.mean) / self.std
 
 
+def _drop_timestamp(arr: np.ndarray, path: Path) -> np.ndarray:
+    """Validate and remove the timestamp column ``TIMESTAMP_COLUMN``.
+
+    Raises if the column is not strictly increasing, i.e. if a file does not
+    follow the ``[t | state | cmd]`` layout (fail loudly rather than silently
+    treating a timestamp as a state variable, the pre-fix bug).
+    """
+    t = arr[:, TIMESTAMP_COLUMN]
+    if arr.shape[0] > 1 and not np.all(np.diff(t) > 0):
+        raise ValueError(
+            f"{path}: column {TIMESTAMP_COLUMN} is not a strictly increasing "
+            "timestamp; unexpected file layout"
+        )
+    return np.delete(arr, TIMESTAMP_COLUMN, axis=1)
+
+
 def _read_one_file(path: Path) -> np.ndarray:
-    """Return one trajectory as ``(T, n_features)`` float32."""
+    """Return one trajectory as ``(T, n_state + n_cmd)`` float32, timestamp removed.
+
+    Files store ``[t, state..., cmd...]`` (the original toolbox ran with
+    ``--timestamp_idx 0``); the timestamp is dropped here so that column 0 of
+    the result is the first state variable.
+    """
     with h5py.File(path, "r") as f:
         for key in _HDF5_KEYS:
             if key in f:
@@ -55,7 +82,7 @@ def _read_one_file(path: Path) -> np.ndarray:
             arr = np.asarray(f[first], dtype=np.float32)
     if arr.ndim != 2:
         raise ValueError(f"{path}: expected 2D array, got shape {arr.shape}")
-    return arr
+    return _drop_timestamp(arr, path)
 
 
 def discover_files(data_dir: Path, pattern: str = "*.bag.h5") -> list[Path]:
@@ -186,9 +213,8 @@ def build_jint_datasets(
         batch_size: paper default 16.
         n_folds: K for K-fold CV (paper: 5).
         test_idx, val_idx: which fold is test / val (1-indexed).
-        state_indices: which input columns are the predicted state. Default
-            ``(0, 1, 2)`` matches the JINT layout (state-first row order).
-            Adjust if your file places commands first.
+        state_indices: which columns (after the timestamp is dropped) are
+            the predicted state. Default ``(0, 1, 2)`` = v_lin, v_lat, v_rot.
         file_glob: glob to use under ``data_dir``.
 
     Returns:
