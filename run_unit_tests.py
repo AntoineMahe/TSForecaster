@@ -62,6 +62,7 @@ UNIT_TEST_FILES = [
     # Core functionality
     "tests/test_config_unit.py",
     "tests/test_models_unit.py",
+    "tests/test_attention_multistep_head.py",  # causal multi-step head regression
     "tests/test_model_defaults.py",  # BUG-007 non-regression tests
     "tests/test_trainer_unit.py",
     "tests/test_trainer_loop_smoke.py",  # train_step/val_step P1 smoke (point + dist)
