@@ -1235,12 +1235,15 @@ class TestTransformerDecoder(unittest.TestCase):
         x = tf.random.normal((4, 48, 5))
         output = model(x, training=False)
 
-        # With patching, sequence is divided into patches (48/8=6 patches)
-        # Output will take last forecast_horizon from available patches
-        # Since we have only 6 patches and need 12, it will take last 6
-        expected_output_len = min(self.config.data.forecast_horizon, 48 // 8)
+        # 48/8 = 6 patches, fewer than the horizon of 12: the direct head
+        # still returns the full horizon (it used to return only 6 steps).
         self.assertEqual(
-            output.shape, (4, expected_output_len, self.config.data.get_num_outputs())
+            output.shape,
+            (
+                4,
+                self.config.data.forecast_horizon,
+                self.config.data.get_num_outputs(),
+            ),
         )
 
     def test_transformer_decoder_without_patching(self):

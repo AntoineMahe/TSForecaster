@@ -281,7 +281,7 @@ class TransformerDecoder(BaseForecaster):
 
         # Output projection
         self.output_projection = tf.keras.layers.Dense(
-            output_dim, name="output_projection"
+            self.forecast_horizon * output_dim, name="output_projection"
         )
 
         # Create causal mask for autoregressive generation
@@ -347,24 +347,13 @@ class TransformerDecoder(BaseForecaster):
         # Final layer normalization
         x = self.final_layernorm(x)
 
-        # For forecasting, we can either:
-        # 1. Take the last forecast_horizon steps if sequence is long enough
-        # 2. Autoregressively generate future steps (more complex, requires loop)
-
-        # Simplified approach: take last forecast_horizon outputs
-        if self.forecast_horizon == 1:
-            # Single-step: take last output
-            x = x[:, -1:, :]
-        else:
-            # Multi-step: take last forecast_horizon outputs
-            # If sequence is shorter than forecast_horizon, we'd need autoregressive
-            # generation
-            x = x[:, -self.forecast_horizon :, :]
-
-        # Project to output dimension
-        output = self.output_projection(x)
-
-        return output
+        # Direct multi-step head on the last position, the only one that
+        # sees the whole input under the causal mask:
+        # (batch, 1, horizon * output_dim) -> (batch, horizon, output_dim).
+        # (Reading the last `horizon` positions instead would forecast
+        # step 1 from a position that cannot see the latest inputs.)
+        last = self.output_projection(x[:, -1:, :])
+        return tf.reshape(last, [-1, self.forecast_horizon, self.output_dim])
 
     def forecast_autoregressive(self, inputs, training=False):
         """
