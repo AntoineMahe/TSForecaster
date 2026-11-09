@@ -24,6 +24,7 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
         d_ff,
         dropout=0.1,
         activation="gelu",
+        norm_first=False,
         name="transformer_decoder_layer",
         **kwargs,
     ):
@@ -36,9 +37,13 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
             d_ff: Feed-forward network dimension
             dropout: Dropout rate
             activation: Activation function name
+            norm_first: If True use pre-LN (normalise before each sub-block,
+                residual stream left un-normalised); if False use post-LN
             name: Layer name
         """
         super().__init__(name=name, **kwargs)
+
+        self.norm_first = norm_first
 
         self.d_model = d_model
         self.n_heads = n_heads
@@ -94,6 +99,19 @@ class TransformerDecoderLayer(tf.keras.layers.Layer):
         Returns:
             Output tensor (batch, seq_len, d_model)
         """
+        if self.norm_first:
+            # Pre-LN: normalise the sub-block input, add to the raw residual.
+            h = self.layernorm1(x)
+            attn_output = self.self_attention(
+                query=h,
+                value=h,
+                key=h,
+                attention_mask=attention_mask,
+                training=training,
+            )
+            x = x + self.dropout1(attn_output, training=training)
+            return x + self.ffn(self.layernorm2(x), training=training)
+
         # Self-attention with residual connection
         attn_output = self.self_attention(
             query=x, value=x, key=x, attention_mask=attention_mask, training=training
@@ -204,6 +222,7 @@ class TransformerDecoder(BaseForecaster):
         d_ff=1024,
         use_patching=False,
         patch_len=16,
+        norm_first=False,
         name="TransformerDecoder",
         **kwargs,
     ):
@@ -219,6 +238,8 @@ class TransformerDecoder(BaseForecaster):
             d_ff: Feed-forward network dimension (default: 1024)
             use_patching: Whether to use patch embedding (default: False)
             patch_len: Length of each patch if using patching (default: 16)
+            norm_first: Use pre-LN decoder layers instead of post-LN
+                (default: False). The final layer norm is applied either way.
             name: Model name
         """
         super().__init__(config, name=name, **kwargs)
@@ -232,6 +253,7 @@ class TransformerDecoder(BaseForecaster):
         self.d_ff = d_ff
         self.use_patching = use_patching
         self.patch_len = patch_len
+        self.norm_first = norm_first
 
         # Get input dimension from config features list
         self.input_dim = len(config.data.features)
@@ -270,6 +292,7 @@ class TransformerDecoder(BaseForecaster):
                     d_ff=d_ff,
                     dropout=config.model.dropout,
                     activation=config.model.activation,
+                    norm_first=norm_first,
                     name=f"decoder_layer_{i}",
                 )
             )
@@ -290,7 +313,8 @@ class TransformerDecoder(BaseForecaster):
         self.logger.info(
             f"TransformerDecoder initialized: d_model={d_model}, n_heads={n_heads}, "
             f"n_layers={n_layers}, d_ff={d_ff}, use_patching={use_patching}, "
-            f"patch_len={patch_len if use_patching else 'N/A'}, output_dim={output_dim}"
+            f"patch_len={patch_len if use_patching else 'N/A'}, "
+            f"norm_first={norm_first}, output_dim={output_dim}"
         )
 
     def _create_causal_mask(self, seq_len):
@@ -404,6 +428,7 @@ class TransformerDecoder(BaseForecaster):
                 "d_ff": self.d_ff,
                 "use_patching": self.use_patching,
                 "patch_len": self.patch_len,
+                "norm_first": self.norm_first,
             }
         )
         return config

@@ -20,6 +20,7 @@ from models.distributional.base import DistributionalModel
 from models.distributional.quantile import quantile_loss
 from monitoring.power_metrics import PowerMetrics
 from monitoring.training_metrics import TrainingMetrics
+from training.lr_schedules import WarmupCosineDecay
 
 
 class Trainer:
@@ -222,19 +223,57 @@ class Trainer:
         )
         self.logger.info(f"Loss: {config.training.loss}")
 
-    def _create_optimizer(self) -> tf.keras.optimizers.Optimizer:
-        """Create optimizer from config."""
-        lr = self.config.training.learning_rate
-        optimizer_name = self.config.training.optimizer.lower()
+    def _make_optimizer(self, learning_rate) -> tf.keras.optimizers.Optimizer:
+        """Build the configured optimizer family with optional gradient clipping.
 
+        Args:
+            learning_rate: Constant rate or a LearningRateSchedule
+
+        Raises:
+            ValueError: Unknown optimizer name or non-positive clipnorm
+        """
+        tc = self.config.training
+        kwargs = {}
+        if tc.clipnorm is not None:
+            if tc.clipnorm <= 0:
+                raise ValueError(f"clipnorm must be > 0 when set, got {tc.clipnorm}")
+            kwargs["global_clipnorm"] = tc.clipnorm
+
+        optimizer_name = tc.optimizer.lower()
         if optimizer_name == "adam":
-            return tf.keras.optimizers.Adam(learning_rate=lr)
+            return tf.keras.optimizers.Adam(learning_rate=learning_rate, **kwargs)
         elif optimizer_name == "sgd":
-            return tf.keras.optimizers.SGD(learning_rate=lr)
+            return tf.keras.optimizers.SGD(learning_rate=learning_rate, **kwargs)
         elif optimizer_name == "rmsprop":
-            return tf.keras.optimizers.RMSprop(learning_rate=lr)
+            return tf.keras.optimizers.RMSprop(learning_rate=learning_rate, **kwargs)
         else:
             raise ValueError(f"Unknown optimizer: {optimizer_name}")
+
+    def _create_optimizer(self) -> tf.keras.optimizers.Optimizer:
+        """Create optimizer from config (constant LR or warm-up/cosine schedule)."""
+        tc = self.config.training
+        lr = tc.learning_rate
+
+        if tc.lr_warmup_steps > 0 or tc.lr_decay_steps > 0:
+            # Reduce-on-plateau assigns optimizer.learning_rate, which a
+            # schedule would silently overwrite on the next step. It can only
+            # fire within min(patience, epochs) epochs, so refuse the mix.
+            if tc.reduce_lr_patience <= min(tc.patience, tc.epochs):
+                raise ValueError(
+                    "LR schedule (lr_warmup_steps/lr_decay_steps) cannot be "
+                    "combined with reduce-on-plateau: "
+                    f"reduce_lr_patience={tc.reduce_lr_patience}, "
+                    f"patience={tc.patience}, epochs={tc.epochs}. Disable "
+                    "reduce-LR by setting reduce_lr_patience above "
+                    "patience and epochs."
+                )
+            lr = WarmupCosineDecay(
+                peak=tc.learning_rate,
+                warmup_steps=tc.lr_warmup_steps,
+                decay_steps=tc.lr_decay_steps,
+                min_fraction=tc.lr_min_fraction,
+            )
+        return self._make_optimizer(lr)
 
     def _create_loss_function(self):
         """Create loss function from config."""
@@ -914,14 +953,7 @@ class Trainer:
         # Honour the configured optimizer family — finetuning shouldn't
         # silently swap the user's SGD/RMSprop choice for Adam.
         optimizer_name = self.config.training.optimizer.lower()
-        if optimizer_name == "adam":
-            self.optimizer = tf.keras.optimizers.Adam(learning_rate=lr)
-        elif optimizer_name == "sgd":
-            self.optimizer = tf.keras.optimizers.SGD(learning_rate=lr)
-        elif optimizer_name == "rmsprop":
-            self.optimizer = tf.keras.optimizers.RMSprop(learning_rate=lr)
-        else:
-            raise ValueError(f"Unknown optimizer: {optimizer_name}")
+        self.optimizer = self._make_optimizer(lr)
 
         self.logger.info(
             f"Created fresh {optimizer_name} optimizer for finetuning: "

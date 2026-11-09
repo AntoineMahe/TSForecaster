@@ -311,6 +311,33 @@ class TestContinuousRNNTrainerEdgeCases(unittest.TestCase):
 
         self.assertIn("stateful", str(context.exception).lower())
 
+    def test_schedule_and_clipping_options_raise(self):
+        """Test the new LR schedule and clipnorm options are refused."""
+        options = [
+            {"lr_warmup_steps": 10},
+            {"lr_decay_steps": 10},
+            {"clipnorm": 1.0},
+        ]
+        for option in options:
+            with self.subTest(**option):
+                config = Config(
+                    data=DataConfig(
+                        product="test",
+                        forecast_horizon=1,
+                        sequence_length=10,
+                        features=["f1", "f2", "f3"],
+                    ),
+                    model=ModelConfig(model_type="LSTM", lstm_units=[16]),
+                    training=TrainingConfig(batch_size=4, **option),
+                    logging=LoggingConfig(log_dir=Path("logs/test")),
+                )
+                model = LSTM(config, output_dim=1, stateful=True, batch_size=4)
+
+                with self.assertRaises(ValueError) as context:
+                    ContinuousRNNTrainer(model, config)
+
+                self.assertIn("LR schedules", str(context.exception))
+
 
 if __name__ == "__main__":
     # Run tests
