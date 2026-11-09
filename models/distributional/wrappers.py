@@ -159,16 +159,13 @@ def make_distributional_attention(
     if quantiles is None:
         quantiles = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
 
-    # Create base model WITHOUT final output layer
-    # We'll need to modify the model construction
-
+    # The base model keeps its head: it maps the last position (the only
+    # one that sees the whole input under the causal mask) to H per-step
+    # feature vectors of size attention_dim, which the quantile head reads.
     if attention_type == "single":
-        # Create Attention model but override output layer
         base_model = Attention(
             config, output_dim=config.model.attention_dim, name="attention_base"
         )
-        # Remove final output layer
-        base_model.output_dense = tf.keras.layers.Lambda(lambda x: x)  # Identity
     else:
         # Create MultiHeadAttention
         if num_heads is None:
@@ -179,7 +176,6 @@ def make_distributional_attention(
             num_heads=num_heads,
             name="multihead_attention_base",
         )
-        base_model.output_dense = tf.keras.layers.Lambda(lambda x: x)  # Identity
 
     # Create quantile head
     dist_head = QuantileHead(
@@ -322,10 +318,12 @@ def make_distributional_decoder(
     if quantiles is None:
         quantiles = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
 
-    # Create TransformerDecoder WITHOUT final projection
+    # Keep the base head: it maps the last position (the only one that sees
+    # the whole input under the causal mask) to H per-step feature vectors
+    # of size d_model, which the quantile head reads.
     base_model = TransformerDecoder(
         config=config,
-        output_dim=d_model,  # Keep as d_model
+        output_dim=d_model,  # per-step features for the quantile head
         d_model=d_model,
         n_heads=n_heads,
         n_layers=n_layers,
@@ -334,9 +332,6 @@ def make_distributional_decoder(
         patch_len=patch_len,
         name="decoder_base",
     )
-
-    # Replace final projection with identity
-    base_model.output_projection = tf.keras.layers.Lambda(lambda x: x)
 
     # Create quantile head
     dist_head = QuantileHead(
