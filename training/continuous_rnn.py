@@ -94,7 +94,14 @@ class ContinuousRNNTrainer:
 
     def _create_optimizer(self) -> tf.keras.optimizers.Optimizer:
         """Create optimizer based on config."""
-        lr = self.config.training.learning_rate
+        tc = self.config.training
+        if tc.lr_warmup_steps > 0 or tc.lr_decay_steps > 0 or tc.clipnorm is not None:
+            raise ValueError(
+                "ContinuousRNNTrainer does not support LR schedules or gradient "
+                "clipping: unset lr_warmup_steps, lr_decay_steps and clipnorm "
+                f"(got {tc.lr_warmup_steps}, {tc.lr_decay_steps}, {tc.clipnorm})"
+            )
+        lr = tc.learning_rate
 
         if self.config.training.optimizer.lower() == "adam":
             return tf.keras.optimizers.Adam(learning_rate=lr)

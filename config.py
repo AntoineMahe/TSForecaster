@@ -167,6 +167,15 @@ class TrainingConfig:
     reduce_lr_factor: float = 0.5  # Multiply LR by this factor on plateau
     min_learning_rate: float = 1e-6  # Floor for LR reduction
 
+    # LR schedule (0 = off). Not combinable with reduce-on-plateau: under a
+    # schedule, tf_keras 2.17 overwrites an assigned rate on the next step,
+    # so the Trainer refuses the mix.
+    lr_warmup_steps: int = 0
+    lr_decay_steps: int = 0  # cosine decay after the warm-up
+    lr_min_fraction: float = 0.0  # final LR = learning_rate * lr_min_fraction
+    # Global gradient-norm clipping (None = off).
+    clipnorm: float | None = None
+
     # Advanced training schemes
     training_scheme: str = "uniform"  # 'uniform', 'per', 'grad', 'coteaching'
 

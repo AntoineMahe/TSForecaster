@@ -744,6 +744,11 @@ class ExperimentRunner:
         if "target_offset" in training_section:
             training_kwargs["target_offset"] = training_section["target_offset"]
 
+        # Add LR schedule and gradient clipping options if present
+        for key in ("lr_warmup_steps", "lr_decay_steps", "lr_min_fraction", "clipnorm"):
+            if key in training_section:
+                training_kwargs[key] = training_section[key]
+
         # Add GRAD-specific parameters if applicable
         if exp.training_scheme == "grad" and "superbatch_size" in exp.training_params:
             training_kwargs["superbatch_size"] = exp.training_params["superbatch_size"]

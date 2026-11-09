@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Opt-in training-stability options, all off by default.**
+  `TrainingConfig.lr_warmup_steps` / `lr_decay_steps` / `lr_min_fraction`
+  enable a linear warm-up plus cosine decay schedule
+  (`training/lr_schedules.py`; the Trainer refuses it together with
+  reduce-on-plateau), `TrainingConfig.clipnorm` sets global gradient-norm
+  clipping, and `TransformerDecoder(norm_first=True)` switches the decoder
+  layers to pre-LN.
+
 ### Fixed
 - **JINT loader used the timestamp as a feature and as target 0.**
   The `boat_simu` files store `[t | v_lin, v_lat, v_rot | cmd_lin,

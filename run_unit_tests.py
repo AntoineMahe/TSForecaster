@@ -65,6 +65,9 @@ UNIT_TEST_FILES = [
     "tests/test_attention_multistep_head.py",  # causal multi-step head regression
     "tests/test_model_defaults.py",  # BUG-007 non-regression tests
     "tests/test_trainer_unit.py",
+    "tests/test_trainer_optimizer.py",  # clipnorm, LR schedule, reduce-LR guard
+    "tests/test_lr_schedules.py",  # WarmupCosineDecay values and validation
+    "tests/test_decoder_norm_first.py",  # pre-LN option of TransformerDecoder
     "tests/test_trainer_loop_smoke.py",  # train_step/val_step P1 smoke (point + dist)
     "tests/test_utils.py",
     "tests/test_model_registry.py",
