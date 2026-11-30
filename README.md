@@ -504,7 +504,7 @@ If you use this framework in your research, please cite:
   title   = {TSForecaster: Time-Series Forecasting Framework with Distributional Learning and Prioritized Sampling},
   author  = {Mah{\'e}, Antoine},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/AntoineMahe/TSForecaster},
   note    = {Reproduces the prioritized-sampling claim from Mah{\'e} et al. (JINT) on the simulated Heron USV dataset.}
 }
@@ -534,7 +534,7 @@ This project began as a TensorFlow 2.x port of [Deep-Model-Identification-Toolbo
 
 ---
 
-**Status**: Experimental ⚠️ | **Version**: 0.2.0 | **Last Updated**: 2026-05-01
+**Status**: Experimental ⚠️ | **Version**: 0.3.0 | **Last Updated**: 2026-11-30
 
 ---
 
