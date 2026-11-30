@@ -4,6 +4,7 @@ Convolutional Neural Network (CNN) model for time-series forecasting.
 """
 
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 

@@ -10,18 +10,18 @@ Addresses critical visualization requirements:
 5. Clear multi-step horizon labeling
 """
 
-import numpy as np
-import matplotlib.pyplot as plt
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List, Dict, Tuple, Union
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 from .plot_utils import (
-    detect_volume_feature,
     create_2subplot_figure,
-    generate_feature_colors,
     create_top_subplot_label,
+    detect_volume_feature,
     format_datetime_axis,
+    generate_feature_colors,
 )
 
 
@@ -29,13 +29,13 @@ def plot_multistep_with_context(
     input_sequence: np.ndarray,
     actual_future: np.ndarray,
     predicted_future: np.ndarray,
-    quantiles_future: Optional[np.ndarray] = None,
-    quantile_levels: Optional[List[float]] = None,
-    timestamps: Optional[np.ndarray] = None,
-    feature_names: Optional[List[str]] = None,
+    quantiles_future: np.ndarray | None = None,
+    quantile_levels: list[float] | None = None,
+    timestamps: np.ndarray | None = None,
+    feature_names: list[str] | None = None,
     sample_idx: int = 0,
-    save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (16, 10),
+    save_path: str | Path | None = None,
+    figsize: tuple[int, int] = (16, 10),
 ):
     """
     Plot multi-step prediction with full historical context and distributional bands.
@@ -43,8 +43,10 @@ def plot_multistep_with_context(
     Args:
         input_sequence: Historical input, shape (n_samples, seq_len, n_features)
         actual_future: Ground truth future, shape (n_samples, horizon, n_features)
-        predicted_future: Predicted future (median), shape (n_samples, horizon, n_features)
-        quantiles_future: All quantile predictions, shape (n_samples, horizon, n_features, n_quantiles)
+        predicted_future: Predicted future (median), shape (n_samples, horizon,
+        n_features)
+        quantiles_future: All quantile predictions, shape (n_samples, horizon,
+        n_features, n_quantiles)
         quantile_levels: List of quantile levels (e.g., [0.1, 0.25, 0.5, 0.75, 0.9])
         timestamps: Timestamps for full sequence, shape (seq_len + horizon,)
         feature_names: Names of features to plot
@@ -68,7 +70,8 @@ def plot_multistep_with_context(
     # Detect volume feature for 2-subplot layout (price on top, volume on bottom)
     volume_idx = detect_volume_feature(feature_names)
 
-    # Create figure with 2-subplot layout if volume detected, otherwise one subplot per feature
+    # Create figure with 2-subplot layout if volume detected, otherwise one subplot per
+    # feature
     if volume_idx is not None:
         # 2-subplot layout: prices on top, volume on bottom
         fig, ax_price, ax_volume = create_2subplot_figure(figsize=figsize)
@@ -95,17 +98,14 @@ def plot_multistep_with_context(
     # Plot each feature
     if volume_idx is not None:
         # 2-subplot layout: plot all features on appropriate subplots
-        for f_idx, feat_name in enumerate(feature_names):
+        for f_idx, _ in enumerate(feature_names):
             # Choose subplot: volume on bottom, everything else on top
             ax = ax_volume if f_idx == volume_idx else ax_price
             color = colors[f_idx]
 
             # Add labels only for first feature on each subplot (for legend)
-            if f_idx == 0:  # First feature (typically a price feature)
-                hist_label = "Historical Context"
-                actual_label = "Actual Future"
-                pred_label = "Predicted Future (Median)"
-            elif f_idx == volume_idx:  # Volume feature
+            # Label the first feature (typically price) and the volume feature
+            if f_idx in (0, volume_idx):
                 hist_label = "Historical Context"
                 actual_label = "Actual Future"
                 pred_label = "Predicted Future (Median)"
@@ -229,7 +229,7 @@ def plot_multistep_with_context(
 
     else:
         # Traditional layout: one subplot per feature
-        for f_idx, (ax, feat_name) in enumerate(zip(axes, feature_names)):
+        for f_idx, (ax, feat_name) in enumerate(zip(axes, feature_names, strict=False)):
             # Historical data (input sequence)
             ax.plot(
                 hist_times,
@@ -326,7 +326,7 @@ def plot_multistep_with_context(
                 format_datetime_axis(ax, date_format="%Y-%m-%d %H:%M")
 
     # Overall title
-    horizon_steps = ", ".join([f"t+{i+1}" for i in range(horizon)])
+    horizon_steps = ", ".join([f"t+{i + 1}" for i in range(horizon)])
     fig.suptitle(
         f"Multi-Step Forecast with Historical Context\n"
         f"Sample #{sample_idx} | Horizon: {horizon} steps ({horizon_steps})",
@@ -351,11 +351,11 @@ def plot_multistep_with_context(
 
 
 def plot_architecture_diagram(
-    model_config: Dict,
-    training_config: Dict,
-    save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (14, 10),
-) -> Optional[plt.Figure]:
+    model_config: dict,
+    training_config: dict,
+    save_path: str | Path | None = None,
+    figsize: tuple[int, int] = (14, 10),
+) -> plt.Figure | None:
     """
     Create a visual diagram of the multi-granularity neural network architecture.
 
@@ -762,11 +762,11 @@ def plot_architecture_diagram(
 
 def create_model_card(
     experiment_id: str,
-    model_config: Dict,
-    training_config: Dict,
-    metrics: Dict,
-    output_path: Union[str, Path],
-    data_config: Dict = None,
+    model_config: dict,
+    training_config: dict,
+    metrics: dict,
+    output_path: str | Path,
+    data_config: dict = None,
 ):
     """
     Create detailed model card with architecture and training details.
@@ -865,18 +865,41 @@ def create_model_card(
 
         <div class="section">
             <h2>🎯 Model Overview</h2>
-            <p><strong>Model Type:</strong> <code>{model_config.get('model_type', 'N/A')}</code></p>
-            <p><strong>Architecture:</strong> <span class="highlight">{model_config.get('architecture_size', 'N/A')}</span></p>
-            {f"<p><strong>Total Parameters:</strong> {model_config.get('total_parameters', 'N/A'):,}</p>" if model_config.get('total_parameters') else ''}
-            <p><strong>Distributional:</strong> {'✅ Yes' if model_config.get('use_distributional', False) else '❌ No'}</p>
-            {f"<p><strong>Quantiles:</strong> <code>{model_config.get('quantiles', [])}</code></p>" if model_config.get('use_distributional') else ''}
+            <p><strong>Model Type:</strong> <code>{
+        model_config.get("model_type", "N/A")
+    }</code></p>
+            <p><strong>Architecture:</strong> <span class="highlight">{
+        model_config.get("architecture_size", "N/A")
+    }</span></p>
+            {
+        f"<p><strong>Total Parameters:</strong> "
+        f"{model_config.get('total_parameters', 'N/A'):,}</p>"
+        if model_config.get("total_parameters")
+        else ""
+    }
+            <p><strong>Distributional:</strong> {
+        "✅ Yes" if model_config.get("use_distributional", False) else "❌ No"
+    }</p>
+            {
+        f"<p><strong>Quantiles:</strong> "
+        f"<code>{model_config.get('quantiles', [])}</code></p>"
+        if model_config.get("use_distributional")
+        else ""
+    }
         </div>
 
         <div class="section">
             <h2>🏗️ Architecture Details</h2>
             <table>
                 <tr><th>Parameter</th><th>Value</th></tr>
-                {"".join([f"<tr><td>{k}</td><td><code>{v}</code></td></tr>" for k, v in model_config.items()])}
+                {
+        "".join(
+            [
+                f"<tr><td>{k}</td><td><code>{v}</code></td></tr>"
+                for k, v in model_config.items()
+            ]
+        )
+    }
             </table>
         </div>
 
@@ -884,41 +907,99 @@ def create_model_card(
             <h2>⚙️ Training Configuration</h2>
             <table>
                 <tr><th>Parameter</th><th>Value</th></tr>
-                {"".join([f"<tr><td>{k}</td><td><code>{v}</code></td></tr>" for k, v in training_config.items()])}
+                {
+        "".join(
+            [
+                f"<tr><td>{k}</td><td><code>{v}</code></td></tr>"
+                for k, v in training_config.items()
+            ]
+        )
+    }
             </table>
         </div>
 
         <div class="section">
             <h2>📈 Performance Metrics</h2>
-            {"".join([f'<div class="metric"><span class="metric-label">{k}:</span> <span class="metric-value">{v:.6f}</span></div>' for k, v in metrics.items()])}
+            {
+        "".join(
+            [
+                f'<div class="metric"><span class="metric-label">{k}:</span> <span '
+                f'class="metric-value">{v:.6f}</span></div>'
+                for k, v in metrics.items()
+            ]
+        )
+    }
         </div>
 
         <div class="section">
             <h2>📝 Prediction Task</h2>
-            <p><strong>Input Sequence Length:</strong> {model_config.get('sequence_length', 'N/A')} steps</p>
-            <p><strong>Forecast Horizon:</strong> {model_config.get('forecast_horizon', 'N/A')} steps ahead</p>
-            <p><strong>Target Features:</strong> <code>{model_config.get('target_columns', [])}</code></p>
+            <p><strong>Input Sequence Length:</strong> {
+        model_config.get("sequence_length", "N/A")
+    } steps</p>
+            <p><strong>Forecast Horizon:</strong> {
+        model_config.get("forecast_horizon", "N/A")
+    } steps ahead</p>
+            <p><strong>Target Features:</strong> <code>{
+        model_config.get("target_columns", [])
+    }</code></p>
         </div>
 
-        {f'''<div class="section">
+        {
+        f'''<div class="section">
             <h2>📊 Dataset Configuration</h2>
-            <p><strong>Product:</strong> <code>{data_config.get('product', 'N/A')}</code></p>
-            <p><strong>Multi-Granularity:</strong> {'✅ Yes' if data_config.get('use_multi_granularity', False) else '❌ No'}</p>
-            {f"<p><strong>Granularities:</strong> <code>{data_config.get('granularities', [])}</code></p>" if data_config.get('use_multi_granularity') else ''}
-            {f"<p><strong>Steps per Granularity:</strong> <code>{data_config.get('steps_per_granularity', {})}</code></p>" if data_config.get('use_multi_granularity') else ''}
-            <p><strong>Stratified Sampling:</strong> {'✅ Yes' if data_config.get('use_stratified_sampling', False) else '❌ No'}</p>
-            {f"<p><strong>Stratified Ratio:</strong> {data_config.get('stratified_ratio', 'N/A'):.0%} of training data from {data_config.get('stratified_periods', 'N/A')} periods</p>" if data_config.get('use_stratified_sampling') else ''}
+            <p><strong>Product:</strong> <code>{
+            data_config.get('product', 'N/A')
+        }</code></p>
+            <p><strong>Multi-Granularity:</strong> {
+            '✅ Yes' if data_config.get('use_multi_granularity', False) else '❌ No'
+        }</p>
+            {
+            f"<p><strong>Granularities:</strong> "
+            f"<code>{data_config.get('granularities', [])}</code></p>"
+            if data_config.get('use_multi_granularity')
+            else ''
+        }
+            {
+            f"<p><strong>Steps per Granularity:</strong> "
+            f"<code>{data_config.get('steps_per_granularity', {})}</code></p>"
+            if data_config.get('use_multi_granularity')
+            else ''
+        }
+            <p><strong>Stratified Sampling:</strong> {
+            '✅ Yes' if data_config.get('use_stratified_sampling', False) else '❌ No'
+        }</p>
+            {
+            f"<p><strong>Stratified Ratio:</strong> "
+            f"{data_config.get('stratified_ratio', 'N/A'):.0%} of training data from "
+            f"{data_config.get('stratified_periods', 'N/A')} periods</p>"
+            if data_config.get('use_stratified_sampling')
+            else ''
+        }
             <p><strong>Data Split:</strong> {
-                f"K-Fold CV ({data_config.get('n_folds', 'N/A')}-fold, test_idx={data_config.get('test_idx', 'N/A')}, val_idx={data_config.get('val_idx', 'N/A')})"
-                if data_config.get('use_kfold', False)
-                else f"Train {int(data_config.get('train_ratio', 0.7)*100)}% / Val {int(data_config.get('val_ratio', 0.2)*100)}% / Test {int(data_config.get('test_ratio', 0.1)*100)}%"
-            }</p>
-            {f"<p><strong>Dataset Sizes:</strong> Train: {data_config.get('train_size', 'N/A'):,} / Val: {data_config.get('val_size', 'N/A'):,} / Test: {data_config.get('test_size', 'N/A'):,}</p>" if data_config.get('train_size') else ''}
-        </div>''' if data_config else ''}
+            f"K-Fold CV ({data_config.get('n_folds', 'N/A')}-fold, "
+            f"test_idx={data_config.get('test_idx', 'N/A')}, "
+            f"val_idx={data_config.get('val_idx', 'N/A')})"
+            if data_config.get('use_kfold', False)
+            else f"Train {int(data_config.get('train_ratio', 0.7) * 100)}% / Val "
+            f"{int(data_config.get('val_ratio', 0.2) * 100)}% / Test "
+            f"{int(data_config.get('test_ratio', 0.1) * 100)}%"
+        }</p>
+            {
+            f"<p><strong>Dataset Sizes:</strong> "
+            f"Train: {data_config.get('train_size', 'N/A'):,} / "
+            f"Val: {data_config.get('val_size', 'N/A'):,} / "
+            f"Test: {data_config.get('test_size', 'N/A'):,}</p>"
+            if data_config.get('train_size')
+            else ''
+        }
+        </div>'''
+        if data_config
+        else ""
+    }
 
         <div class="section">
             <p style="color: #666; font-size: 0.9em; margin-top: 40px;">
-                Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+                Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
             </p>
         </div>
     </div>
@@ -934,12 +1015,12 @@ def plot_multiple_samples_enhanced(
     input_sequence: np.ndarray,
     actual_future: np.ndarray,
     predicted_future: np.ndarray,
-    quantiles_future: Optional[np.ndarray] = None,
-    quantile_levels: Optional[List[float]] = None,
-    timestamps_list: Optional[List[np.ndarray]] = None,
-    feature_names: Optional[List[str]] = None,
+    quantiles_future: np.ndarray | None = None,
+    quantile_levels: list[float] | None = None,
+    timestamps_list: list[np.ndarray] | None = None,
+    feature_names: list[str] | None = None,
     num_samples: int = 6,
-    save_path: Optional[Union[str, Path]] = None,
+    save_path: str | Path | None = None,
 ):
     """
     Plot multiple samples in a grid for comprehensive overview.

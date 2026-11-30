@@ -2,9 +2,10 @@
 Unit tests for quantile regression.
 """
 
-import unittest
 import sys
+import unittest
 from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
 
@@ -12,10 +13,10 @@ import tensorflow as tf
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from models.distributional.quantile import (  # noqa: E402
-    QuantileHead,
     QuantileDistOutput,
-    quantile_loss,
+    QuantileHead,
     continuous_ranked_probability_score,
+    quantile_loss,
 )
 
 
@@ -342,7 +343,8 @@ class TestQuantileLoss(unittest.TestCase):
 
     def test_pinball_asymmetry(self):
         """Test pinball loss asymmetry."""
-        # For high quantile (e.g., 0.9), UNDERestimation is penalized more than OVERestimation
+        # For high quantile (e.g., 0.9), UNDERestimation is penalized more than
+        # OVERestimation
         # This is standard quantile regression behavior
 
         y_true = tf.zeros((self.batch_size, self.n_features))

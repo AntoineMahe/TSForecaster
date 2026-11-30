@@ -8,8 +8,9 @@ the memory mechanisms in LSTM/GRU are necessary.
 """
 
 import tensorflow as tf
-from .base import BaseForecaster
+
 from ._rnn_compat import USE_UNROLL
+from .base import BaseForecaster
 
 
 def create_sequence_mask(inputs):
@@ -155,7 +156,8 @@ class RNN(BaseForecaster):
         self.logger.info(
             f"SimpleRNN initialized with {len(self.rnn_units)} RNN layers: "
             f"units={self.rnn_units}, dense={config.model.hidden_units}, "
-            f"dropout={config.model.dropout}, recurrent_dropout={self.recurrent_dropout}, "
+            f"dropout={config.model.dropout}, "
+            f"recurrent_dropout={self.recurrent_dropout}, "
             f"output_dim={output_dim}, forecast_horizon={self.forecast_horizon}, "
             f"stateful={self.stateful}"
             + (f", batch_size={self.batch_size}" if self.stateful else "")

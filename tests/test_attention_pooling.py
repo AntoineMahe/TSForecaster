@@ -46,7 +46,8 @@ class TestAttentionPooling:
 
         # Output should reflect the last timestep's strong signal
         # This is an untrained model, so absolute magnitude varies with random weights
-        # What matters is that the last timestep information is AVAILABLE in the concatenated features
+        # What matters is that the last timestep information is AVAILABLE in the
+        # concatenated features
         # We verify this indirectly through the trajectory tests below
         output_magnitude = tf.reduce_mean(tf.abs(output)).numpy()
 
@@ -87,7 +88,8 @@ class TestAttentionPooling:
         diff = tf.reduce_mean(tf.abs(output_inc - output_dec)).numpy()
 
         assert diff > 1.5, (
-            f"Increasing and decreasing sequences produce similar outputs (diff={diff:.2f}). "
+            "Increasing and decreasing sequences produce similar outputs "
+            f"(diff={diff:.2f}). "
             "Mean pooling is destroying temporal trajectory information."
         )
 
@@ -116,7 +118,8 @@ class TestAttentionPooling:
 
         # With hybrid pooling (last_step + mean), sequences with same mean but different
         # temporal patterns SHOULD produce different outputs (unlike pure mean pooling)
-        # The exact relationship depends on learned attention weights, but they should differ
+        # The exact relationship depends on learned attention weights, but they should
+        # differ
         mag1 = tf.reduce_mean(tf.abs(output1)).numpy()
         mag2 = tf.reduce_mean(tf.abs(output2)).numpy()
 
@@ -124,7 +127,8 @@ class TestAttentionPooling:
         # Recency bias is a learned property, not guaranteed in untrained models
         diff = abs(mag1 - mag2)
         assert diff > 0.05, (
-            f"Recent spike (mag={mag1:.2f}) and old spike (mag={mag2:.2f}) produce nearly identical outputs (diff={diff:.2f}). "
+            f"Recent spike (mag={mag1:.2f}) and old spike (mag={mag2:.2f}) produce "
+            f"nearly identical outputs (diff={diff:.2f}). "
             "Pooling is not capturing temporal position information."
         )
 
@@ -142,9 +146,9 @@ class TestAttentionPooling:
         output = attention_head(input_data, training=False)
 
         expected_shape = (batch_size, 128)  # (batch, attention_dim)
-        assert (
-            output.shape == expected_shape
-        ), f"Expected shape {expected_shape}, got {output.shape}"
+        assert output.shape == expected_shape, (
+            f"Expected shape {expected_shape}, got {output.shape}"
+        )
 
     def test_aggregation_is_learnable(self):
         """
@@ -161,9 +165,9 @@ class TestAttentionPooling:
 
         diff = tf.reduce_mean(tf.abs(output1 - output2)).numpy()
 
-        assert (
-            diff > 0.5
-        ), f"Very different inputs produce similar outputs (diff={diff:.2f})"
+        assert diff > 0.5, (
+            f"Very different inputs produce similar outputs (diff={diff:.2f})"
+        )
 
 
 class TestAttentionHeadIntegration:
@@ -188,9 +192,9 @@ class TestAttentionHeadIntegration:
         mag_1m = tf.reduce_mean(tf.abs(output_1m)).numpy()
         mag_1h = tf.reduce_mean(tf.abs(output_1h)).numpy()
 
-        assert (
-            mag_1m > 0.01 and mag_1h > 0.01
-        ), "Attention heads should produce meaningful outputs"
+        assert mag_1m > 0.01 and mag_1h > 0.01, (
+            "Attention heads should produce meaningful outputs"
+        )
 
 
 if __name__ == "__main__":

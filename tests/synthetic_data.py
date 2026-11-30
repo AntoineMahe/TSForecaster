@@ -6,7 +6,6 @@ Generates predictable multi-sinusoidal data to verify that models can learn.
 """
 
 import numpy as np
-from typing import Tuple, List, Optional
 
 
 class SyntheticTimeSeriesGenerator:
@@ -19,12 +18,12 @@ class SyntheticTimeSeriesGenerator:
 
     def __init__(
         self,
-        frequencies: List[float] = [0.05, 0.1, 0.2],
-        amplitudes: List[float] = [1.0, 0.5, 0.3],
-        phases: List[float] = [0.0, np.pi/4, np.pi/2],
+        frequencies: list[float] | None = None,
+        amplitudes: list[float] | None = None,
+        phases: list[float] | None = None,
         noise_std: float = 0.0,
         trend: float = 0.0,
-        seed: Optional[int] = 42
+        seed: int | None = 42,
     ):
         """
         Initialize synthetic data generator.
@@ -37,8 +36,16 @@ class SyntheticTimeSeriesGenerator:
             trend: Linear trend coefficient (value per timestep)
             seed: Random seed for reproducibility
         """
-        assert len(frequencies) == len(amplitudes) == len(phases), \
+        if frequencies is None:
+            frequencies = [0.05, 0.1, 0.2]
+        if amplitudes is None:
+            amplitudes = [1.0, 0.5, 0.3]
+        if phases is None:
+            phases = [0.0, np.pi / 4, np.pi / 2]
+
+        assert len(frequencies) == len(amplitudes) == len(phases), (
             "frequencies, amplitudes, and phases must have same length"
+        )
 
         self.frequencies = np.array(frequencies)
         self.amplitudes = np.array(amplitudes)
@@ -66,7 +73,9 @@ class SyntheticTimeSeriesGenerator:
 
         # Generate base signal from sum of sinusoids
         base_signal = np.zeros(num_timesteps)
-        for freq, amp, phase in zip(self.frequencies, self.amplitudes, self.phases):
+        for freq, amp, phase in zip(
+            self.frequencies, self.amplitudes, self.phases, strict=True
+        ):
             base_signal += amp * np.sin(2 * np.pi * freq * t + phase)
 
         # Add linear trend
@@ -82,7 +91,9 @@ class SyntheticTimeSeriesGenerator:
             feature_phase = i * np.pi / num_features
             feature_amp = 1.0 + (i * 0.1)  # Slight amplitude variation
 
-            for freq, amp, phase in zip(self.frequencies, self.amplitudes, self.phases):
+            for freq, amp, phase in zip(
+                self.frequencies, self.amplitudes, self.phases, strict=True
+            ):
                 feature_signal += (feature_amp * amp * 0.2) * np.sin(
                     2 * np.pi * freq * t + phase + feature_phase
                 )
@@ -97,11 +108,8 @@ class SyntheticTimeSeriesGenerator:
         return data
 
     def generate_with_target(
-        self,
-        num_timesteps: int,
-        num_features: int = 5,
-        target_feature_idx: int = 0
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, num_timesteps: int, num_features: int = 5, target_feature_idx: int = 0
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Generate data and separate into features and target.
 
@@ -114,7 +122,7 @@ class SyntheticTimeSeriesGenerator:
             Tuple of (data, target) where target is the specified feature column
         """
         data = self.generate(num_timesteps, num_features)
-        target = data[:, target_feature_idx:target_feature_idx+1]
+        target = data[:, target_feature_idx : target_feature_idx + 1]
         return data, target
 
 
@@ -129,7 +137,7 @@ def create_easy_pattern(num_timesteps: int = 1000) -> np.ndarray:
         amplitudes=[1.0],
         phases=[0.0],
         noise_std=0.01,  # Minimal noise
-        trend=0.0
+        trend=0.0,
     )
     return generator.generate(num_timesteps, num_features=5)
 
@@ -143,9 +151,9 @@ def create_medium_pattern(num_timesteps: int = 1000) -> np.ndarray:
     generator = SyntheticTimeSeriesGenerator(
         frequencies=[0.05, 0.1, 0.15],
         amplitudes=[1.0, 0.5, 0.3],
-        phases=[0.0, np.pi/4, np.pi/2],
+        phases=[0.0, np.pi / 4, np.pi / 2],
         noise_std=0.05,  # Some noise
-        trend=0.001  # Slight trend
+        trend=0.001,  # Slight trend
     )
     return generator.generate(num_timesteps, num_features=5)
 
@@ -159,14 +167,14 @@ def create_hard_pattern(num_timesteps: int = 1000) -> np.ndarray:
     generator = SyntheticTimeSeriesGenerator(
         frequencies=[0.03, 0.07, 0.12, 0.18, 0.25],
         amplitudes=[1.0, 0.7, 0.5, 0.3, 0.2],
-        phases=[0.0, np.pi/6, np.pi/4, np.pi/3, np.pi/2],
+        phases=[0.0, np.pi / 6, np.pi / 4, np.pi / 3, np.pi / 2],
         noise_std=0.1,  # Significant noise
-        trend=0.002
+        trend=0.002,
     )
     return generator.generate(num_timesteps, num_features=5)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     """Visualize the synthetic patterns."""
     import matplotlib.pyplot as plt
 
@@ -178,21 +186,21 @@ if __name__ == '__main__':
     # Plot
     fig, axes = plt.subplots(3, 1, figsize=(12, 10))
 
-    axes[0].plot(easy[:, 0], label='Feature 0')
-    axes[0].set_title('Easy Pattern: Single slow sinusoid')
+    axes[0].plot(easy[:, 0], label="Feature 0")
+    axes[0].set_title("Easy Pattern: Single slow sinusoid")
     axes[0].legend()
     axes[0].grid(True)
 
-    axes[1].plot(medium[:, 0], label='Feature 0')
-    axes[1].set_title('Medium Pattern: Multiple sinusoids + noise')
+    axes[1].plot(medium[:, 0], label="Feature 0")
+    axes[1].set_title("Medium Pattern: Multiple sinusoids + noise")
     axes[1].legend()
     axes[1].grid(True)
 
-    axes[2].plot(hard[:, 0], label='Feature 0')
-    axes[2].set_title('Hard Pattern: Many frequencies + noise')
+    axes[2].plot(hard[:, 0], label="Feature 0")
+    axes[2].set_title("Hard Pattern: Many frequencies + noise")
     axes[2].legend()
     axes[2].grid(True)
 
     plt.tight_layout()
-    plt.savefig('synthetic_patterns.png', dpi=150)
+    plt.savefig("synthetic_patterns.png", dpi=150)
     print("Saved visualization to synthetic_patterns.png")

@@ -5,11 +5,12 @@ Converts point-estimate models to distributional forecasters by replacing
 the final output layer with a distributional head (e.g., QuantileHead).
 """
 
-import tensorflow as tf
 import logging
-from typing import Optional, List
-from models.distributional.base import DistributionalOutput, DistributionalModel
-from models.distributional.quantile import QuantileHead, QuantileDistOutput
+
+import tensorflow as tf
+
+from models.distributional.base import DistributionalModel
+from models.distributional.quantile import QuantileDistOutput, QuantileHead
 
 
 class DistributionalForecaster(DistributionalModel):
@@ -24,9 +25,9 @@ class DistributionalForecaster(DistributionalModel):
         self,
         base_model,
         dist_head,
-        dist_type='quantile',
+        dist_type="quantile",
         feature_names=None,
-        name='distributional_forecaster'
+        name="distributional_forecaster",
     ):
         """
         Args:
@@ -41,7 +42,7 @@ class DistributionalForecaster(DistributionalModel):
             dist_head=dist_head,
             dist_type=dist_type,
             feature_names=feature_names,
-            name=name
+            name=name,
         )
 
         self.logger = logging.getLogger(self.__class__.__name__)
@@ -75,12 +76,11 @@ class DistributionalForecaster(DistributionalModel):
         dist_params_flat = self.dist_head(features_flat, training=training)
 
         # Reshape back to (batch, horizon, n_features, n_quantiles) for quantile
-        if self.dist_type == 'quantile':
+        if self.dist_type == "quantile":
             n_features = dist_params_flat.shape[1]
             n_quantiles = dist_params_flat.shape[2]
             dist_params = tf.reshape(
-                dist_params_flat,
-                (batch_size, horizon, n_features, n_quantiles)
+                dist_params_flat, (batch_size, horizon, n_features, n_quantiles)
             )
         else:
             # For other distribution types, reshape appropriately
@@ -100,17 +100,19 @@ class DistributionalForecaster(DistributionalModel):
         """
         dist_params = self(inputs, training=False)
 
-        if self.dist_type == 'quantile':
+        if self.dist_type == "quantile":
             # For multi-step, return list of distributions
             horizon = dist_params.shape[1]
 
             if horizon == 1:
                 # Single-step: return single distribution
-                quantile_values = dist_params[:, 0, :, :]  # (batch, n_features, n_quantiles)
+                quantile_values = dist_params[
+                    :, 0, :, :
+                ]  # (batch, n_features, n_quantiles)
                 return QuantileDistOutput(
                     quantile_values=quantile_values,
                     quantile_levels=self.dist_head.quantiles,
-                    feature_names=self.feature_names
+                    feature_names=self.feature_names,
                 )
             else:
                 # Multi-step: return list of distributions
@@ -120,12 +122,14 @@ class DistributionalForecaster(DistributionalModel):
                     dist_output = QuantileDistOutput(
                         quantile_values=quantile_values,
                         quantile_levels=self.dist_head.quantiles,
-                        feature_names=self.feature_names
+                        feature_names=self.feature_names,
                     )
                     distributions.append(dist_output)
                 return distributions
         else:
-            raise NotImplementedError(f"Distribution type {self.dist_type} not yet implemented")
+            raise NotImplementedError(
+                f"Distribution type {self.dist_type} not yet implemented"
+            )
 
 
 def make_distributional_attention(
@@ -133,8 +137,8 @@ def make_distributional_attention(
     output_dim=1,
     quantiles=None,
     num_heads=None,
-    attention_type='single',
-    name='DistributionalAttention'
+    attention_type="single",
+    name="DistributionalAttention",
 ):
     """
     Create distributional Attention model.
@@ -155,14 +159,13 @@ def make_distributional_attention(
     if quantiles is None:
         quantiles = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
 
-    # Create base model WITHOUT final output layer
-    # We'll need to modify the model construction
-
-    if attention_type == 'single':
-        # Create Attention model but override output layer
-        base_model = Attention(config, output_dim=config.model.attention_dim, name='attention_base')
-        # Remove final output layer
-        base_model.output_dense = tf.keras.layers.Lambda(lambda x: x)  # Identity
+    # The base model keeps its head: it maps the last position (the only
+    # one that sees the whole input under the causal mask) to H per-step
+    # feature vectors of size attention_dim, which the quantile head reads.
+    if attention_type == "single":
+        base_model = Attention(
+            config, output_dim=config.model.attention_dim, name="attention_base"
+        )
     else:
         # Create MultiHeadAttention
         if num_heads is None:
@@ -171,9 +174,8 @@ def make_distributional_attention(
             config,
             output_dim=config.model.attention_dim,
             num_heads=num_heads,
-            name='multihead_attention_base'
+            name="multihead_attention_base",
         )
-        base_model.output_dense = tf.keras.layers.Lambda(lambda x: x)  # Identity
 
     # Create quantile head
     dist_head = QuantileHead(
@@ -181,16 +183,16 @@ def make_distributional_attention(
         n_features=output_dim,
         hidden_units=64,  # Small hidden layer
         enforce_monotonicity=True,
-        name='quantile_head'
+        name="quantile_head",
     )
 
     # Create distributional model
     dist_model = DistributionalForecaster(
         base_model=base_model,
         dist_head=dist_head,
-        dist_type='quantile',
-        feature_names=[f'feature_{i}' for i in range(output_dim)],
-        name=name
+        dist_type="quantile",
+        feature_names=[f"feature_{i}" for i in range(output_dim)],
+        name=name,
     )
 
     logging.info(
@@ -212,7 +214,7 @@ def make_distributional_informer(
     d_ff=2048,
     factor=5,
     distil=True,
-    name='DistributionalInformer'
+    name="DistributionalInformer",
 ):
     """
     Create distributional Informer model.
@@ -249,7 +251,7 @@ def make_distributional_informer(
         d_ff=d_ff,
         factor=factor,
         distil=distil,
-        name='informer_base'
+        name="informer_base",
     )
 
     # Replace final projection with identity
@@ -261,16 +263,16 @@ def make_distributional_informer(
         n_features=output_dim,
         hidden_units=128,  # Larger hidden layer for complex model
         enforce_monotonicity=True,
-        name='quantile_head'
+        name="quantile_head",
     )
 
     # Create distributional model
     dist_model = DistributionalForecaster(
         base_model=base_model,
         dist_head=dist_head,
-        dist_type='quantile',
-        feature_names=[f'feature_{i}' for i in range(output_dim)],
-        name=name
+        dist_type="quantile",
+        feature_names=[f"feature_{i}" for i in range(output_dim)],
+        name=name,
     )
 
     logging.info(
@@ -291,7 +293,7 @@ def make_distributional_decoder(
     d_ff=1024,
     use_patching=False,
     patch_len=16,
-    name='DistributionalDecoder'
+    name="DistributionalDecoder",
 ):
     """
     Create distributional Transformer Decoder model.
@@ -316,21 +318,20 @@ def make_distributional_decoder(
     if quantiles is None:
         quantiles = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
 
-    # Create TransformerDecoder WITHOUT final projection
+    # Keep the base head: it maps the last position (the only one that sees
+    # the whole input under the causal mask) to H per-step feature vectors
+    # of size d_model, which the quantile head reads.
     base_model = TransformerDecoder(
         config=config,
-        output_dim=d_model,  # Keep as d_model
+        output_dim=d_model,  # per-step features for the quantile head
         d_model=d_model,
         n_heads=n_heads,
         n_layers=n_layers,
         d_ff=d_ff,
         use_patching=use_patching,
         patch_len=patch_len,
-        name='decoder_base'
+        name="decoder_base",
     )
-
-    # Replace final projection with identity
-    base_model.output_projection = tf.keras.layers.Lambda(lambda x: x)
 
     # Create quantile head
     dist_head = QuantileHead(
@@ -338,16 +339,16 @@ def make_distributional_decoder(
         n_features=output_dim,
         hidden_units=128,
         enforce_monotonicity=True,
-        name='quantile_head'
+        name="quantile_head",
     )
 
     # Create distributional model
     dist_model = DistributionalForecaster(
         base_model=base_model,
         dist_head=dist_head,
-        dist_type='quantile',
-        feature_names=[f'feature_{i}' for i in range(output_dim)],
-        name=name
+        dist_type="quantile",
+        feature_names=[f"feature_{i}" for i in range(output_dim)],
+        name=name,
     )
 
     logging.info(
@@ -363,8 +364,8 @@ def create_distributional_model(
     model_type: str,
     config,
     output_dim: int = 1,
-    quantiles: Optional[List[float]] = None,
-    **model_kwargs
+    quantiles: list[float] | None = None,
+    **model_kwargs,
 ):
     """
     Create a distributional model of specified type.
@@ -381,35 +382,29 @@ def create_distributional_model(
     """
     model_type = model_type.lower()
 
-    if model_type in ['attention', 'attn', 'attnsp']:
+    if model_type in ["attention", "attn", "attnsp"]:
         return make_distributional_attention(
             config=config,
             output_dim=output_dim,
             quantiles=quantiles,
-            attention_type='single',
-            **model_kwargs
+            attention_type="single",
+            **model_kwargs,
         )
-    elif model_type in ['multiheadattention', 'mha', 'multihead']:
+    elif model_type in ["multiheadattention", "mha", "multihead"]:
         return make_distributional_attention(
             config=config,
             output_dim=output_dim,
             quantiles=quantiles,
-            attention_type='multi',
-            **model_kwargs
+            attention_type="multi",
+            **model_kwargs,
         )
-    elif model_type == 'informer':
+    elif model_type == "informer":
         return make_distributional_informer(
-            config=config,
-            output_dim=output_dim,
-            quantiles=quantiles,
-            **model_kwargs
+            config=config, output_dim=output_dim, quantiles=quantiles, **model_kwargs
         )
-    elif model_type in ['decoder', 'transformerdecoder', 'tfmdecoder']:
+    elif model_type in ["decoder", "transformerdecoder", "tfmdecoder"]:
         return make_distributional_decoder(
-            config=config,
-            output_dim=output_dim,
-            quantiles=quantiles,
-            **model_kwargs
+            config=config, output_dim=output_dim, quantiles=quantiles, **model_kwargs
         )
     else:
         raise ValueError(

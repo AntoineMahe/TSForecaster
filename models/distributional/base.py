@@ -3,9 +3,10 @@ Base classes for distributional forecasting.
 """
 
 from abc import ABC, abstractmethod
-import tensorflow as tf
+from typing import Any
+
 import numpy as np
-from typing import Dict, Any, Tuple, Optional
+import tensorflow as tf
 
 
 class DistributionalOutput(ABC):
@@ -21,7 +22,7 @@ class DistributionalOutput(ABC):
         Args:
             feature_names: List of feature names being predicted
         """
-        self.feature_names = feature_names or ['feature_0']
+        self.feature_names = feature_names or ["feature_0"]
 
     @abstractmethod
     def mean(self) -> tf.Tensor:
@@ -86,7 +87,8 @@ class DistributionalOutput(ABC):
         Probability density at y.
 
         Args:
-            y: Values to evaluate, shape (batch, n_features) or (batch, n_features, n_points)
+            y: Values to evaluate, shape (batch, n_features) or (batch, n_features,
+            n_points)
 
         Returns:
             Tensor of same shape as y
@@ -99,14 +101,15 @@ class DistributionalOutput(ABC):
         Cumulative probability at y.
 
         Args:
-            y: Values to evaluate, shape (batch, n_features) or (batch, n_features, n_points)
+            y: Values to evaluate, shape (batch, n_features) or (batch, n_features,
+            n_points)
 
         Returns:
             Tensor of same shape as y
         """
         pass
 
-    def confidence_interval(self, alpha: float = 0.05) -> Tuple[tf.Tensor, tf.Tensor]:
+    def confidence_interval(self, alpha: float = 0.05) -> tuple[tf.Tensor, tf.Tensor]:
         """
         Compute (alpha/2, 1-alpha/2) confidence interval.
 
@@ -120,7 +123,9 @@ class DistributionalOutput(ABC):
         upper = self.quantile(1 - alpha / 2)
         return lower, upper
 
-    def prediction_interval(self, coverage: float = 0.95) -> Tuple[tf.Tensor, tf.Tensor]:
+    def prediction_interval(
+        self, coverage: float = 0.95
+    ) -> tuple[tf.Tensor, tf.Tensor]:
         """
         Compute prediction interval with specified coverage.
 
@@ -133,7 +138,7 @@ class DistributionalOutput(ABC):
         alpha = 1 - coverage
         return self.confidence_interval(alpha)
 
-    def risk_metrics(self, alpha: float = 0.05) -> Dict[str, tf.Tensor]:
+    def risk_metrics(self, alpha: float = 0.05) -> dict[str, tf.Tensor]:
         """
         Compute financial risk metrics.
 
@@ -159,12 +164,9 @@ class DistributionalOutput(ABC):
         mask = samples <= var_expanded  # (batch, n_features, n_samples)
 
         # Compute mean of samples below VaR
-        masked_samples = tf.where(mask, samples, tf.float32.max)
-        cvar = tf.reduce_mean(
-            tf.where(mask, samples, 0.0),
-            axis=-1,
-            keepdims=False
-        ) / (tf.reduce_mean(tf.cast(mask, tf.float32), axis=-1) + 1e-8)
+        cvar = tf.reduce_mean(tf.where(mask, samples, 0.0), axis=-1, keepdims=False) / (
+            tf.reduce_mean(tf.cast(mask, tf.float32), axis=-1) + 1e-8
+        )
 
         # Downside/upside variance
         mean_val = self.mean()
@@ -180,15 +182,17 @@ class DistributionalOutput(ABC):
         upside_variance = tf.reduce_mean(tf.square(upside_samples), axis=-1)
 
         return {
-            'VaR': var,
-            'CVaR': cvar,
-            'downside_variance': downside_variance,
-            'upside_variance': upside_variance,
-            'downside_std': tf.sqrt(downside_variance),
-            'upside_std': tf.sqrt(upside_variance),
+            "VaR": var,
+            "CVaR": cvar,
+            "downside_variance": downside_variance,
+            "upside_variance": upside_variance,
+            "downside_std": tf.sqrt(downside_variance),
+            "upside_std": tf.sqrt(upside_variance),
         }
 
-    def sortino_ratio(self, target_return: float = 0.0, annualization_factor: float = 1.0) -> tf.Tensor:
+    def sortino_ratio(
+        self, target_return: float = 0.0, annualization_factor: float = 1.0
+    ) -> tf.Tensor:
         """
         Compute Sortino ratio (downside risk-adjusted return).
 
@@ -196,14 +200,15 @@ class DistributionalOutput(ABC):
 
         Args:
             target_return: Minimum acceptable return (default 0)
-            annualization_factor: Factor to annualize returns (e.g., 252 for daily to annual)
+            annualization_factor: Factor to annualize returns (e.g., 252 for daily to
+            annual)
 
         Returns:
             Sortino ratio, shape (batch, n_features)
         """
         mean_return = self.mean()
         risk_metrics = self.risk_metrics()
-        downside_std = risk_metrics['downside_std']
+        downside_std = risk_metrics["downside_std"]
 
         sortino = (mean_return - target_return) / (downside_std + 1e-8)
         return sortino * np.sqrt(annualization_factor)
@@ -219,9 +224,9 @@ class DistributionalOutput(ABC):
             ES contribution, shape (batch, n_features)
         """
         risk_metrics = self.risk_metrics(alpha=alpha)
-        return risk_metrics['CVaR']
+        return risk_metrics["CVaR"]
 
-    def get_statistics(self) -> Dict[str, tf.Tensor]:
+    def get_statistics(self) -> dict[str, tf.Tensor]:
         """
         Get comprehensive statistics for the distribution.
 
@@ -229,19 +234,19 @@ class DistributionalOutput(ABC):
             Dictionary with keys: mean, std, variance, median, q05, q25, q75, q95
         """
         return {
-            'mean': self.mean(),
-            'std': self.std(),
-            'variance': self.variance(),
-            'median': self.quantile(0.5),
-            'q05': self.quantile(0.05),
-            'q10': self.quantile(0.10),
-            'q25': self.quantile(0.25),
-            'q75': self.quantile(0.75),
-            'q90': self.quantile(0.90),
-            'q95': self.quantile(0.95),
+            "mean": self.mean(),
+            "std": self.std(),
+            "variance": self.variance(),
+            "median": self.quantile(0.5),
+            "q05": self.quantile(0.05),
+            "q10": self.quantile(0.10),
+            "q25": self.quantile(0.25),
+            "q75": self.quantile(0.75),
+            "q90": self.quantile(0.90),
+            "q95": self.quantile(0.95),
         }
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert distribution to dictionary (for serialization/reporting).
 
@@ -253,7 +258,7 @@ class DistributionalOutput(ABC):
 
         result = {}
         for key, value in {**stats, **risk}.items():
-            result[key] = value.numpy() if hasattr(value, 'numpy') else value
+            result[key] = value.numpy() if hasattr(value, "numpy") else value
 
         return result
 
@@ -269,15 +274,16 @@ class DistributionalModel(tf.keras.Model):
         self,
         base_model: tf.keras.Model,
         dist_head: tf.keras.layers.Layer,
-        dist_type: str = 'quantile',
-        feature_names: Optional[list] = None,
-        name: str = 'distributional_model'
+        dist_type: str = "quantile",
+        feature_names: list | None = None,
+        name: str = "distributional_model",
     ):
         """
         Args:
             base_model: Feature extraction model (e.g., LSTM, CNN)
             dist_head: Distribution-specific output head
-            dist_type: Type of distribution ('quantile', 'categorical', 'mdn', 'evidential')
+            dist_type: Type of distribution ('quantile', 'categorical', 'mdn',
+            'evidential')
             feature_names: Names of predicted features
             name: Model name
         """
@@ -285,7 +291,7 @@ class DistributionalModel(tf.keras.Model):
         self.base_model = base_model
         self.dist_head = dist_head
         self.dist_type = dist_type
-        self.feature_names = feature_names or ['feature_0']
+        self.feature_names = feature_names or ["feature_0"]
 
     def call(self, inputs, training=False):
         """
@@ -315,7 +321,7 @@ class DistributionalModel(tf.keras.Model):
         """
         pass
 
-    def get_architecture_summary(self) -> Dict[str, Any]:
+    def get_architecture_summary(self) -> dict[str, Any]:
         """
         Get detailed architecture information for model card.
 
@@ -332,22 +338,26 @@ class DistributionalModel(tf.keras.Model):
             layers = []
             for layer in model.layers:
                 layer_info = {
-                    'name': layer.name,
-                    'type': layer.__class__.__name__,
-                    'params': layer.count_params(),
+                    "name": layer.name,
+                    "type": layer.__class__.__name__,
+                    "params": layer.count_params(),
                 }
 
                 # Add specific layer details
-                if hasattr(layer, 'units'):
-                    layer_info['units'] = layer.units
-                if hasattr(layer, 'filters'):
-                    layer_info['filters'] = layer.filters
-                if hasattr(layer, 'kernel_size'):
-                    layer_info['kernel_size'] = layer.kernel_size
-                if hasattr(layer, 'activation'):
+                if hasattr(layer, "units"):
+                    layer_info["units"] = layer.units
+                if hasattr(layer, "filters"):
+                    layer_info["filters"] = layer.filters
+                if hasattr(layer, "kernel_size"):
+                    layer_info["kernel_size"] = layer.kernel_size
+                if hasattr(layer, "activation"):
                     activation = layer.activation
                     if activation is not None:
-                        layer_info['activation'] = activation.__name__ if hasattr(activation, '__name__') else str(activation)
+                        layer_info["activation"] = (
+                            activation.__name__
+                            if hasattr(activation, "__name__")
+                            else str(activation)
+                        )
 
                 layers.append(layer_info)
             return layers
@@ -356,20 +366,20 @@ class DistributionalModel(tf.keras.Model):
         head_layers = extract_layer_info(self.dist_head)
 
         return {
-            'model_type': self.__class__.__name__,
-            'distribution_type': self.dist_type,
-            'total_parameters': int(total_params),
-            'trainable_parameters': int(trainable_params),
-            'non_trainable_parameters': int(non_trainable_params),
-            'base_model': {
-                'type': self.base_model.__class__.__name__,
-                'layers': base_layers,
-                'parameter_count': sum([l['params'] for l in base_layers]),
+            "model_type": self.__class__.__name__,
+            "distribution_type": self.dist_type,
+            "total_parameters": int(total_params),
+            "trainable_parameters": int(trainable_params),
+            "non_trainable_parameters": int(non_trainable_params),
+            "base_model": {
+                "type": self.base_model.__class__.__name__,
+                "layers": base_layers,
+                "parameter_count": sum([layer["params"] for layer in base_layers]),
             },
-            'distribution_head': {
-                'type': self.dist_head.__class__.__name__,
-                'layers': head_layers,
-                'parameter_count': sum([l['params'] for l in head_layers]),
+            "distribution_head": {
+                "type": self.dist_head.__class__.__name__,
+                "layers": head_layers,
+                "parameter_count": sum([layer["params"] for layer in head_layers]),
             },
-            'feature_names': self.feature_names,
+            "feature_names": self.feature_names,
         }

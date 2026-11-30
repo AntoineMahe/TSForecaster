@@ -14,6 +14,7 @@ This builder produces the equivalent ``Config`` for the modern framework.
 The only mismatch with the paper that we intentionally accept is the
 absence of explicit autoregressive command injection — see INVENTORY.md.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,7 +26,6 @@ from config import (
     ModelConfig,
     TrainingConfig,
 )
-
 
 # Paper-exact hyperparameters
 SEQUENCE_LENGTH = 12  # N

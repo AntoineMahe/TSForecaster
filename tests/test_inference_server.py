@@ -5,20 +5,28 @@ Unit tests for Inference Server API.
 Tests FastAPI endpoints using TestClient.
 """
 
-import unittest
+import shutil
 import sys
 import tempfile
-import shutil
+import unittest
+from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
-from pathlib import Path
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from fastapi.testclient import TestClient  # noqa: E402
+
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from inference_server import app  # noqa: E402
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
 from models import MLP  # noqa: E402
 from trainer import Trainer  # noqa: E402
 

@@ -9,6 +9,7 @@ Implements:
 
 import numpy as np
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 
@@ -93,7 +94,9 @@ class Attention(BaseForecaster):
 
         # Output layer (applied to each time step)
         self.output_dense = tf.keras.layers.TimeDistributed(
-            tf.keras.layers.Dense(self.output_dim, activation=None),
+            tf.keras.layers.Dense(
+                self.forecast_horizon * self.output_dim, activation=None
+            ),
             name="output_projection",
         )
 
@@ -196,20 +199,13 @@ class Attention(BaseForecaster):
         for layer in self.dense_layers:
             x = layer(x, training=training)
 
-        # Output projection: (batch, sequence_length, output_dim)
-        all_predictions = self.output_dense(x)
-
-        # Take last forecast_horizon predictions
-        # For single-step: take last time step [-1]
-        # For multi-step: take last forecast_horizon steps
-        if self.forecast_horizon == 1:
-            outputs = all_predictions[:, -1:, :]  # (batch, 1, output_dim)
-        else:
-            outputs = all_predictions[
-                :, -self.forecast_horizon :, :
-            ]  # (batch, forecast_horizon, output_dim)
-
-        return outputs
+        # Direct multi-step head on the last position, the only one that
+        # sees the whole input under the causal mask:
+        # (batch, 1, horizon * output_dim) -> (batch, horizon, output_dim).
+        # (Reading the last `horizon` positions instead would forecast
+        # step 1 from a position that cannot see the latest inputs.)
+        last = self.output_dense(x[:, -1:, :])
+        return tf.reshape(last, [-1, self.forecast_horizon, self.output_dim])
 
     def get_config(self):
         """Get model configuration."""
@@ -330,7 +326,9 @@ class MultiHeadAttention(BaseForecaster):
 
         # Output layer
         self.output_dense = tf.keras.layers.TimeDistributed(
-            tf.keras.layers.Dense(self.output_dim, activation=None),
+            tf.keras.layers.Dense(
+                self.forecast_horizon * self.output_dim, activation=None
+            ),
             name="output_projection",
         )
 
@@ -437,16 +435,13 @@ class MultiHeadAttention(BaseForecaster):
         for layer in self.dense_layers:
             x = layer(x, training=training)
 
-        # Output projection: (batch, sequence_length, output_dim)
-        all_predictions = self.output_dense(x)
-
-        # Take last forecast_horizon predictions
-        if self.forecast_horizon == 1:
-            outputs = all_predictions[:, -1:, :]  # (batch, 1, output_dim)
-        else:
-            outputs = all_predictions[:, -self.forecast_horizon :, :]
-
-        return outputs
+        # Direct multi-step head on the last position, the only one that
+        # sees the whole input under the causal mask:
+        # (batch, 1, horizon * output_dim) -> (batch, horizon, output_dim).
+        # (Reading the last `horizon` positions instead would forecast
+        # step 1 from a position that cannot see the latest inputs.)
+        last = self.output_dense(x[:, -1:, :])
+        return tf.reshape(last, [-1, self.forecast_horizon, self.output_dim])
 
     def get_config(self):
         """Get model configuration."""

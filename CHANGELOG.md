@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- **Opt-in training-stability options, all off by default.**
+  `TrainingConfig.lr_warmup_steps` / `lr_decay_steps` / `lr_min_fraction`
+  enable a linear warm-up plus cosine decay schedule
+  (`training/lr_schedules.py`; the Trainer refuses it together with
+  reduce-on-plateau), `TrainingConfig.clipnorm` sets global gradient-norm
+  clipping, and `TransformerDecoder(norm_first=True)` switches the decoder
+  layers to pre-LN.
+
+### Fixed
+- **JINT loader used the timestamp as a feature and as target 0.**
+  The `boat_simu` files store `[t | v_lin, v_lat, v_rot | cmd_lin,
+  cmd_ang]`; the loader now validates and drops `t`, so the targets are
+  the three velocities. Regression tests in
+  `tests/test_jint_data_loader.py`.
+- **Multi-step head of Attention, MultiHeadAttention and
+  TransformerDecoder (point and distributional).** A horizon-H forecast
+  was read from the last H positions, so under the causal mask the
+  step-1 forecast never saw the H − 1 most recent inputs; with patching,
+  fewer patches than H returned fewer than H steps (L = 64, patch 16,
+  H = 5 gave 4). Every step is now forecast from the last position
+  (`Dense(H * V)`, reshaped to `(batch, H, V)`), and the distributional
+  wrappers keep that head. Checkpoints of these models with H > 1 do not
+  load into the new layer shapes; H = 1 is unchanged. Tests in
+  `tests/test_attention_multistep_head.py` and
+  `tests/test_distributional/test_wrappers.py`.
+
+### Changed
+- **Erratum for the 0.2.0 JINT reproduction numbers.** They were
+  measured on targets `[t, v_lin, v_lat]`. Corrected 5-fold × 5-seed
+  single-step RMSE: uniform 0.0937, PER warm-start 0.0807 (−13.8%),
+  GRAD 0.0810 (−13.5%), previously reported as −15.6% and −13.7%. PER
+  and GRAD beat uniform on 25/25 paired runs. Raw v3 runs kept as
+  `comparison_v3_timestamp_bug.json`; details in
+  `experiments/paper_reproduction_jint/REPORT.md`.
+- **Lint and format pass** under the shared ruff config (reformat commit
+  listed in `.git-blame-ignore-revs`).
+
+### Removed
+- Dead legacy code with no imports or references: `tf_tutorials/`,
+  `model/`, `test/` (2023 tutorial seed code), `visualization/model_card.py`,
+  and superseded root scripts (`test_inference.py`, `test_registry.py`,
+  `test_ab_testing.py`, `test_autoload.py`, `test_profiling.py`).
+  `test_batch_inference.py` and `test_config_save.py` moved into `tests/`.
+
 ## [0.2.0] - 2026-05-01
 
 Publication-readiness release. Major feature: end-to-end reproduction of
@@ -156,6 +203,7 @@ correctly implements the paper's GRAD method and PER protocol.
 
 ---
 
-[Unreleased]: https://github.com/yourusername/TSForecaster/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/yourusername/TSForecaster/releases/tag/v0.2.0
-[0.1.0]: https://github.com/yourusername/TSForecaster/releases/tag/v0.1.0
+[Unreleased]: https://github.com/AntoineMahe/TSForecaster/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.3.0
+[0.2.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.2.0
+[0.1.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.1.0

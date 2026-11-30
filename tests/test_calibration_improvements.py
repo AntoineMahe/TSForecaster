@@ -15,16 +15,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import unittest  # noqa: E402
+
 import tensorflow as tf  # noqa: E402
 
-from models.distributional.quantile import quantile_loss  # noqa: E402
 from config import (  # noqa: E402
     Config,
     DataConfig,
+    LoggingConfig,
     ModelConfig,
     TrainingConfig,
-    LoggingConfig,
 )
+from models.distributional.quantile import quantile_loss  # noqa: E402
 
 
 class TestQuantileCrossingPenalty(unittest.TestCase):

@@ -30,7 +30,6 @@ from pathlib import Path
 
 import numpy as np
 import tensorflow as tf
-
 from data_loader import _read_one_file
 
 

@@ -1,0 +1,20 @@
+# Canonical ruff config for personal Python repos on this machine.
+# Source of truth: when the ruleset changes, copy this file's content into
+# each target repo's own ruff.toml (kept as separate self-contained copies,
+# not a filesystem `extend`, so a repo still lints correctly if cloned
+# elsewhere without this repo present).
+#
+# Repos carrying a copy of this file: audio-mcp-for-claude, carbon-tracker,
+# claude-export-md, housing_search, TSForecaster.
+#
+# line-length = 88 is ruff format's default (and black's). ruff is the whole
+# toolchain here: format + lint + import sorting. Do not also run black.
+
+line-length = 88
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[lint.isort]
+combine-as-imports = true

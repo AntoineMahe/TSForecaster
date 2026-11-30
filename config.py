@@ -6,12 +6,12 @@ Combines environment variables (.env) with command-line arguments.
 
 import argparse
 import json
+import logging
 import warnings
-from dataclasses import dataclass, field, fields, asdict
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List, Dict, Any
-import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +32,13 @@ class DataConfig:
     train_ratio: float = 0.7
     val_ratio: float = 0.2
     test_ratio: float = 0.1
-    features: List[str] = field(
+    features: list[str] = field(
         default_factory=lambda: ["open", "high", "low", "close", "volume"]
     )
 
     # Target column(s) configuration - multivariate support
-    target_columns: Optional[List[str]] = None  # None = predict all features (default)
-    target_column: Optional[str] = None  # Deprecated, kept for backward compatibility
+    target_columns: list[str] | None = None  # None = predict all features (default)
+    target_column: str | None = None  # Deprecated, kept for backward compatibility
 
     # K-Fold Cross-Validation configuration
     use_kfold: bool = False  # Enable k-fold cross-validation
@@ -49,27 +49,28 @@ class DataConfig:
 
     # Data source configuration
     source_type: str = "postgres"  # 'postgres', 'synthetic', 'csv', 'hdf5'
-    data_dir: Optional[str] = None  # For CSV/HDF5 source
+    data_dir: str | None = None  # For CSV/HDF5 source
     num_timesteps: int = 10000  # For synthetic source
     use_pandas: bool = True  # For HDF5 source: use pandas.read_hdf() vs h5py
 
     # Multi-granularity configuration
     use_multi_granularity: bool = False  # Enable multi-granularity inputs
-    granularities: Optional[List[str]] = None  # e.g., ['5m', '15m', '1h']
-    steps_per_granularity: Optional[
-        Dict[str, int]
-    ] = None  # e.g., {'5m': 10, '15m': 10, '1h': 10}
+    granularities: list[str] | None = None  # e.g., ['5m', '15m', '1h']
+    steps_per_granularity: dict[str, int] | None = (
+        None  # e.g., {'5m': 10, '15m': 10, '1h': 10}
+    )
 
     # Runtime granularity computation
     compute_runtime_granularities: bool = (
         False  # Compute coarser granularities from base at runtime
     )
-    base_granularity_for_computation: Optional[
-        str
-    ] = None  # Base granularity (default: inferred from product name)
+    base_granularity_for_computation: str | None = (
+        None  # Base granularity (default: inferred from product name)
+    )
 
     # Stratified time sampling (for reducing dataset size while preserving diversity)
-    # Stratified sampling always applies to training data only (val/test remain contiguous)
+    # Stratified sampling always applies to training data only (val/test remain
+    # contiguous)
     use_stratified_sampling: bool = False  # Enable/disable stratified sampling
     stratified_ratio: float = (
         0.8  # Fraction of training data to sample (0 < ratio <= 1.0)
@@ -81,7 +82,7 @@ class DataConfig:
         "distributed"  # Sampling strategy: 'distributed', 'recent', 'edges'
     )
 
-    def get_target_indices(self) -> List[int]:
+    def get_target_indices(self) -> list[int]:
         """
         Get indices of target columns to predict.
 
@@ -111,24 +112,24 @@ class ModelConfig:
     """Model architecture configuration."""
 
     model_type: str  # e.g., 'MLP', 'LSTM', 'CNN'
-    hidden_units: List[int] = field(default_factory=lambda: [64, 32])
+    hidden_units: list[int] = field(default_factory=lambda: [64, 32])
     dropout: float = 0.0
     l2_regularization: float = 1e-4  # L2 weight regularization (0 = disabled)
     activation: str = "relu"
 
     # LSTM/GRU specific
-    lstm_units: List[int] = field(
+    lstm_units: list[int] = field(
         default_factory=lambda: [64, 32]
     )  # LSTM/GRU hidden state sizes (defaults to [64, 32])
     recurrent_dropout: float = 0.0
 
     # CNN specific
-    conv_filters: List[int] = field(
+    conv_filters: list[int] = field(
         default_factory=lambda: [32, 64, 128]
     )  # CNN filter counts (default: [32, 64, 128])
     kernel_size: int = 3
     pool_size: int = 2
-    kernel_sizes: List[int] = field(
+    kernel_sizes: list[int] = field(
         default_factory=lambda: [3, 4, 5, 6]
     )  # MHCNN: multiple kernel sizes (default: [3,4,5,6])
 
@@ -140,7 +141,7 @@ class ModelConfig:
     distribution_type: str = (
         "quantile"  # 'quantile', 'categorical', 'mdn', 'evidential'
     )
-    quantiles: List[float] = field(
+    quantiles: list[float] = field(
         default_factory=lambda: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
     )  # For quantile regression
     # Penalty weight for quantile crossing (0 = disabled). Note: this only
@@ -166,17 +167,26 @@ class TrainingConfig:
     reduce_lr_factor: float = 0.5  # Multiply LR by this factor on plateau
     min_learning_rate: float = 1e-6  # Floor for LR reduction
 
+    # LR schedule (0 = off). Not combinable with reduce-on-plateau: under a
+    # schedule, tf_keras 2.17 overwrites an assigned rate on the next step,
+    # so the Trainer refuses the mix.
+    lr_warmup_steps: int = 0
+    lr_decay_steps: int = 0  # cosine decay after the warm-up
+    lr_min_fraction: float = 0.0  # final LR = learning_rate * lr_min_fraction
+    # Global gradient-norm clipping (None = off).
+    clipnorm: float | None = None
+
     # Advanced training schemes
     training_scheme: str = "uniform"  # 'uniform', 'per', 'grad', 'coteaching'
 
     # PER (Prioritized Experience Replay) parameters
-    per_alpha: Optional[float] = None
-    per_beta: Optional[float] = None
+    per_alpha: float | None = None
+    per_beta: float | None = None
     per_epsilon: float = 1e-7
-    per_refresh_rate: Optional[int] = None
+    per_refresh_rate: int | None = None
 
     # GRAD (Gradient-based) parameters
-    superbatch_size: Optional[int] = None
+    superbatch_size: int | None = None
     # False: paper's gradient-upper-bound (∂L/∂ŷ; Katharopoulos & Fleuret
     # 2018), what the JINT paper actually evaluates and what the GRADTrainer
     # rewrite computes in one batched backward pass. True: cheap loss-
@@ -203,18 +213,18 @@ class TrainingConfig:
     shuffle_buffer_size: int = 100_000
 
     # Horizon weighting
-    horizon_weights: Optional[List[float]] = None  # Per-step loss weights
+    horizon_weights: list[float] | None = None  # Per-step loss weights
     target_offset: int = 0  # Skip N timesteps before target starts
 
     # Transfer learning
-    pretrain_product: Optional[str] = None  # Product for pretraining stage
-    finetune_product: Optional[str] = None  # Product for finetuning stage
-    finetune_epochs: Optional[int] = None  # Epochs for finetuning stage
-    finetune_learning_rate: Optional[float] = None  # LR for finetuning stage
+    pretrain_product: str | None = None  # Product for pretraining stage
+    finetune_product: str | None = None  # Product for finetuning stage
+    finetune_epochs: int | None = None  # Epochs for finetuning stage
+    finetune_learning_rate: float | None = None  # LR for finetuning stage
 
     # Co-teaching parameters
-    tau: Optional[float] = None
-    k_iter: Optional[int] = None
+    tau: float | None = None
+    k_iter: int | None = None
 
     # Monitoring and tracking
     enable_prometheus: bool = True  # Enable Prometheus metrics export
@@ -251,7 +261,7 @@ class Config:
     logging: LoggingConfig
 
     # Experiment metadata
-    experiment_name: Optional[str] = None
+    experiment_name: str | None = None
     seed: int = 42
 
     def __post_init__(self):
@@ -332,11 +342,14 @@ class Config:
             raise ValueError(f"Data split ratios must sum to 1.0, got {total_ratio}")
 
         # Validate stratified sampling ratio
-        if self.data.use_stratified_sampling:
-            if not 0 < self.data.stratified_ratio <= 1.0:
-                raise ValueError(
-                    f"stratified_ratio must be in range (0, 1.0], got {self.data.stratified_ratio}"
-                )
+        if (
+            self.data.use_stratified_sampling
+            and not 0 < self.data.stratified_ratio <= 1.0
+        ):
+            raise ValueError(
+                f"stratified_ratio must be in range (0, 1.0], "
+                f"got {self.data.stratified_ratio}"
+            )
 
         # Validate k-fold indices when k-fold is enabled
         if self.data.use_kfold:
@@ -380,7 +393,7 @@ class Config:
         # Both target_column and target_columns set: ambiguous — pick one.
         if self.data.target_column is not None and self.data.target_columns is not None:
             raise ValueError(
-                "Set either target_column (deprecated) or target_columns, " "not both."
+                "Set either target_column (deprecated) or target_columns, not both."
             )
 
         # Multi-granularity: granularities and steps_per_granularity must
@@ -388,8 +401,7 @@ class Config:
         if self.data.use_multi_granularity:
             if not self.data.granularities:
                 raise ValueError(
-                    "use_multi_granularity=True requires a non-empty "
-                    "granularities list"
+                    "use_multi_granularity=True requires a non-empty granularities list"
                 )
             if self.data.steps_per_granularity is not None:
                 missing_keys = set(self.data.granularities) - set(
@@ -401,7 +413,7 @@ class Config:
                         f"{sorted(missing_keys)}"
                     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert configuration to dictionary.
 
@@ -441,7 +453,7 @@ class Config:
         logger.info(f"Configuration saved to: {filepath}")
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Any]) -> "Config":
+    def from_dict(cls, config_dict: dict[str, Any]) -> "Config":
         """
         Create Config from dictionary.
 
@@ -461,14 +473,17 @@ class Config:
                     config_dict["logging"][key] = Path(config_dict["logging"][key])
 
         # Convert data_dir if present
-        if "data" in config_dict and "data_dir" in config_dict["data"]:
-            if config_dict["data"]["data_dir"] is not None:
-                config_dict["data"]["data_dir"] = Path(config_dict["data"]["data_dir"])
+        if (
+            "data" in config_dict
+            and "data_dir" in config_dict["data"]
+            and config_dict["data"]["data_dir"] is not None
+        ):
+            config_dict["data"]["data_dir"] = Path(config_dict["data"]["data_dir"])
 
         # Filter out keys the dataclasses don't know about, so loading a
         # config saved by an older or newer schema doesn't crash. Unknown
         # keys are logged so silent drift is still visible.
-        def _filter(section_name: str, cls_obj, raw: Dict[str, Any]) -> Dict[str, Any]:
+        def _filter(section_name: str, cls_obj, raw: dict[str, Any]) -> dict[str, Any]:
             known = {f.name for f in fields(cls_obj)}
             unknown = [k for k in raw if k not in known]
             if unknown:
@@ -505,7 +520,7 @@ class Config:
         """
         filepath = Path(filepath)
 
-        with open(filepath, "r") as f:
+        with open(filepath) as f:
             config_dict = json.load(f)
 
         logger.info(f"Configuration loaded from: {filepath}")
@@ -612,7 +627,10 @@ def parse_args() -> Config:
         "--use-stratified-sampling",
         action="store_true",
         default=False,
-        help="Enable stratified time sampling (applies to training data only, preserves val/test contiguity)",
+        help=(
+            "Enable stratified time sampling (applies to training data only, preserves "
+            "val/test contiguity)"
+        ),
     )
     sampling_group.add_argument(
         "--stratified-ratio",
@@ -684,7 +702,10 @@ def parse_args() -> Config:
         type=float,
         nargs="+",
         default=[0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95],
-        help="Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])",
+        help=(
+            "Quantile levels for quantile regression (default: [0.05, 0.1, 0.25, 0.5, "
+            "0.75, 0.9, 0.95])"
+        ),
     )
     dist_group.add_argument(
         "--crossing-penalty-weight",

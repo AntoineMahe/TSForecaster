@@ -4,14 +4,14 @@
 repos:
   # Ruff - Fast Python linter and formatter
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.1.9
+    rev: v0.16.1
     hooks:
       # Run the formatter
       - id: ruff-format
         args: []
 
       # Run the linter with auto-fix
-      - id: ruff
+      - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
 
   # Detect secrets

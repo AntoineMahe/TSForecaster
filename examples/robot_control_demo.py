@@ -9,11 +9,11 @@ The model predicts future states (position, velocity) based on current state
 and control inputs, allowing the controller to make better decisions.
 """
 
-import numpy as np
-import time
-import requests
-from typing import List, Dict, Tuple
 import logging
+import time
+
+import numpy as np
+import requests
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -86,7 +86,7 @@ class ModelPredictiveController:
         self,
         inference_url: str = "http://localhost:8000",
         sequence_length: int = 12,
-        prediction_horizon: int = 5
+        prediction_horizon: int = 5,
     ):
         """
         Args:
@@ -99,7 +99,7 @@ class ModelPredictiveController:
         self.prediction_horizon = prediction_horizon
 
         # History buffer
-        self.state_history: List[np.ndarray] = []
+        self.state_history: list[np.ndarray] = []
 
         # Target trajectory
         self.target = np.array([10.0, 10.0])  # Target position
@@ -131,14 +131,14 @@ class ModelPredictiveController:
                 json={
                     "initial_sequence": input_sequence.tolist(),
                     "num_steps": self.prediction_horizon,
-                    "denormalize": True
+                    "denormalize": True,
                 },
-                timeout=1.0  # 1 second timeout for real-time control
+                timeout=1.0,  # 1 second timeout for real-time control
             )
 
             if response.status_code == 200:
                 result = response.json()
-                predictions = np.array(result['predictions'])
+                predictions = np.array(result["predictions"])
                 return predictions
             else:
                 logger.error(f"Prediction failed: {response.text}")
@@ -222,9 +222,7 @@ def run_demo(duration: float = 30.0, dt: float = 0.1):
     # Initialize simulator and controller
     robot = RobotSimulator(dt=dt)
     controller = ModelPredictiveController(
-        inference_url="http://localhost:8000",
-        sequence_length=12,
-        prediction_horizon=5
+        inference_url="http://localhost:8000", sequence_length=12, prediction_horizon=5
     )
 
     # Check if inference server is available
@@ -233,7 +231,7 @@ def run_demo(duration: float = 30.0, dt: float = 0.1):
         if response.status_code == 200:
             health = response.json()
             logger.info(f"Inference server status: {health}")
-            if not health['model_loaded']:
+            if not health["model_loaded"]:
                 logger.warning("⚠️  No model loaded on inference server!")
                 logger.warning("   Run: POST /load_model with experiment config")
         else:
@@ -269,7 +267,8 @@ def run_demo(duration: float = 30.0, dt: float = 0.1):
             distance_to_target = np.linalg.norm(new_state[:2] - controller.target)
             logger.info(
                 f"Step {step:4d}: pos=({new_state[0]:.2f}, {new_state[1]:.2f}), "
-                f"dist={distance_to_target:.2f}, control=({control[0]:.2f}, {control[1]:.2f})"
+                f"dist={distance_to_target:.2f}, control=({control[0]:.2f}, "
+                f"{control[1]:.2f})"
             )
 
         trajectory.append(new_state.copy())
@@ -283,7 +282,9 @@ def run_demo(duration: float = 30.0, dt: float = 0.1):
 
     logger.info("\n=== Demo Complete ===")
     logger.info(f"Final position: ({final_state[0]:.2f}, {final_state[1]:.2f})")
-    logger.info(f"Target position: ({controller.target[0]:.2f}, {controller.target[1]:.2f})")
+    logger.info(
+        f"Target position: ({controller.target[0]:.2f}, {controller.target[1]:.2f})"
+    )
     logger.info(f"Final distance to target: {final_distance:.2f}")
 
     if final_distance < 0.5:
@@ -295,8 +296,12 @@ def run_demo(duration: float = 30.0, dt: float = 0.1):
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Robot control demo with Forcast inference")
-    parser.add_argument("--duration", type=float, default=30.0, help="Simulation duration (seconds)")
+    parser = argparse.ArgumentParser(
+        description="Robot control demo with Forcast inference"
+    )
+    parser.add_argument(
+        "--duration", type=float, default=30.0, help="Simulation duration (seconds)"
+    )
     parser.add_argument("--dt", type=float, default=0.1, help="Time step (seconds)")
 
     args = parser.parse_args()

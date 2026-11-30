@@ -10,10 +10,11 @@ so ``pytest tests/`` doesn't try to inject fixtures into them.
 """
 
 import sys
+from datetime import datetime
 from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
-from datetime import datetime
 
 # Note: this is a runnable validation script, not a pytest module.
 # ``tests/conftest.py`` adds it to ``collect_ignore`` so ``pytest tests/``
@@ -287,7 +288,7 @@ def test_loss_computation(model, X, y):
         print(f"  Total loss: {total_loss.numpy():.6f}")
         print("  Loss per horizon (first 3):")
         for h in range(min(3, len(losses))):
-            print(f"    Horizon {h+1}: {tf.reduce_mean(losses[h]).numpy():.6f}")
+            print(f"    Horizon {h + 1}: {tf.reduce_mean(losses[h]).numpy():.6f}")
 
         # Verify loss is non-negative
         if total_loss >= 0:
@@ -335,7 +336,9 @@ def test_training_step(model, X, y):
         gradients = tape.gradient(total_loss, model.trainable_variables)
 
         # Apply gradients
-        optimizer.apply_gradients(zip(gradients, model.trainable_variables))
+        optimizer.apply_gradients(
+            zip(gradients, model.trainable_variables, strict=True)
+        )
 
         print("✓ Training step successful")
         print(f"  Loss: {total_loss.numpy():.6f}")

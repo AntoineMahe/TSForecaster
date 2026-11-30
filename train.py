@@ -6,30 +6,30 @@ Example usage:
     python train.py --product btc_eur_5m --model MLP --epochs 50
 """
 
-import sys
 import logging
+import sys
 
 import tensorflow as tf
 
 from config import parse_args
 from data_pipeline import TimeSeriesDataPipeline
+from grad_trainer import GRADTrainer
 from models import (
-    MLP,
     CNN,
-    MHCNN,
-    RNN,
-    LSTM,
     GRU,
+    LSTM,
+    MHCNN,
+    MLP,
+    RNN,
     Attention,
-    MultiHeadAttention,
     Informer,
+    MultiHeadAttention,
     TransformerDecoder,
 )
-from models.multi_granularity_attention import MultiGranularityAttention
 from models.distributional import create_distributional_model
-from trainer import Trainer
+from models.multi_granularity_attention import MultiGranularityAttention
 from per_trainer import PERTrainer
-from grad_trainer import GRADTrainer
+from trainer import Trainer
 from training.per import PrioritizedReplayBuffer
 from visualization import analyze_predictions
 
@@ -111,7 +111,8 @@ def create_model(config):
             # TODO: For other models (MLP, CNN, LSTM, etc.), we'd need generic wrappers
             raise NotImplementedError(
                 f"Distributional forecasting not yet implemented for {model_type}. "
-                f"Currently supported: Attention, MultiHeadAttention, Informer, Decoder, MultiGranularityAttention"
+                "Currently supported: Attention, MultiHeadAttention, Informer, "
+                "Decoder, MultiGranularityAttention"
             )
     else:
         # Standard point-estimate models
@@ -211,7 +212,8 @@ def main():
                 granularity = product_parts[-1] if len(product_parts) > 0 else "1m"
                 config.data.granularities = [granularity]
                 logger.info(
-                    f"  Auto-detected granularity from product: {config.data.granularities}"
+                    "  Auto-detected granularity from product: "
+                    f"{config.data.granularities}"
                 )
             else:
                 logger.info(f"  Granularities: {config.data.granularities}")
@@ -224,7 +226,8 @@ def main():
                     for gran in config.data.granularities
                 }
                 logger.info(
-                    f"  Auto-set steps_per_granularity: {config.data.steps_per_granularity}"
+                    "  Auto-set steps_per_granularity: "
+                    f"{config.data.steps_per_granularity}"
                 )
 
             pipeline = MultiGranularityDataPipeline(config)

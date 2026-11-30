@@ -11,13 +11,10 @@ Implements proper scoring rules and calibration metrics for distributional model
 
 import numpy as np
 import tensorflow as tf
-from typing import Dict, List, Tuple, Optional
 
 
 def compute_crps(
-    y_true: np.ndarray,
-    quantile_predictions: np.ndarray,
-    quantile_levels: List[float]
+    y_true: np.ndarray, quantile_predictions: np.ndarray, quantile_levels: list[float]
 ) -> float:
     """
     Compute Continuous Ranked Probability Score (CRPS).
@@ -30,7 +27,8 @@ def compute_crps(
 
     Args:
         y_true: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels (e.g., [0.1, 0.25, 0.5, 0.75, 0.9])
 
     Returns:
@@ -64,16 +62,24 @@ def compute_crps(
                 x2 = grid_points[k + 1]
 
                 # CDF value at x1
-                F_x1 = np.sum(quantile_levels[quantiles <= x1]) / len(quantile_levels) if np.any(quantiles <= x1) else 0
+                F_x1 = (
+                    np.sum(quantile_levels[quantiles <= x1]) / len(quantile_levels)
+                    if np.any(quantiles <= x1)
+                    else 0
+                )
                 # CDF value at x2
-                F_x2 = np.sum(quantile_levels[quantiles <= x2]) / len(quantile_levels) if np.any(quantiles <= x2) else 0
+                F_x2 = (
+                    np.sum(quantile_levels[quantiles <= x2]) / len(quantile_levels)
+                    if np.any(quantiles <= x2)
+                    else 0
+                )
 
                 # Heaviside at x1 and x2
                 H_x1 = 1.0 if y <= x1 else 0.0
                 H_x2 = 1.0 if y <= x2 else 0.0
 
                 # Trapezoidal rule
-                crps += 0.5 * (x2 - x1) * ((F_x1 - H_x1)**2 + (F_x2 - H_x2)**2)
+                crps += 0.5 * (x2 - x1) * ((F_x1 - H_x1) ** 2 + (F_x2 - H_x2) ** 2)
 
             crps_values.append(crps)
 
@@ -83,8 +89,8 @@ def compute_crps(
 def compute_interval_score(
     y_true: np.ndarray,
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    alpha: float = 0.1
+    quantile_levels: list[float],
+    alpha: float = 0.1,
 ) -> float:
     """
     Compute Interval Score for prediction intervals.
@@ -96,7 +102,8 @@ def compute_interval_score(
 
     Args:
         y_true: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
         alpha: Miscoverage rate (default: 0.1 for 90% interval)
 
@@ -126,9 +133,9 @@ def compute_interval_score(
 def compute_calibration_error(
     y_true: np.ndarray,
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    confidence_levels: Optional[List[float]] = None
-) -> Dict[str, float]:
+    quantile_levels: list[float],
+    confidence_levels: list[float] | None = None,
+) -> dict[str, float]:
     """
     Compute calibration error for prediction intervals.
 
@@ -138,9 +145,11 @@ def compute_calibration_error(
 
     Args:
         y_true: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
-        confidence_levels: List of confidence levels to evaluate (default: [0.5, 0.8, 0.9])
+        confidence_levels: List of confidence levels to evaluate (default: [0.5, 0.8,
+        0.9])
 
     Returns:
         Dictionary with calibration errors for each confidence level
@@ -169,20 +178,24 @@ def compute_calibration_error(
         # Calibration error = |expected - observed|
         calibration_error = abs(conf_level - empirical_coverage)
 
-        calibration_errors[f'calibration_error_{int(conf_level*100)}'] = float(calibration_error)
-        calibration_errors[f'coverage_{int(conf_level*100)}'] = float(empirical_coverage)
+        calibration_errors[f"calibration_error_{int(conf_level * 100)}"] = float(
+            calibration_error
+        )
+        calibration_errors[f"coverage_{int(conf_level * 100)}"] = float(
+            empirical_coverage
+        )
 
     # Overall calibration error (average across all levels)
-    avg_error = np.mean([v for k, v in calibration_errors.items() if 'error' in k])
-    calibration_errors['avg_calibration_error'] = float(avg_error)
+    avg_error = np.mean([v for k, v in calibration_errors.items() if "error" in k])
+    calibration_errors["avg_calibration_error"] = float(avg_error)
 
     return calibration_errors
 
 
 def compute_sharpness(
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    confidence_level: float = 0.9
+    quantile_levels: list[float],
+    confidence_level: float = 0.9,
 ) -> float:
     """
     Compute sharpness of prediction intervals.
@@ -192,7 +205,8 @@ def compute_sharpness(
     with calibration (wider intervals are easier to calibrate).
 
     Args:
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
         confidence_level: Confidence level to evaluate (default: 0.9)
 
@@ -217,9 +231,7 @@ def compute_sharpness(
 
 
 def compute_quantile_score(
-    y_true: np.ndarray,
-    quantile_predictions: np.ndarray,
-    quantile_levels: List[float]
+    y_true: np.ndarray, quantile_predictions: np.ndarray, quantile_levels: list[float]
 ) -> float:
     """
     Compute average quantile score (pinball loss).
@@ -228,7 +240,8 @@ def compute_quantile_score(
 
     Args:
         y_true: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
 
     Returns:
@@ -242,27 +255,22 @@ def compute_quantile_score(
         errors = y_true - q_pred
 
         # Pinball loss
-        loss = np.where(
-            errors >= 0,
-            tau * errors,
-            (tau - 1) * errors
-        )
+        loss = np.where(errors >= 0, tau * errors, (tau - 1) * errors)
         total_loss += np.mean(loss)
 
     return float(total_loss / n_quantiles)
 
 
 def compute_all_distributional_metrics(
-    y_true: np.ndarray,
-    quantile_predictions: np.ndarray,
-    quantile_levels: List[float]
-) -> Dict[str, float]:
+    y_true: np.ndarray, quantile_predictions: np.ndarray, quantile_levels: list[float]
+) -> dict[str, float]:
     """
     Compute all distributional metrics.
 
     Args:
         y_true: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
 
     Returns:
@@ -271,12 +279,12 @@ def compute_all_distributional_metrics(
     metrics = {}
 
     # CRPS
-    metrics['crps'] = compute_crps(y_true, quantile_predictions, quantile_levels)
+    metrics["crps"] = compute_crps(y_true, quantile_predictions, quantile_levels)
 
     # Interval scores for different confidence levels
     for alpha in [0.1, 0.2, 0.5]:
         conf = int((1 - alpha) * 100)
-        metrics[f'interval_score_{conf}'] = compute_interval_score(
+        metrics[f"interval_score_{conf}"] = compute_interval_score(
             y_true, quantile_predictions, quantile_levels, alpha=alpha
         )
 
@@ -288,12 +296,12 @@ def compute_all_distributional_metrics(
 
     # Sharpness
     for conf in [0.5, 0.8, 0.9]:
-        metrics[f'sharpness_{int(conf*100)}'] = compute_sharpness(
+        metrics[f"sharpness_{int(conf * 100)}"] = compute_sharpness(
             quantile_predictions, quantile_levels, confidence_level=conf
         )
 
     # Quantile score
-    metrics['quantile_score'] = compute_quantile_score(
+    metrics["quantile_score"] = compute_quantile_score(
         y_true, quantile_predictions, quantile_levels
     )
 
@@ -301,10 +309,8 @@ def compute_all_distributional_metrics(
 
 
 def evaluate_distributional_model(
-    model,
-    dataset: tf.data.Dataset,
-    quantile_levels: List[float]
-) -> Dict[str, float]:
+    model, dataset: tf.data.Dataset, quantile_levels: list[float]
+) -> dict[str, float]:
     """
     Evaluate distributional model on a dataset.
 

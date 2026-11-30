@@ -9,19 +9,25 @@ Usage:
     docker compose exec tsforecastertraining python3 tests/test_models_gpu.py
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf  # noqa: E402
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
-from models import MLP, CNN, LSTM, GRU, Attention  # noqa: E402
 
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
+from models import CNN, GRU, LSTM, MLP, Attention  # noqa: E402
 
 # Skip the entire GPU suite when no GPU is visible to TensorFlow rather than
 # letting individual tests fail with cryptic device-placement errors.

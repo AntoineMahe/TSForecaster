@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
 Test database connection from Docker container.
-This script verifies that the forcast container can connect to the timeseriesdb postgres.
+This script verifies that the forcast container can connect to the timeseriesdb
+postgres.
 """
 
-import sys
 import logging
+import sys
+
 from database.dbmanager import DBManager, get_available_products
 
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
 
 def test_database_connection():
     """Test database connection and list available products."""
@@ -37,8 +39,10 @@ def test_database_connection():
     except Exception as e:
         logger.error(f"Database connection failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
+
 
 if __name__ == "__main__":
     success = test_database_connection()

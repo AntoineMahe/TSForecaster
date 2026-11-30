@@ -1,6 +1,69 @@
-# JINT paper reproduction — v3 5-fold report
+# JINT paper reproduction: v5 5-fold report (timestamp fix)
 
-## TL;DR — paper claim quantitatively reproduced
+## Erratum (2026-11-05): v3 numbers measured the wrong targets
+
+Every `boat_simu/*.bag.h5` file stores `[t | v_lin, v_lat, v_rot |
+cmd_lin, cmd_ang]`. Up to v0.2.0 the loader kept the timestamp `t` as an
+input feature, and the default `state_indices=(0, 1, 2)` selected
+`[t, v_lin, v_lat]` as targets. `v_rot` was never predicted, and one of
+the three targets was a near-linear ramp (step-1 MSE ≈ 0.0016), which
+pulled the aggregate RMSE down. The original toolbox ran with
+`--timestamp_idx 0` and dropped the column.
+
+The loader now validates column 0 as a strictly increasing timestamp
+and drops it (`data_loader._drop_timestamp`, regression tests in
+`tests/test_jint_data_loader.py`). The full 5-fold × 5-seed run was
+repeated with the same hyperparameters. The v3 tables are kept below,
+under "Superseded v3 results", for reference.
+
+**Effect:** absolute RMSE rises by about 20% (the easy target is gone).
+The relative claim holds: PER and GRAD beat uniform on 25/25 paired
+(seed, fold) runs, for both single-step and multi-step RMSE.
+
+## TL;DR: paper claim reproduced (v5, corrected targets)
+
+5-fold cross-validation × 5 seeds × 3 schemes (75 runs) on the
+simulated Heron USV dataset. Targets: `v_lin, v_lat, v_rot`. RMSE in
+train-normalised units; "vs uniform" is the ratio of means.
+
+| Scheme | single-step RMSE (n=25) | vs uniform | multi-step RMSE (n=25) | vs uniform | Paper claim (single-step) |
+|---|---:|---:|---:|---:|---:|
+| uniform | 0.0937 ± 0.0038 | — | 0.1703 ± 0.0028 | — | 0.066 ± 0.014 (random) / 0.082 ± 0.003 (unbalanced) |
+| **PER warm-start** (α=β=0.7) | **0.0807 ± 0.0039** | **−13.8%** | **0.1508 ± 0.0061** | **−11.5%** | −9% (random) to −17% (unbalanced) |
+| **GRAD** (sbs=512) | **0.0810 ± 0.0044** | **−13.5%** | **0.1556 ± 0.0060** | **−8.6%** | −21% (random) to −15% (unbalanced) |
+
+PER lands in the paper's range; GRAD is about 1.5 points short of the
+paper's lower bound, as in v3. PER and GRAD are now tied on single-step
+RMSE; PER is ahead on multi-step. Absolute levels (uniform 0.094, PER
+0.081) are close to the paper's "unbalanced" column (0.082, 0.068),
+with a similar gap between schemes.
+
+### Per-fold breakdown (v5, single-step RMSE, mean over 5 seeds)
+
+| fold | uniform | PER warm | Δ PER | GRAD | Δ GRAD |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0899 | 0.0800 | −11.0% | 0.0855 | −4.9% |
+| 2 | 0.0976 | 0.0871 | −10.8% | 0.0855 | −12.4% |
+| 3 | 0.0948 | 0.0808 | −14.7% | 0.0804 | −15.1% |
+| 4 | 0.0913 | 0.0765 | −16.2% | 0.0747 | −18.2% |
+| 5 | 0.0947 | 0.0792 | −16.4% | 0.0788 | −16.8% |
+| **mean** | **0.0937** | **0.0807** | **−13.8%** | **0.0810** | **−13.5%** |
+
+Mean step-1 MSE per target (normalised), all folds and seeds:
+
+| Scheme | v_lin | v_lat | v_rot |
+|---|---:|---:|---:|
+| uniform | 0.0041 | 0.0120 | 0.0102 |
+| PER | 0.0020 | 0.0096 | 0.0080 |
+| GRAD | 0.0021 | 0.0096 | 0.0080 |
+
+Fold 1 is still the weakest fold for GRAD, folds 4–5 the strongest,
+as in v3.
+
+## Superseded v3 results (timestamp bug, targets `[t, v_lin, v_lat]`)
+
+Kept for reference only; see the erratum above.
+`comparison_v3_timestamp_bug.json` holds the raw v3 runs.
 
 5-fold cross-validation × 5 seeds × 3 schemes (75 runs + 5 cold-start
 PER from earlier comparison runs) on the simulated Heron USV dataset.
@@ -17,7 +80,7 @@ just below the paper's lower bound. **The paper's headline qualitative
 *and* quantitative claim is reproduced.** Cold-start PER row preserved
 from earlier runs to demonstrate the warm-start protocol matters.
 
-## Per-fold breakdown
+### Per-fold breakdown (v3)
 
 | fold | uniform | PER warm | Δ PER | GRAD | Δ GRAD |
 |---:|---:|---:|---:|---:|---:|
@@ -33,7 +96,7 @@ Folds 4 and 5 show wins approaching the paper's upper bound (-20 to
 enough rare-region samples in some splits for prioritization to find.
 Folds 1 and 2 show smaller wins, presumably more "balanced" splits.
 
-## Reproduction quality summary
+### Reproduction quality summary (v3)
 
 - ✓ **Direction reproduced** — both PER and GRAD beat uniform on every
   one of 25 GRAD runs and 25 PER runs across 5 folds and 5 seeds (with
@@ -49,7 +112,7 @@ Folds 1 and 2 show smaller wins, presumably more "balanced" splits.
   segregating "fully random" vs "unbalanced" data into separate
   experiments — the bigger GRAD wins are on the imbalanced data.
 
-## Root-cause history (v1 → v3 5-fold)
+## Root-cause history (v1 → v5 5-fold)
 
 Cumulative across the JINT reproduction:
 
@@ -63,11 +126,13 @@ Cumulative across the JINT reproduction:
 | Single-fold result was lucky/unlucky depending on which fold | This commit | Multi-fold CV averages out fold variability |
 | Hardcoded OOM-prevention knobs | `ecb21ff` hygiene | Configurable via TrainingConfig |
 | Visualization correctness (PIT div-by-zero, mislabeled CI bands, denormalize indices, etc.) | `ad23d91` Pass 3 | Publication figures truthful |
+| Timestamp column kept as input and selected as target 0 | `2e2f073` (v5) | Targets are now `v_lin, v_lat, v_rot`; RMSE +20%, relative claim unchanged |
 
-## Setup recap (v3 / 5-fold)
+## Setup recap (v5 / 5-fold; same as v3 apart from the timestamp fix)
 
-- Data: 70 `simu_heron_walk_*.bag.h5` files in `boat_simu/`, pooled,
-  5-fold split BY FILE.
+- Data: 67 `simu_heron_walk_*.bag.h5` files in `boat_simu/`, pooled,
+  5-fold split BY FILE. The timestamp column is dropped on read, so
+  models see 5 features (3 states + 2 commands) per step.
 - Train subsampled to 80k windows per fold seed.
 - Network: `MLP[32, 32]` ReLU, no dropout, Adam lr=1e-3.
 - Input: 6-step flattened state+command history. Outputs: 3
@@ -82,9 +147,12 @@ Cumulative across the JINT reproduction:
 
 ## Files
 
-- `experiments/paper_reproduction_jint/comparison.json` — 80 runs
-  (5×5 uniform + 5 cold PER + 5×5 warm PER + 5×5 GRAD)
-- `results/paper_reproduction_jint/comparison_v3_5fold.json` — duplicate
+- `experiments/paper_reproduction_jint/comparison.json` — v5, 75 runs
+  (5×5 uniform + 5×5 warm PER + 5×5 GRAD), corrected targets
+- `experiments/paper_reproduction_jint/comparison_v3_timestamp_bug.json`
+  — v3, 80 runs (adds 5 cold PER), superseded (timestamp bug)
+- `results/paper_reproduction_jint/comparison_v3_5fold.json` — local
+  (untracked) duplicate of the v3 file
 - `results/paper_reproduction_jint/comparison_v3_jint_hparams.json` —
   earlier fold-1-only snapshot
 - `results/paper_reproduction_jint/comparison_v4_paper_hparams.json` —
@@ -116,7 +184,7 @@ Cumulative across the JINT reproduction:
 # .env: EXTERNAL_DATA_PATH=/home/nol/Data/Workspace/archive/thesis/rss_boat_paper/rss-kingfisher-drone/data
 docker compose down && docker compose up -d
 
-# v3 5-fold (this report):
+# v5 5-fold (this report):
 docker compose exec tsforecastertraining python3 \
     experiments/paper_reproduction_jint/reproduce.py \
     --schemes uniform per grad --seeds 1 2 3 4 5 \

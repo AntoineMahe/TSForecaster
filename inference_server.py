@@ -7,24 +7,28 @@ Designed for robot control, trading systems, and other real-time applications.
 """
 
 import logging
-import time
 import random
-import numpy as np
-from fastapi import FastAPI, HTTPException, Header, Response
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict
+import time
 from pathlib import Path
-from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
+import numpy as np
+from fastapi import FastAPI, Header, HTTPException, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
+from pydantic import BaseModel, Field
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
 from inference_engine import InferenceEngine
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
-from model_registry import ModelRegistry, DeploymentStage
-
+from model_registry import ModelRegistry
 
 # Setup logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -35,56 +39,70 @@ logger = logging.getLogger(__name__)
 
 # Request counters
 prediction_requests_total = Counter(
-    'tsforecaster_prediction_requests_total',
-    'Total number of prediction requests',
-    ['model_version', 'endpoint']
+    "tsforecaster_prediction_requests_total",
+    "Total number of prediction requests",
+    ["model_version", "endpoint"],
 )
 
 prediction_errors_total = Counter(
-    'tsforecaster_prediction_errors_total',
-    'Total number of prediction errors',
-    ['model_version', 'endpoint', 'error_type']
+    "tsforecaster_prediction_errors_total",
+    "Total number of prediction errors",
+    ["model_version", "endpoint", "error_type"],
 )
 
 # Latency histograms
 prediction_duration_seconds = Histogram(
-    'tsforecaster_prediction_duration_seconds',
-    'Time spent processing prediction requests',
-    ['model_version', 'endpoint'],
-    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0)
+    "tsforecaster_prediction_duration_seconds",
+    "Time spent processing prediction requests",
+    ["model_version", "endpoint"],
+    buckets=(
+        0.001,
+        0.005,
+        0.01,
+        0.025,
+        0.05,
+        0.075,
+        0.1,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        2.5,
+        5.0,
+        7.5,
+        10.0,
+    ),
 )
 
 # Model version selection (for A/B testing analytics)
 model_version_selections = Counter(
-    'tsforecaster_model_version_selections_total',
-    'Number of times each model version was selected for inference',
-    ['model_name', 'version']
+    "tsforecaster_model_version_selections_total",
+    "Number of times each model version was selected for inference",
+    ["model_name", "version"],
 )
 
 # Loaded models gauge
 loaded_models_count = Gauge(
-    'tsforecaster_loaded_models_count',
-    'Number of currently loaded model versions'
+    "tsforecaster_loaded_models_count", "Number of currently loaded model versions"
 )
 
 # Traffic weight gauge
 model_traffic_weight = Gauge(
-    'tsforecaster_model_traffic_weight',
-    'Configured traffic weight for each model version',
-    ['model_name', 'version']
+    "tsforecaster_model_traffic_weight",
+    "Configured traffic weight for each model version",
+    ["model_name", "version"],
 )
 
 
 # Pydantic models for API
 class PredictionRequest(BaseModel):
     """Request model for single prediction."""
-    input_sequence: List[List[float]] = Field(
-        ...,
-        description="Input sequence of shape (sequence_length, num_features)"
+
+    input_sequence: list[list[float]] = Field(
+        ..., description="Input sequence of shape (sequence_length, num_features)"
     )
     denormalize: bool = Field(
-        default=True,
-        description="Whether to denormalize the output"
+        default=True, description="Whether to denormalize the output"
     )
 
     class Config:
@@ -95,35 +113,36 @@ class PredictionRequest(BaseModel):
                     [1.1, 2.1, 3.1, 4.1, 5.1],  # timestep 2
                     # ... more timesteps
                 ],
-                "denormalize": True
+                "denormalize": True,
             }
         }
 
 
 class SequencePredictionRequest(BaseModel):
     """Request model for multi-step prediction."""
-    initial_sequence: List[List[float]] = Field(
+
+    initial_sequence: list[list[float]] = Field(
         ...,
-        description="Initial input sequence of shape (sequence_length, num_features)"
+        description="Initial input sequence of shape (sequence_length, num_features)",
     )
     num_steps: int = Field(
-        ...,
-        ge=1,
-        le=1000,
-        description="Number of steps to predict ahead"
+        ..., ge=1, le=1000, description="Number of steps to predict ahead"
     )
     denormalize: bool = Field(default=True)
 
 
 class BatchPredictionRequest(BaseModel):
     """Request model for batch prediction."""
-    input_sequences: List[List[List[float]]] = Field(
+
+    input_sequences: list[list[list[float]]] = Field(
         ...,
-        description="Batch of input sequences of shape (batch_size, sequence_length, num_features)"
+        description=(
+            "Batch of input sequences of shape (batch_size, sequence_length, "
+            "num_features)"
+        ),
     )
     denormalize: bool = Field(
-        default=True,
-        description="Whether to denormalize the output"
+        default=True, description="Whether to denormalize the output"
     )
 
     class Config:
@@ -133,35 +152,41 @@ class BatchPredictionRequest(BaseModel):
                     [[1.0, 2.0, 3.0], [1.1, 2.1, 3.1]],  # sequence 1
                     [[2.0, 3.0, 4.0], [2.1, 3.1, 4.1]],  # sequence 2
                 ],
-                "denormalize": True
+                "denormalize": True,
             }
         }
 
 
 class PredictionResponse(BaseModel):
     """Response model for predictions."""
-    predictions: List[List[float]] = Field(
+
+    predictions: list[list[float]] = Field(
         ...,
-        description="Predictions of shape (forecast_horizon, output_dim) or (num_steps, output_dim)"
+        description=(
+            "Predictions of shape (forecast_horizon, output_dim) or (num_steps, "
+            "output_dim)"
+        ),
     )
     model_type: str
     sequence_length: int
     forecast_horizon: int
-    inference_time_ms: Optional[float] = Field(
-        default=None,
-        description="Time taken for inference in milliseconds"
+    inference_time_ms: float | None = Field(
+        default=None, description="Time taken for inference in milliseconds"
     )
-    model_version: Optional[str] = Field(
+    model_version: str | None = Field(
         default=None,
-        description="Model version ID that served this request (for A/B testing)"
+        description="Model version ID that served this request (for A/B testing)",
     )
 
 
 class BatchPredictionResponse(BaseModel):
     """Response model for batch predictions."""
-    predictions: List[List[List[float]]] = Field(
+
+    predictions: list[list[list[float]]] = Field(
         ...,
-        description="Batch predictions of shape (batch_size, forecast_horizon, output_dim)"
+        description=(
+            "Batch predictions of shape (batch_size, forecast_horizon, output_dim)"
+        ),
     )
     model_type: str
     sequence_length: int
@@ -177,26 +202,27 @@ class BatchPredictionResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     """Health check response."""
+
     status: str
     model_loaded: bool
-    model_type: Optional[str] = None
-    checkpoint_path: Optional[str] = None
+    model_type: str | None = None
+    checkpoint_path: str | None = None
 
 
 # Global inference engines for A/B testing
-inference_engines: Dict[str, InferenceEngine] = {}  # {model_version_id: engine}
-model_registry: Optional[ModelRegistry] = None
-default_model_name: Optional[str] = None
+inference_engines: dict[str, InferenceEngine] = {}  # {model_version_id: engine}
+model_registry: ModelRegistry | None = None
+default_model_name: str | None = None
 
 # Legacy single-model support
-inference_engine: Optional[InferenceEngine] = None
+inference_engine: InferenceEngine | None = None
 
 
 # Create FastAPI app
 app = FastAPI(
     title="Forcast Inference Server",
     description="REST API for time-series forecasting using trained Forcast models",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 
@@ -213,8 +239,12 @@ async def health_check():
     return {
         "status": "healthy",
         "model_loaded": inference_engine is not None,
-        "model_type": inference_engine.config.model.model_type if inference_engine else None,
-        "checkpoint_path": str(inference_engine.checkpoint_path) if inference_engine else None
+        "model_type": inference_engine.config.model.model_type
+        if inference_engine
+        else None,
+        "checkpoint_path": str(inference_engine.checkpoint_path)
+        if inference_engine
+        else None,
     }
 
 
@@ -222,18 +252,20 @@ async def health_check():
 async def load_model_endpoint(
     experiment_name: str,
     checkpoint_dir: str = "./checkpoints",
-    config_dict: Optional[Dict] = None,
-    normalization_params: Optional[Dict] = None
+    config_dict: dict | None = None,
+    normalization_params: dict | None = None,
 ):
     """
     Load a model from checkpoint.
 
-    Automatically loads config from config.json if available, otherwise requires config_dict.
+    Automatically loads config from config.json if available, otherwise requires
+    config_dict.
 
     Args:
         experiment_name: Name of the experiment (e.g., 'MLP_easy_20251128_180313')
         checkpoint_dir: Base checkpoint directory
-        config_dict: Configuration dict (optional if config.json exists in checkpoint dir)
+        config_dict: Configuration dict (optional if config.json exists in checkpoint
+        dir)
         normalization_params: Dict with 'mean' and 'std' arrays (optional)
     """
     global inference_engine
@@ -242,7 +274,7 @@ async def load_model_endpoint(
         load_start_time = time.time()
 
         # Try auto-loading from config.json first
-        config_path = Path(checkpoint_dir) / experiment_name / 'config.json'
+        config_path = Path(checkpoint_dir) / experiment_name / "config.json"
 
         if config_path.exists():
             # Auto-load from config.json
@@ -250,7 +282,7 @@ async def load_model_endpoint(
             inference_engine = InferenceEngine.from_experiment(
                 experiment_name=experiment_name,
                 checkpoint_dir=checkpoint_dir,
-                normalization_params=normalization_params
+                normalization_params=normalization_params,
             )
             load_method = "auto-loaded from config.json"
 
@@ -261,16 +293,16 @@ async def load_model_endpoint(
 
             # Reconstruct Config from dict
             config = Config(
-                data=DataConfig(**config_dict['data']),
-                model=ModelConfig(**config_dict['model']),
-                training=TrainingConfig(**config_dict.get('training', {})),
-                logging=LoggingConfig(**config_dict.get('logging', {}))
+                data=DataConfig(**config_dict["data"]),
+                model=ModelConfig(**config_dict["model"]),
+                training=TrainingConfig(**config_dict.get("training", {})),
+                logging=LoggingConfig(**config_dict.get("logging", {})),
             )
 
             inference_engine = InferenceEngine(
                 checkpoint_path=checkpoint_path,
                 config=config,
-                normalization_params=normalization_params
+                normalization_params=normalization_params,
             )
             load_method = "loaded from provided config_dict"
 
@@ -279,9 +311,11 @@ async def load_model_endpoint(
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"No config.json found at {config_path} and no config_dict provided. "
-                    f"Either provide config_dict or use a checkpoint with saved config.json."
-                )
+                    f"No config.json found at {config_path} and no config_dict "
+                    "provided. "
+                    "Either provide config_dict or use a checkpoint with saved "
+                    "config.json."
+                ),
             )
 
         load_time = time.time() - load_start_time
@@ -293,14 +327,14 @@ async def load_model_endpoint(
             "message": f"Model loaded from {experiment_name}",
             "model_type": inference_engine.config.model.model_type,
             "load_method": load_method,
-            "load_time_s": load_time
+            "load_time_s": load_time,
         }
 
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error loading model: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/predict", response_model=PredictionResponse)
@@ -313,8 +347,7 @@ async def predict(request: PredictionRequest):
     """
     if inference_engine is None:
         raise HTTPException(
-            status_code=503,
-            detail="Model not loaded. Call /load_model first."
+            status_code=503, detail="Model not loaded. Call /load_model first."
         )
 
     try:
@@ -326,16 +359,15 @@ async def predict(request: PredictionRequest):
         # Make prediction
         prediction_start = time.time()
         predictions = inference_engine.predict(
-            input_array,
-            denormalize=request.denormalize
+            input_array, denormalize=request.denormalize
         )
         prediction_time = time.time() - prediction_start
 
         total_time = time.time() - request_start_time
 
         logger.info(
-            f"Prediction request: prediction={prediction_time*1000:.2f}ms, "
-            f"total={total_time*1000:.2f}ms"
+            f"Prediction request: prediction={prediction_time * 1000:.2f}ms, "
+            f"total={total_time * 1000:.2f}ms"
         )
 
         return {
@@ -343,14 +375,14 @@ async def predict(request: PredictionRequest):
             "model_type": inference_engine.config.model.model_type,
             "sequence_length": inference_engine.config.data.sequence_length,
             "forecast_horizon": inference_engine.config.data.forecast_horizon,
-            "inference_time_ms": prediction_time * 1000
+            "inference_time_ms": prediction_time * 1000,
         }
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Prediction error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/predict_sequence", response_model=PredictionResponse)
@@ -363,8 +395,7 @@ async def predict_sequence(request: SequencePredictionRequest):
     """
     if inference_engine is None:
         raise HTTPException(
-            status_code=503,
-            detail="Model not loaded. Call /load_model first."
+            status_code=503, detail="Model not loaded. Call /load_model first."
         )
 
     try:
@@ -378,7 +409,7 @@ async def predict_sequence(request: SequencePredictionRequest):
         predictions = inference_engine.predict_sequence(
             initial_input=input_array,
             num_steps=request.num_steps,
-            denormalize=request.denormalize
+            denormalize=request.denormalize,
         )
         prediction_time = time.time() - prediction_start
 
@@ -386,7 +417,8 @@ async def predict_sequence(request: SequencePredictionRequest):
 
         logger.info(
             f"Sequence prediction request: num_steps={request.num_steps}, "
-            f"prediction={prediction_time*1000:.2f}ms, total={total_time*1000:.2f}ms"
+            f"prediction={prediction_time * 1000:.2f}ms, "
+            f"total={total_time * 1000:.2f}ms"
         )
 
         return {
@@ -394,14 +426,14 @@ async def predict_sequence(request: SequencePredictionRequest):
             "model_type": inference_engine.config.model.model_type,
             "sequence_length": inference_engine.config.data.sequence_length,
             "forecast_horizon": request.num_steps,
-            "inference_time_ms": prediction_time * 1000
+            "inference_time_ms": prediction_time * 1000,
         }
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Sequence prediction error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/predict_batch", response_model=BatchPredictionResponse)
@@ -409,16 +441,17 @@ async def predict_batch(request: BatchPredictionRequest):
     """
     Make batch predictions for multiple sequences.
 
-    Optimized for high-throughput inference by processing all sequences in a single batch.
+    Optimized for high-throughput inference by processing all sequences in a single
+    batch.
     More efficient than calling /predict multiple times.
 
-    The input sequences should be normalized if the model was trained on normalized data.
+    The input sequences should be normalized if the model was trained on normalized
+    data.
     Set denormalize=True to get predictions in original scale.
     """
     if inference_engine is None:
         raise HTTPException(
-            status_code=503,
-            detail="Model not loaded. Call /load_model first."
+            status_code=503, detail="Model not loaded. Call /load_model first."
         )
 
     try:
@@ -431,8 +464,7 @@ async def predict_batch(request: BatchPredictionRequest):
         # Make batch prediction
         prediction_start = time.time()
         predictions = inference_engine.predict(
-            input_array,
-            denormalize=request.denormalize
+            input_array, denormalize=request.denormalize
         )
         prediction_time = time.time() - prediction_start
 
@@ -441,9 +473,9 @@ async def predict_batch(request: BatchPredictionRequest):
 
         logger.info(
             f"Batch prediction request: batch_size={batch_size}, "
-            f"total_inference={prediction_time*1000:.2f}ms, "
-            f"avg_per_sample={avg_time*1000:.2f}ms, "
-            f"total={total_time*1000:.2f}ms"
+            f"total_inference={prediction_time * 1000:.2f}ms, "
+            f"avg_per_sample={avg_time * 1000:.2f}ms, "
+            f"total={total_time * 1000:.2f}ms"
         )
 
         return {
@@ -453,19 +485,20 @@ async def predict_batch(request: BatchPredictionRequest):
             "forecast_horizon": inference_engine.config.data.forecast_horizon,
             "batch_size": batch_size,
             "inference_time_ms": prediction_time * 1000,
-            "avg_inference_time_ms": avg_time * 1000
+            "avg_inference_time_ms": avg_time * 1000,
         }
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Batch prediction error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 # ============================================================================
 # A/B Testing Endpoints
 # ============================================================================
+
 
 @app.post("/registry/init")
 async def init_registry(registry_dir: str = "./model_registry"):
@@ -485,18 +518,18 @@ async def init_registry(registry_dir: str = "./model_registry"):
             "status": "success",
             "message": f"Registry initialized at {registry_dir}",
             "num_models": len(models),
-            "models": models
+            "models": models,
         }
     except Exception as e:
         logger.error(f"Error initializing registry: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/registry/load_production")
 async def load_production_models(
     model_name: str,
     checkpoint_dir: str = "./checkpoints",
-    normalization_params: Optional[Dict] = None
+    normalization_params: dict | None = None,
 ):
     """
     Load all production versions of a model for A/B testing.
@@ -514,7 +547,7 @@ async def load_production_models(
     if model_registry is None:
         raise HTTPException(
             status_code=503,
-            detail="Registry not initialized. Call /registry/init first."
+            detail="Registry not initialized. Call /registry/init first.",
         )
 
     try:
@@ -525,8 +558,7 @@ async def load_production_models(
 
         if not prod_versions:
             raise HTTPException(
-                status_code=404,
-                detail=f"No production versions found for {model_name}"
+                status_code=404, detail=f"No production versions found for {model_name}"
             )
 
         # Load each version
@@ -536,7 +568,7 @@ async def load_production_models(
 
             # Load inference engine
             experiment_path = Path(checkpoint_dir) / metadata.experiment_name
-            config_path = experiment_path / 'config.json'
+            config_path = experiment_path / "config.json"
 
             if not config_path.exists():
                 logger.warning(f"Config not found for {version_id}, skipping")
@@ -545,16 +577,18 @@ async def load_production_models(
             engine = InferenceEngine.from_experiment(
                 experiment_name=metadata.experiment_name,
                 checkpoint_dir=checkpoint_dir,
-                normalization_params=normalization_params
+                normalization_params=normalization_params,
             )
 
             inference_engines[version_id] = engine
-            loaded_versions.append({
-                "version": metadata.version,
-                "traffic_weight": metadata.traffic_weight,
-                "val_loss": metadata.metrics.val_loss,
-                "stage": metadata.stage.value
-            })
+            loaded_versions.append(
+                {
+                    "version": metadata.version,
+                    "traffic_weight": metadata.traffic_weight,
+                    "val_loss": metadata.metrics.val_loss,
+                    "stage": metadata.stage.value,
+                }
+            )
 
             logger.info(
                 f"Loaded {version_id}: traffic={metadata.traffic_weight}%, "
@@ -562,13 +596,12 @@ async def load_production_models(
             )
 
             # Update traffic weight gauge
-            parts = version_id.rsplit('_v', 1)
+            parts = version_id.rsplit("_v", 1)
             if len(parts) == 2:
                 mdl_name, ver = parts
-                model_traffic_weight.labels(
-                    model_name=mdl_name,
-                    version=ver
-                ).set(metadata.traffic_weight)
+                model_traffic_weight.labels(model_name=mdl_name, version=ver).set(
+                    metadata.traffic_weight
+                )
 
         default_model_name = model_name
         load_time = time.time() - load_start_time
@@ -590,14 +623,14 @@ async def load_production_models(
             "versions_loaded": len(loaded_versions),
             "versions": loaded_versions,
             "total_traffic_weight": total_weight,
-            "load_time_s": load_time
+            "load_time_s": load_time,
         }
 
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error loading production models: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 def _select_model_version() -> str:
@@ -618,9 +651,9 @@ def _select_model_version() -> str:
     version_weights = {}
     total_weight = 0.0
 
-    for version_id in inference_engines.keys():
+    for version_id in inference_engines:
         # Parse version_id: "model_name_v{version}"
-        parts = version_id.rsplit('_v', 1)
+        parts = version_id.rsplit("_v", 1)
         if len(parts) != 2:
             continue
 
@@ -655,8 +688,7 @@ def _select_model_version() -> str:
 
 @app.post("/predict_ab", response_model=PredictionResponse)
 async def predict_ab(
-    request: PredictionRequest,
-    x_model_version: Optional[str] = Header(None)
+    request: PredictionRequest, x_model_version: str | None = Header(None)
 ):
     """
     Make prediction with A/B testing support.
@@ -670,7 +702,7 @@ async def predict_ab(
     if not inference_engines:
         raise HTTPException(
             status_code=503,
-            detail="No models loaded. Call /registry/load_production first."
+            detail="No models loaded. Call /registry/load_production first.",
         )
 
     version_id = None
@@ -688,39 +720,36 @@ async def predict_ab(
         engine = inference_engines[version_id]
 
         # Record version selection
-        parts = version_id.rsplit('_v', 1)
+        parts = version_id.rsplit("_v", 1)
         if len(parts) == 2:
             model_name, version = parts
-            model_version_selections.labels(model_name=model_name, version=version).inc()
+            model_version_selections.labels(
+                model_name=model_name, version=version
+            ).inc()
 
         # Convert to numpy array
         input_array = np.array(request.input_sequence, dtype=np.float32)
 
         # Make prediction with timing
         prediction_start = time.time()
-        predictions = engine.predict(
-            input_array,
-            denormalize=request.denormalize
-        )
+        predictions = engine.predict(input_array, denormalize=request.denormalize)
         prediction_time = time.time() - prediction_start
 
         total_time = time.time() - request_start_time
 
         # Record metrics
         prediction_requests_total.labels(
-            model_version=version_id,
-            endpoint='predict_ab'
+            model_version=version_id, endpoint="predict_ab"
         ).inc()
 
         prediction_duration_seconds.labels(
-            model_version=version_id,
-            endpoint='predict_ab'
+            model_version=version_id, endpoint="predict_ab"
         ).observe(prediction_time)
 
         logger.info(
             f"A/B prediction: version={version_id}, "
-            f"prediction={prediction_time*1000:.2f}ms, "
-            f"total={total_time*1000:.2f}ms"
+            f"prediction={prediction_time * 1000:.2f}ms, "
+            f"total={total_time * 1000:.2f}ms"
         )
 
         return {
@@ -729,28 +758,24 @@ async def predict_ab(
             "sequence_length": engine.config.data.sequence_length,
             "forecast_horizon": engine.config.data.forecast_horizon,
             "inference_time_ms": prediction_time * 1000,
-            "model_version": version_id
+            "model_version": version_id,
         }
 
     except ValueError as e:
         # Record error metrics
         if version_id:
             prediction_errors_total.labels(
-                model_version=version_id,
-                endpoint='predict_ab',
-                error_type='validation'
+                model_version=version_id, endpoint="predict_ab", error_type="validation"
             ).inc()
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         # Record error metrics
         if version_id:
             prediction_errors_total.labels(
-                model_version=version_id,
-                endpoint='predict_ab',
-                error_type='internal'
+                model_version=version_id, endpoint="predict_ab", error_type="internal"
             ).inc()
         logger.error(f"A/B prediction error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.get("/metrics")
@@ -760,9 +785,12 @@ async def metrics():
 
     Exposes metrics for monitoring:
     - tsforecaster_prediction_requests_total: Request counter by version and endpoint
-    - tsforecaster_prediction_errors_total: Error counter by version, endpoint, and error type
-    - tsforecaster_prediction_duration_seconds: Latency histogram by version and endpoint
-    - tsforecaster_model_version_selections_total: Version selection counter for A/B testing
+    - tsforecaster_prediction_errors_total: Error counter by version, endpoint, and
+    error type
+    - tsforecaster_prediction_duration_seconds: Latency histogram by version and
+    endpoint
+    - tsforecaster_model_version_selections_total: Version selection counter for A/B
+    testing
     - tsforecaster_loaded_models_count: Number of loaded model versions
     - tsforecaster_model_traffic_weight: Configured traffic weights
     """
@@ -773,32 +801,30 @@ async def metrics():
 async def registry_status():
     """Get current registry and loaded models status."""
     if model_registry is None:
-        return {
-            "registry_initialized": False,
-            "loaded_models": 0,
-            "versions": []
-        }
+        return {"registry_initialized": False, "loaded_models": 0, "versions": []}
 
     # Get info about loaded models
     loaded_versions = []
     for version_id, engine in inference_engines.items():
         # Parse version_id
-        parts = version_id.rsplit('_v', 1)
+        parts = version_id.rsplit("_v", 1)
         if len(parts) == 2:
             model_name, version_str = parts
             version = int(version_str)
 
             try:
                 metadata = model_registry.get_version(model_name, version)
-                loaded_versions.append({
-                    "version_id": version_id,
-                    "model_name": model_name,
-                    "version": version,
-                    "traffic_weight": metadata.traffic_weight,
-                    "stage": metadata.stage.value,
-                    "model_type": engine.config.model.model_type,
-                    "val_loss": metadata.metrics.val_loss
-                })
+                loaded_versions.append(
+                    {
+                        "version_id": version_id,
+                        "model_name": model_name,
+                        "version": version,
+                        "traffic_weight": metadata.traffic_weight,
+                        "stage": metadata.stage.value,
+                        "model_type": engine.config.model.model_type,
+                        "val_loss": metadata.metrics.val_loss,
+                    }
+                )
             except Exception as e:
                 logger.warning(f"Could not get metadata for {version_id}: {e}")
 
@@ -807,16 +833,11 @@ async def registry_status():
         "default_model_name": default_model_name,
         "loaded_models": len(inference_engines),
         "versions": loaded_versions,
-        "total_traffic_weight": sum(v["traffic_weight"] for v in loaded_versions)
+        "total_traffic_weight": sum(v["traffic_weight"] for v in loaded_versions),
     }
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(
-        app,
-        host="0.0.0.0",
-        port=8000,
-        log_level="info"
-    )
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")

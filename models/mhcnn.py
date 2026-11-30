@@ -8,6 +8,7 @@ to capture patterns at different temporal scales simultaneously.
 """
 
 import tensorflow as tf
+
 from .base import BaseForecaster
 
 
@@ -45,7 +46,8 @@ class MHCNN(BaseForecaster):
         Args:
             config: Configuration object with:
                 - model.conv_filters: Filters per head (default: [32])
-                - model.kernel_sizes: List of kernel sizes for heads (default: [3,4,5,6])
+                - model.kernel_sizes: List of kernel sizes for heads (default:
+                [3,4,5,6])
                 - model.hidden_units: Dense layer units after concatenation
                 - model.dropout: Dropout rate
                 - model.pool_size: Pool size (0 = no pooling)

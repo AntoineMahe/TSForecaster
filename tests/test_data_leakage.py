@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, "/app")
 
 import unittest  # noqa: E402
+
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -47,12 +48,14 @@ class TestDataLeakage(unittest.TestCase):
         self.assertLess(
             max_train,
             min_val,
-            f"Train should end before val starts: train_end={max_train}, val_start={min_val}",
+            f"Train should end before val starts: train_end={max_train}, "
+            f"val_start={min_val}",
         )
         self.assertLess(
             max_val,
             min_test,
-            f"Val should end before test starts: val_end={max_val}, test_start={min_test}",
+            f"Val should end before test starts: val_end={max_val}, "
+            f"test_start={min_test}",
         )
 
         print("✓ No temporal overlap detected")
@@ -78,7 +81,8 @@ class TestDataLeakage(unittest.TestCase):
         self.assertGreaterEqual(
             gap_minutes,
             forecast_horizon,
-            f"Gap ({gap_minutes} min) should be >= forecast_horizon ({forecast_horizon} steps)",
+            f"Gap ({gap_minutes} min) should be >= forecast_horizon "
+            f"({forecast_horizon} steps)",
         )
 
         print("✓ Sufficient gap for forecast horizon")
@@ -133,7 +137,8 @@ class TestDataLeakage(unittest.TestCase):
         self.assertGreaterEqual(
             sync_count,
             3,
-            f"Should have at least 3 synchronization calls (train/val/test), found {sync_count}",
+            "Should have at least 3 synchronization calls (train/val/test), found "
+            f"{sync_count}",
         )
 
         print(f"✓ Synchronization done separately for each split ({sync_count} calls)")
@@ -144,7 +149,7 @@ class TestDataLeakage(unittest.TestCase):
         train_ds, val_ds, test_ds = self.pipeline.build_datasets()
 
         # Get one batch from test set
-        for x_batch, y_batch in test_ds.take(1):
+        for x_batch, _ in test_ds.take(1):
             # Check that values are reasonable (not NaN or extreme)
             for gran_name, gran_data in x_batch.items():
                 has_nan = np.isnan(gran_data.numpy()).any()
@@ -161,7 +166,8 @@ class TestDataLeakage(unittest.TestCase):
                 self.assertGreater(
                     min_std,
                     1e-6,
-                    f"Suspiciously low variance in {gran_name} - possible forward fill from train",
+                    f"Suspiciously low variance in {gran_name} - possible forward fill "
+                    "from train",
                 )
 
         print("✓ No suspicious constant values in test data")
@@ -171,7 +177,7 @@ class TestDataLeakage(unittest.TestCase):
         train_ds, val_ds, test_ds = self.pipeline.build_datasets()
 
         # Get batch and verify target timestamps
-        for x_batch, y_batch in test_ds.take(1):
+        for _, _ in test_ds.take(1):
             # Targets should be forecast_horizon steps ahead
             # If there's leakage, targets would be too close to inputs
 

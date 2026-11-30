@@ -457,13 +457,15 @@ python3 experiments/experiment_runner.py \
 The framework reproduces the prioritized-sampling claim from the JINT paper
 (Mahé et al., simulated Heron USV) on the corresponding archived dataset.
 
-5-fold × 5-seed cross-validation, single-step RMSE:
+5-fold × 5-seed cross-validation, single-step RMSE on `v_lin, v_lat,
+v_rot` (corrected in v5; the v0.2.0 figures included the timestamp as a
+target, see the erratum in the report):
 
 | Scheme | mean ± std (n=25) | vs uniform | Paper |
 |---|---:|---:|---:|
-| uniform | 0.0776 ± 0.0030 | — | 0.066–0.082 |
-| **PER** (warm-start) | **0.0655 ± 0.0042** | **−15.6%** | −9% to −17% |
-| **GRAD** (∂L/∂ŷ) | **0.0670 ± 0.0067** | **−13.7%** | −15% to −21% |
+| uniform | 0.0937 ± 0.0038 | — | 0.066–0.082 |
+| **PER** (warm-start) | **0.0807 ± 0.0039** | **−13.8%** | −9% to −17% |
+| **GRAD** (∂L/∂ŷ) | **0.0810 ± 0.0044** | **−13.5%** | −15% to −21% |
 
 Both PER and GRAD beat the uniform baseline by margins consistent with the
 paper's claim. Full setup, per-fold breakdown, and root-cause history are
@@ -502,7 +504,7 @@ If you use this framework in your research, please cite:
   title   = {TSForecaster: Time-Series Forecasting Framework with Distributional Learning and Prioritized Sampling},
   author  = {Mah{\'e}, Antoine},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/AntoineMahe/TSForecaster},
   note    = {Reproduces the prioritized-sampling claim from Mah{\'e} et al. (JINT) on the simulated Heron USV dataset.}
 }
@@ -532,7 +534,7 @@ This project began as a TensorFlow 2.x port of [Deep-Model-Identification-Toolbo
 
 ---
 
-**Status**: Experimental ⚠️ | **Version**: 0.2.0 | **Last Updated**: 2026-05-01
+**Status**: Experimental ⚠️ | **Version**: 0.3.0 | **Last Updated**: 2026-11-30
 
 ---
 

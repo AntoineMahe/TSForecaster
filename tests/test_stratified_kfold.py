@@ -8,6 +8,7 @@ Verifies that using both stratified sampling and K-fold CV together:
 3. Proceeds with K-fold only
 """
 
+import contextlib
 import sys
 
 sys.path.insert(0, "/app")
@@ -54,11 +55,10 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
         pipeline = MultiGranularityDataPipeline(config)
 
         # Build datasets to trigger the data loading
-        try:
+        with contextlib.suppress(Exception):
+            # If it fails for other reasons, that's ok - we just want to check the
+            # warning
             train_ds, val_ds, test_ds = pipeline.build_datasets()
-        except Exception:
-            # If it fails for other reasons, that's ok - we just want to check the warning
-            pass
 
         # Check that warning was logged
         log_contents = self.log_capture.getvalue()
@@ -100,8 +100,8 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
 
         # Check that timestamps are reasonably contiguous
         # (Not a perfect test, but good enough to catch the issue)
-        import pandas as pd
         import numpy as np
+        import pandas as pd
 
         train_times = pd.to_datetime(pipeline.train_timestamps)
 
@@ -114,7 +114,8 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
 
         max_gap = np.max(time_diffs)
 
-        # If stratified was applied, max gap would be years (hundreds of thousands of minutes)
+        # If stratified was applied, max gap would be years (hundreds of thousands of
+        # minutes)
         # If disabled, max gap should be small (< 100 minutes for continuous data)
 
         # Note: This threshold might need adjustment based on data characteristics
@@ -124,7 +125,8 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
         self.assertLess(
             max_gap,
             gap_threshold_minutes,
-            f"Max time gap in train set ({max_gap} min) suggests stratified sampling was applied. "
+            f"Max time gap in train set ({max_gap} min) suggests stratified sampling "
+            "was applied. "
             f"Should be < {gap_threshold_minutes} min when disabled for K-fold.",
         )
 
@@ -146,8 +148,8 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
         # With stratified sampling enabled, we SHOULD see large gaps
-        import pandas as pd
         import numpy as np
+        import pandas as pd
 
         train_times = pd.to_datetime(pipeline.train_timestamps)
         time_diffs = np.diff(train_times.values).astype("timedelta64[m]").astype(int)
@@ -165,7 +167,8 @@ class TestStratifiedKfoldIncompatibility(unittest.TestCase):
         )
 
         print(
-            f"✓ Stratified sampling works correctly without K-fold (max gap: {max_gap} min)"
+            f"✓ Stratified sampling works correctly without K-fold (max gap: {max_gap} "
+            "min)"
         )
 
     def test_kfold_works_when_stratified_disabled(self):

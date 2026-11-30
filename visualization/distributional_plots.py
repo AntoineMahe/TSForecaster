@@ -5,11 +5,11 @@ Visualization tools for distributional forecasting.
 Provides fan charts, calibration plots, and other distributional visualizations.
 """
 
-import numpy as np
-import matplotlib.pyplot as plt
-from pathlib import Path
-from typing import Optional, List, Tuple, Dict, Union
 import logging
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -17,14 +17,14 @@ logger = logging.getLogger(__name__)
 def plot_fan_chart(
     actual: np.ndarray,
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    time_index: Optional[np.ndarray] = None,
-    feature_names: Optional[List[str]] = None,
-    confidence_levels: Optional[List[float]] = None,
+    quantile_levels: list[float],
+    time_index: np.ndarray | None = None,
+    feature_names: list[str] | None = None,
+    confidence_levels: list[float] | None = None,
     title: str = "Distributional Forecast - Fan Chart",
-    save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (14, 10),
-    colors: Optional[Dict[str, str]] = None,
+    save_path: str | Path | None = None,
+    figsize: tuple[int, int] = (14, 10),
+    colors: dict[str, str] | None = None,
     show_legend: bool = True,
     max_points: int = 500,
 ) -> plt.Figure:
@@ -36,7 +36,8 @@ def plot_fan_chart(
 
     Args:
         actual: Ground truth values, shape (n_timesteps, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_timesteps, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_timesteps, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels (e.g., [0.1, 0.25, 0.5, 0.75, 0.9])
         time_index: Optional time indices for x-axis, shape (n_timesteps,)
         feature_names: Optional names for each feature
@@ -93,12 +94,14 @@ def plot_fan_chart(
         or quantile_predictions.shape[1] != n_features
     ):
         raise ValueError(
-            f"Shape mismatch: actual {actual.shape} vs quantile_predictions {quantile_predictions.shape}"
+            f"Shape mismatch: actual {actual.shape} vs quantile_predictions "
+            f"{quantile_predictions.shape}"
         )
 
     if len(quantile_levels) != n_quantiles:
         raise ValueError(
-            f"Number of quantile_levels ({len(quantile_levels)}) must match last dim of "
+            f"Number of quantile_levels ({len(quantile_levels)}) must match last dim "
+            "of "
             f"quantile_predictions ({n_quantiles})"
         )
 
@@ -116,7 +119,7 @@ def plot_fan_chart(
 
     # Feature names
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     # Time index
     if time_index is None:
@@ -243,15 +246,15 @@ def plot_fan_chart(
 
 def plot_multi_step_fan_chart(
     actual: np.ndarray,
-    multi_step_quantile_predictions: List[np.ndarray],
-    quantile_levels: List[float],
-    horizon_steps: Optional[List[int]] = None,
-    feature_names: Optional[List[str]] = None,
+    multi_step_quantile_predictions: list[np.ndarray],
+    quantile_levels: list[float],
+    horizon_steps: list[int] | None = None,
+    feature_names: list[str] | None = None,
     feature_idx: int = 0,
-    confidence_levels: Optional[List[float]] = None,
-    title: Optional[str] = None,
-    save_path: Optional[Union[str, Path]] = None,
-    figsize: Tuple[int, int] = (14, 8),
+    confidence_levels: list[float] | None = None,
+    title: str | None = None,
+    save_path: str | Path | None = None,
+    figsize: tuple[int, int] = (14, 8),
     max_examples: int = 6,
 ) -> plt.Figure:
     """
@@ -262,7 +265,8 @@ def plot_multi_step_fan_chart(
     Args:
         actual: Ground truth values, shape (n_samples, horizon, n_features)
         multi_step_quantile_predictions: List of quantile predictions per horizon step
-                                         Each element: (n_samples, n_features, n_quantiles)
+                                         Each element: (n_samples, n_features,
+                                         n_quantiles)
         quantile_levels: List of quantile levels
         horizon_steps: List of horizon step numbers (e.g., [1, 2, 3, ...])
         feature_names: Optional names for each feature
@@ -292,7 +296,7 @@ def plot_multi_step_fan_chart(
         horizon_steps = list(range(1, horizon + 1))
 
     if feature_names is None:
-        feature_names = [f"Feature {i+1}" for i in range(n_features)]
+        feature_names = [f"Feature {i + 1}" for i in range(n_features)]
 
     if title is None:
         title = f"Multi-Step Forecast Fan Chart - {feature_names[feature_idx]}"
@@ -380,7 +384,7 @@ def plot_multi_step_fan_chart(
         # Calculate MAE for this example
         mae = np.mean(np.abs(y_true - median_pred))
 
-        ax.set_title(f"Example {sample_idx+1} (MAE: {mae:.3f})", fontsize=10)
+        ax.set_title(f"Example {sample_idx + 1} (MAE: {mae:.3f})", fontsize=10)
         ax.set_xlabel("Horizon Step")
         ax.set_ylabel("Value")
         ax.grid(True, alpha=0.3, linestyle="--")
@@ -407,15 +411,16 @@ def plot_multi_step_fan_chart(
 def compute_coverage_statistics(
     actual: np.ndarray,
     quantile_predictions: np.ndarray,
-    quantile_levels: List[float],
-    confidence_levels: Optional[List[float]] = None,
-) -> Dict[str, float]:
+    quantile_levels: list[float],
+    confidence_levels: list[float] | None = None,
+) -> dict[str, float]:
     """
     Compute empirical coverage statistics for calibration assessment.
 
     Args:
         actual: Ground truth values, shape (n_samples, n_features)
-        quantile_predictions: Predicted quantiles, shape (n_samples, n_features, n_quantiles)
+        quantile_predictions: Predicted quantiles, shape (n_samples, n_features,
+        n_quantiles)
         quantile_levels: List of quantile levels
         confidence_levels: Confidence levels to evaluate (default: [0.5, 0.8, 0.9])
 
@@ -428,7 +433,8 @@ def compute_coverage_statistics(
 
     Example:
         >>> stats = compute_coverage_statistics(y_test, quantile_preds, quantiles)
-        >>> print(f"90% CI coverage: {stats['observed_90']:.2%} (expected: {stats['expected_90']:.2%})")
+        >>> print(f"90% CI coverage: {stats['observed_90']:.2%} (expected:
+        {stats['expected_90']:.2%})")
     """
     if confidence_levels is None:
         confidence_levels = [0.5, 0.8, 0.9]
@@ -466,7 +472,7 @@ def compute_coverage_statistics(
     return stats
 
 
-def print_coverage_statistics(stats: Dict[str, float]):
+def print_coverage_statistics(stats: dict[str, float]):
     """
     Print coverage statistics in a formatted table.
 
@@ -479,15 +485,12 @@ def print_coverage_statistics(stats: Dict[str, float]):
 
     # Extract confidence levels
     conf_levels = sorted(
-        set(
-            int(key.split("_")[1])
-            for key in stats.keys()
-            if key.startswith("expected_")
-        )
+        set(int(key.split("_")[1]) for key in stats if key.startswith("expected_"))
     )
 
     print(
-        f"\n{'Confidence':<12} {'Expected':<12} {'Observed':<12} {'Error':<12} {'Calibrated':<12}"
+        f"\n{'Confidence':<12} {'Expected':<12} {'Observed':<12} {'Error':<12} "
+        f"{'Calibrated':<12}"
     )
     print("-" * 70)
 
@@ -514,7 +517,8 @@ def print_coverage_statistics(stats: Dict[str, float]):
     else:
         miscalibrated = [ci for ci in conf_levels if not stats[f"is_calibrated_{ci}"]]
         print(
-            f"\n✗ Model is miscalibrated at: {', '.join(map(str, miscalibrated))}% confidence levels"
+            f"\n✗ Model is miscalibrated at: {', '.join(map(str, miscalibrated))}% "
+            "confidence levels"
         )
 
     print("=" * 70 + "\n")

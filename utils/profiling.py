@@ -25,18 +25,17 @@ Usage:
     profiler.save_report("results/profiling.json")
 """
 
-import time
-import functools
 import cProfile
-import pstats
+import functools
 import json
-import numpy as np
-from io import StringIO
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Dict, List, Optional
 import logging
+import pstats
+import time
+from contextlib import contextmanager
+from io import StringIO
+from pathlib import Path
 
+import numpy as np
 
 # Global configuration
 ENABLE_PROFILING = True
@@ -170,7 +169,7 @@ class PhaseProfiler:
             enabled: Whether profiling is enabled
         """
         self.enabled = enabled
-        self.stats: Dict[str, List[float]] = {}
+        self.stats: dict[str, list[float]] = {}
         self.logger = logging.getLogger(__name__)
 
     @contextmanager
@@ -202,12 +201,13 @@ class PhaseProfiler:
 
             self.logger.debug(f"{phase_name}: {elapsed:.3f}s")
 
-    def get_summary(self) -> Dict[str, Dict[str, float]]:
+    def get_summary(self) -> dict[str, dict[str, float]]:
         """
         Get summary statistics for all profiled phases.
 
         Returns:
-            Dictionary mapping phase name to statistics (mean, std, min, max, total, count)
+            Dictionary mapping phase name to statistics (mean, std, min, max, total,
+            count)
         """
         summary = {}
 
@@ -234,7 +234,7 @@ class PhaseProfiler:
 
         return summary
 
-    def save_report(self, output_path: str, metadata: Optional[Dict] = None):
+    def save_report(self, output_path: str, metadata: dict | None = None):
         """
         Save profiling report to JSON file.
 

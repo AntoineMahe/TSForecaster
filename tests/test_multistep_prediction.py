@@ -22,7 +22,8 @@ class TestMultiStepPredictions:
 
     def test_predictions_differ_across_horizon_distributional(self):
         """
-        Verify predictions are different for different horizon steps (distributional mode).
+        Verify predictions are different for different horizon steps (distributional
+        mode).
 
         BUG: Without positional encoding, all horizon steps receive identical input,
         resulting in identical predictions. This test should FAIL before the fix.
@@ -72,7 +73,8 @@ class TestMultiStepPredictions:
         # With the bug, predictions are identical (diff ~0)
         # With the fix, predictions should differ significantly
         assert mean_diff > 0.01, (
-            f"Predictions across horizon steps are nearly identical (mean diff={mean_diff:.6f}). "
+            "Predictions across horizon steps are nearly identical (mean "
+            f"diff={mean_diff:.6f}). "
             "This indicates the bug where all steps receive identical input."
         )
 
@@ -110,9 +112,10 @@ class TestMultiStepPredictions:
         differences = tf.abs(step1 - step3)
         mean_diff = tf.reduce_mean(differences).numpy()
 
-        assert (
-            mean_diff > 0.01
-        ), f"Point estimate predictions are identical across horizon (diff={mean_diff:.6f})"
+        assert mean_diff > 0.01, (
+            "Point estimate predictions are identical across horizon "
+            f"(diff={mean_diff:.6f})"
+        )
 
     def test_position_embeddings_exist_and_trainable(self):
         """
@@ -171,9 +174,9 @@ class TestMultiStepPredictions:
         predictions = model(sample_input, training=False)
 
         expected_shape = (batch_size, 3, 5, 3)  # (batch, horizon, features, quantiles)
-        assert (
-            predictions.shape == expected_shape
-        ), f"Expected shape {expected_shape}, got {predictions.shape}"
+        assert predictions.shape == expected_shape, (
+            f"Expected shape {expected_shape}, got {predictions.shape}"
+        )
 
     def test_predictions_vary_with_different_inputs(self):
         """
@@ -203,9 +206,9 @@ class TestMultiStepPredictions:
 
         # Predictions should be different (relaxed threshold for untrained model)
         diff = tf.reduce_mean(tf.abs(pred1 - pred2)).numpy()
-        assert (
-            diff > 0.001
-        ), f"Vastly different inputs produce identical outputs (diff={diff:.6f})"
+        assert diff > 0.001, (
+            f"Vastly different inputs produce identical outputs (diff={diff:.6f})"
+        )
 
 
 if __name__ == "__main__":

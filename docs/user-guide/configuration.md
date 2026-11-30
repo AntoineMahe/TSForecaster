@@ -126,6 +126,10 @@ class TrainingConfig:
     pin_dataset_to_cpu: bool = True
     shuffle_buffer_size: int = 100_000
     grad_use_loss_based: bool = False
+    lr_warmup_steps: int = 0
+    lr_decay_steps: int = 0
+    lr_min_fraction: float = 0.0
+    clipnorm: float | None = None
 ```
 
 - **`pin_dataset_to_cpu`** (default `True`) — when True, source tensors
@@ -142,6 +146,17 @@ class TrainingConfig:
 - **`grad_use_loss_based`** (default `False`) — see the
   [training schemes algorithms doc](../technical/training-schemes.md)
   for the full discussion.
+- **`lr_warmup_steps`** / **`lr_decay_steps`** / **`lr_min_fraction`**
+  (default `0` / `0` / `0.0`, schedule off) — linear warm-up over
+  `lr_warmup_steps` optimizer steps, then cosine decay over
+  `lr_decay_steps` down to `learning_rate * lr_min_fraction`. Cannot be
+  combined with reduce-on-plateau: set `reduce_lr_patience` above
+  `patience` and `epochs`, or the Trainer raises.
+- **`clipnorm`** (default `None`, off) — global gradient-norm clipping
+  threshold; must be > 0 when set.
+
+These four keys can also be set in the `training:` section of an
+experiment YAML. `ContinuousRNNTrainer` refuses them.
 
 ## Data Configuration
 

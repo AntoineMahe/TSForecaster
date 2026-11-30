@@ -4,16 +4,15 @@ Data pipeline for time-series forecasting.
 Connects PostgreSQL database to tf.data.Dataset.
 """
 
-import tensorflow as tf
+import logging
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-import logging
-from typing import Tuple, Optional, List
-from datetime import datetime
+import tensorflow as tf
 
 from data_sources import DataSource, DataSourceFactory
 from kfold import KFoldSplitter
-
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ class TimeSeriesDataPipeline:
     - Batching and prefetching
     """
 
-    def __init__(self, config, data_source: Optional[DataSource] = None):
+    def __init__(self, config, data_source: DataSource | None = None):
         """
         Initialize data pipeline.
 
@@ -58,11 +57,11 @@ class TimeSeriesDataPipeline:
 
     def load_data_from_db(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
-    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
+    ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Load and split data using the configured data source.
 
@@ -105,7 +104,8 @@ class TimeSeriesDataPipeline:
                 ratio=ratio, n_periods=n_periods, strategy=strategy
             )
             self.logger.info(
-                f"Stratified sampling enabled: {ratio:.0%} of training data from {n_periods} periods "
+                f"Stratified sampling enabled: {ratio:.0%} of training data from "
+                f"{n_periods} periods "
                 f"(strategy: {strategy})"
             )
 
@@ -150,14 +150,15 @@ class TimeSeriesDataPipeline:
                 original_train_len = len(train_df)
                 train_df = train_transform(train_df)
                 self.logger.info(
-                    f"Applied train_transform: {original_train_len} -> {len(train_df)} samples"
+                    f"Applied train_transform: {original_train_len} -> {len(train_df)} "
+                    "samples"
                 )
 
         return train_df, val_df, test_df
 
     def normalize_data(
         self, train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Normalize data using training set statistics.
 
@@ -201,8 +202,8 @@ class TimeSeriesDataPipeline:
         return train_norm, val_norm, test_norm
 
     def create_windows(
-        self, data: np.ndarray, target_indices: List[int]
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, data: np.ndarray, target_indices: list[int]
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Create sliding windows for time-series forecasting.
 
@@ -294,11 +295,11 @@ class TimeSeriesDataPipeline:
 
     def build_datasets(
         self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
-        test_idx: Optional[int] = None,
-        val_idx: Optional[int] = None,
-    ) -> Tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        test_idx: int | None = None,
+        val_idx: int | None = None,
+    ) -> tuple[tf.data.Dataset, tf.data.Dataset, tf.data.Dataset]:
         """
         Complete pipeline: load data, normalize, create windows, and build datasets.
 

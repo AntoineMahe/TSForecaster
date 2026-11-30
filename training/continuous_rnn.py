@@ -2,28 +2,29 @@
 """
 Continuous RNN Training Scheme
 
-This training scheme is specifically designed for stateful RNN models (LSTM, GRU, SimpleRNN).
+This training scheme is specifically designed for stateful RNN models (LSTM, GRU,
+SimpleRNN).
 The key difference from uniform training is that the hidden state is preserved across
 batches within an epoch, allowing the model to maintain temporal continuity.
 
 Algorithm:
 1. At the start of each epoch: Reset RNN hidden states
-2. During epoch: Train on batches sequentially WITHOUT shuffling, maintaining hidden state
+2. During epoch: Train on batches sequentially WITHOUT shuffling, maintaining hidden
+state
 3. At the end of epoch: Evaluate on validation set (reset states between trajectories)
 4. Repeat for next epoch
 
-This is critical for RSS paper reproduction where continuous-time prediction is evaluated.
+This is critical for RSS paper reproduction where continuous-time prediction is
+evaluated.
 
 References:
     - RSS paper: "Deep Model Identification Toolbox" (Section on RNN architectures)
     - Original TF1 implementation: Deep-Model-Identification-Toolbox/networks/
 """
 
-import tensorflow as tf
-import numpy as np
 import logging
-from typing import Tuple, Optional
-from pathlib import Path
+
+import tensorflow as tf
 
 
 class ContinuousRNNTrainer:
@@ -58,13 +59,13 @@ class ContinuousRNNTrainer:
         self.logger = logging.getLogger(self.__class__.__name__)
 
         # Validate model is stateful RNN
-        if not hasattr(model, 'stateful') or not model.stateful:
+        if not hasattr(model, "stateful") or not model.stateful:
             raise ValueError(
                 "ContinuousRNNTrainer requires a stateful RNN model. "
                 "Initialize your model with stateful=True and batch_size=<fixed_size>"
             )
 
-        if not hasattr(model, 'reset_states'):
+        if not hasattr(model, "reset_states"):
             raise ValueError(
                 "Model must have reset_states() method for continuous training"
             )
@@ -76,14 +77,14 @@ class ContinuousRNNTrainer:
         self.loss_fn = self._create_loss_function()
 
         # Setup metrics
-        self.train_loss_metric = tf.keras.metrics.Mean(name='train_loss')
-        self.train_mae_metric = tf.keras.metrics.MeanAbsoluteError(name='train_mae')
-        self.val_loss_metric = tf.keras.metrics.Mean(name='val_loss')
-        self.val_mae_metric = tf.keras.metrics.MeanAbsoluteError(name='val_mae')
+        self.train_loss_metric = tf.keras.metrics.Mean(name="train_loss")
+        self.train_mae_metric = tf.keras.metrics.MeanAbsoluteError(name="train_mae")
+        self.val_loss_metric = tf.keras.metrics.Mean(name="val_loss")
+        self.val_mae_metric = tf.keras.metrics.MeanAbsoluteError(name="val_mae")
 
         # Training state
         self.global_step = 0
-        self.best_val_loss = float('inf')
+        self.best_val_loss = float("inf")
         self.epochs_without_improvement = 0
 
         self.logger.info(
@@ -93,13 +94,20 @@ class ContinuousRNNTrainer:
 
     def _create_optimizer(self) -> tf.keras.optimizers.Optimizer:
         """Create optimizer based on config."""
-        lr = self.config.training.learning_rate
+        tc = self.config.training
+        if tc.lr_warmup_steps > 0 or tc.lr_decay_steps > 0 or tc.clipnorm is not None:
+            raise ValueError(
+                "ContinuousRNNTrainer does not support LR schedules or gradient "
+                "clipping: unset lr_warmup_steps, lr_decay_steps and clipnorm "
+                f"(got {tc.lr_warmup_steps}, {tc.lr_decay_steps}, {tc.clipnorm})"
+            )
+        lr = tc.learning_rate
 
-        if self.config.training.optimizer.lower() == 'adam':
+        if self.config.training.optimizer.lower() == "adam":
             return tf.keras.optimizers.Adam(learning_rate=lr)
-        elif self.config.training.optimizer.lower() == 'sgd':
+        elif self.config.training.optimizer.lower() == "sgd":
             return tf.keras.optimizers.SGD(learning_rate=lr)
-        elif self.config.training.optimizer.lower() == 'rmsprop':
+        elif self.config.training.optimizer.lower() == "rmsprop":
             return tf.keras.optimizers.RMSprop(learning_rate=lr)
         else:
             self.logger.warning(
@@ -109,20 +117,18 @@ class ContinuousRNNTrainer:
 
     def _create_loss_function(self):
         """Create loss function based on config."""
-        if self.config.training.loss == 'mse':
+        if self.config.training.loss == "mse":
             return tf.keras.losses.MeanSquaredError()
-        elif self.config.training.loss == 'mae':
+        elif self.config.training.loss == "mae":
             return tf.keras.losses.MeanAbsoluteError()
-        elif self.config.training.loss == 'huber':
+        elif self.config.training.loss == "huber":
             return tf.keras.losses.Huber()
         else:
-            self.logger.warning(
-                f"Unknown loss {self.config.training.loss}, using MSE"
-            )
+            self.logger.warning(f"Unknown loss {self.config.training.loss}, using MSE")
             return tf.keras.losses.MeanSquaredError()
 
     @tf.function
-    def _train_step(self, x: tf.Tensor, y: tf.Tensor) -> Tuple[tf.Tensor, tf.Tensor]:
+    def _train_step(self, x: tf.Tensor, y: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
         """
         Single training step with gradient update.
 
@@ -143,12 +149,14 @@ class ContinuousRNNTrainer:
 
         # Compute gradients and update weights
         gradients = tape.gradient(loss, self.model.trainable_variables)
-        self.optimizer.apply_gradients(zip(gradients, self.model.trainable_variables))
+        self.optimizer.apply_gradients(
+            zip(gradients, self.model.trainable_variables, strict=True)
+        )
 
         return loss, predictions
 
     @tf.function
-    def _val_step(self, x: tf.Tensor, y: tf.Tensor) -> Tuple[tf.Tensor, tf.Tensor]:
+    def _val_step(self, x: tf.Tensor, y: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
         """
         Single validation step (no gradient update).
 
@@ -188,8 +196,7 @@ class ContinuousRNNTrainer:
         self.logger.debug(f"Epoch {epoch}: Resetting RNN hidden states")
         self.model.reset_states()
 
-        num_batches = 0
-        for batch_idx, (x_batch, y_batch) in enumerate(train_dataset):
+        for num_batches, (x_batch, y_batch) in enumerate(train_dataset, start=1):
             # Train step - hidden state carries over from previous batch
             loss, predictions = self._train_step(x_batch, y_batch)
 
@@ -198,7 +205,6 @@ class ContinuousRNNTrainer:
             self.train_mae_metric.update_state(y_batch, predictions)
 
             self.global_step += 1
-            num_batches += 1
 
             # Log progress every 10% of epoch
             if num_batches % max(1, int(len(train_dataset) / 10)) == 0:
@@ -209,8 +215,8 @@ class ContinuousRNNTrainer:
 
         # Get epoch metrics
         metrics = {
-            'loss': float(self.train_loss_metric.result()),
-            'mae': float(self.train_mae_metric.result())
+            "loss": float(self.train_loss_metric.result()),
+            "mae": float(self.train_mae_metric.result()),
         }
 
         self.logger.info(
@@ -250,8 +256,8 @@ class ContinuousRNNTrainer:
 
         # Get validation metrics
         metrics = {
-            'loss': float(self.val_loss_metric.result()),
-            'mae': float(self.val_mae_metric.result())
+            "loss": float(self.val_loss_metric.result()),
+            "mae": float(self.val_mae_metric.result()),
         }
 
         self.logger.info(
@@ -265,7 +271,7 @@ class ContinuousRNNTrainer:
         self,
         train_dataset: tf.data.Dataset,
         val_dataset: tf.data.Dataset,
-        epochs: Optional[int] = None
+        epochs: int | None = None,
     ) -> dict:
         """
         Full training loop for continuous RNN.
@@ -287,17 +293,12 @@ class ContinuousRNNTrainer:
             f"patience={self.config.training.patience})"
         )
 
-        history = {
-            'train_loss': [],
-            'train_mae': [],
-            'val_loss': [],
-            'val_mae': []
-        }
+        history = {"train_loss": [], "train_mae": [], "val_loss": [], "val_mae": []}
 
         for epoch in range(epochs):
-            self.logger.info(f"\n{'='*60}")
+            self.logger.info(f"\n{'=' * 60}")
             self.logger.info(f"Epoch {epoch + 1}/{epochs}")
-            self.logger.info(f"{'='*60}")
+            self.logger.info(f"{'=' * 60}")
 
             # Train epoch with continuous hidden state
             train_metrics = self.train_epoch(train_dataset, epoch + 1)
@@ -306,13 +307,13 @@ class ContinuousRNNTrainer:
             val_metrics = self.validate(val_dataset, epoch + 1)
 
             # Update history
-            history['train_loss'].append(train_metrics['loss'])
-            history['train_mae'].append(train_metrics['mae'])
-            history['val_loss'].append(val_metrics['loss'])
-            history['val_mae'].append(val_metrics['mae'])
+            history["train_loss"].append(train_metrics["loss"])
+            history["train_mae"].append(train_metrics["mae"])
+            history["val_loss"].append(val_metrics["loss"])
+            history["val_mae"].append(val_metrics["mae"])
 
             # Check for improvement
-            current_val_loss = val_metrics['loss']
+            current_val_loss = val_metrics["loss"]
             if current_val_loss < self.best_val_loss:
                 improvement = self.best_val_loss - current_val_loss
                 self.best_val_loss = current_val_loss
@@ -330,17 +331,19 @@ class ContinuousRNNTrainer:
                 )
 
             # Early stopping
-            if (self.config.training.patience > 0 and
-                self.epochs_without_improvement >= self.config.training.patience):
+            if (
+                self.config.training.patience > 0
+                and self.epochs_without_improvement >= self.config.training.patience
+            ):
                 self.logger.info(
                     f"\nEarly stopping triggered after {epoch + 1} epochs "
                     f"(no improvement for {self.epochs_without_improvement} epochs)"
                 )
                 break
 
-        self.logger.info(f"\n{'='*60}")
+        self.logger.info(f"\n{'=' * 60}")
         self.logger.info("Training complete!")
         self.logger.info(f"Best validation loss: {self.best_val_loss:.6f}")
-        self.logger.info(f"{'='*60}\n")
+        self.logger.info(f"{'=' * 60}\n")
 
         return history

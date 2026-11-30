@@ -14,11 +14,11 @@ Commands:
 
 import argparse
 import sys
-import json
 from pathlib import Path
+
 from tabulate import tabulate
 
-from model_registry import ModelRegistry, ModelMetrics, DeploymentStage
+from model_registry import DeploymentStage, ModelMetrics, ModelRegistry
 
 
 def cmd_register(args):
@@ -26,7 +26,7 @@ def cmd_register(args):
     registry = ModelRegistry(args.registry_dir)
 
     # Load config to get experiment name
-    config_path = Path(args.checkpoint_dir) / args.experiment_name / 'config.json'
+    config_path = Path(args.checkpoint_dir) / args.experiment_name / "config.json"
     if not config_path.exists():
         print(f"Error: config.json not found at {config_path}")
         sys.exit(1)
@@ -40,7 +40,7 @@ def cmd_register(args):
         test_loss=args.test_loss,
         train_mae=args.train_mae,
         val_mae=args.val_mae,
-        test_mae=args.test_mae
+        test_mae=args.test_mae,
     )
 
     # Register
@@ -52,7 +52,7 @@ def cmd_register(args):
         metrics=metrics,
         tags=args.tags or [],
         notes=args.notes or "",
-        stage=DeploymentStage(args.stage)
+        stage=DeploymentStage(args.stage),
     )
 
     print(f"✓ Registered {metadata.model_name} v{metadata.version}")
@@ -72,20 +72,15 @@ def cmd_list(args):
 
     table_data = []
     for model_name in models:
-        model_info = registry.index['models'][model_name]
-        latest = model_info['latest_version']
-        num_versions = len(model_info['versions'])
+        model_info = registry.index["models"][model_name]
+        latest = model_info["latest_version"]
+        num_versions = len(model_info["versions"])
 
         # Get production versions
-        prod_versions = model_info['stages']['production']
-        prod_str = ', '.join([f"v{v}" for v in prod_versions]) if prod_versions else "-"
+        prod_versions = model_info["stages"]["production"]
+        prod_str = ", ".join([f"v{v}" for v in prod_versions]) if prod_versions else "-"
 
-        table_data.append([
-            model_name,
-            f"v{latest}",
-            num_versions,
-            prod_str
-        ])
+        table_data.append([model_name, f"v{latest}", num_versions, prod_str])
 
     headers = ["Model Name", "Latest", "# Versions", "Production"]
     print(tabulate(table_data, headers=headers, tablefmt="grid"))
@@ -104,14 +99,16 @@ def cmd_versions(args):
     for version in versions:
         metadata = registry.get_version(args.model_name, version)
 
-        table_data.append([
-            f"v{version}",
-            metadata.stage.value,
-            f"{metadata.metrics.val_loss:.4f}",
-            f"{metadata.traffic_weight}%",
-            metadata.created_at[:10],  # Date only
-            ', '.join(metadata.tags) if metadata.tags else "-"
-        ])
+        table_data.append(
+            [
+                f"v{version}",
+                metadata.stage.value,
+                f"{metadata.metrics.val_loss:.4f}",
+                f"{metadata.traffic_weight}%",
+                metadata.created_at[:10],  # Date only
+                ", ".join(metadata.tags) if metadata.tags else "-",
+            ]
+        )
 
     headers = ["Version", "Stage", "Val Loss", "Traffic", "Created", "Tags"]
     print(f"\nVersions of {args.model_name}:")
@@ -156,10 +153,13 @@ def cmd_promote(args):
     metadata = registry.promote_version(
         model_name=args.model_name,
         version=args.version,
-        stage=DeploymentStage(args.stage)
+        stage=DeploymentStage(args.stage),
     )
 
-    print(f"✓ Promoted {metadata.model_name} v{metadata.version} to {metadata.stage.value}")
+    print(
+        f"✓ Promoted {metadata.model_name} v{metadata.version} to "
+        f"{metadata.stage.value}"
+    )
 
 
 def cmd_compare(args):
@@ -167,24 +167,27 @@ def cmd_compare(args):
     registry = ModelRegistry(args.registry_dir)
 
     comparison = registry.compare_versions(
-        model_name=args.model_name,
-        versions=args.versions
+        model_name=args.model_name, versions=args.versions
     )
 
     print(f"\nComparing versions of {args.model_name}:")
     print("=" * 60)
 
     table_data = []
-    for version_key, data in comparison['versions'].items():
-        metrics = data['metrics']
-        table_data.append([
-            version_key,
-            data['stage'],
-            f"{metrics['val_loss']:.4f}",
-            f"{metrics.get('test_loss', 0):.4f}" if metrics.get('test_loss') else "-",
-            f"{data['traffic_weight']}%",
-            ', '.join(data['tags']) if data['tags'] else "-"
-        ])
+    for version_key, data in comparison["versions"].items():
+        metrics = data["metrics"]
+        table_data.append(
+            [
+                version_key,
+                data["stage"],
+                f"{metrics['val_loss']:.4f}",
+                f"{metrics.get('test_loss', 0):.4f}"
+                if metrics.get("test_loss")
+                else "-",
+                f"{data['traffic_weight']}%",
+                ", ".join(data["tags"]) if data["tags"] else "-",
+            ]
+        )
 
     headers = ["Version", "Stage", "Val Loss", "Test Loss", "Traffic", "Tags"]
     print(tabulate(table_data, headers=headers, tablefmt="grid"))
@@ -195,80 +198,96 @@ def cmd_set_traffic(args):
     registry = ModelRegistry(args.registry_dir)
 
     metadata = registry.set_traffic_weight(
-        model_name=args.model_name,
-        version=args.version,
-        weight=args.weight
+        model_name=args.model_name, version=args.version, weight=args.weight
     )
 
-    print(f"✓ Set traffic weight for {metadata.model_name} v{metadata.version} to {args.weight}%")
+    print(
+        f"✓ Set traffic weight for {metadata.model_name} v{metadata.version} to "
+        f"{args.weight}%"
+    )
 
 
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
         description="Model Registry CLI",
-        formatter_class=argparse.RawDescriptionHelpFormatter
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
     parser.add_argument(
-        '--registry-dir',
+        "--registry-dir",
         type=Path,
-        default=Path('./model_registry'),
-        help='Registry directory'
+        default=Path("./model_registry"),
+        help="Registry directory",
     )
 
-    subparsers = parser.add_subparsers(dest='command', help='Commands')
+    subparsers = parser.add_subparsers(dest="command", help="Commands")
 
     # Register command
-    register_parser = subparsers.add_parser('register', help='Register a new model version')
-    register_parser.add_argument('model_name', help='Logical model name')
-    register_parser.add_argument('experiment_name', help='Training experiment name')
-    register_parser.add_argument('--checkpoint-dir', type=Path, default=Path('./checkpoints'))
-    register_parser.add_argument('--train-loss', type=float, required=True)
-    register_parser.add_argument('--val-loss', type=float, required=True)
-    register_parser.add_argument('--test-loss', type=float)
-    register_parser.add_argument('--train-mae', type=float)
-    register_parser.add_argument('--val-mae', type=float)
-    register_parser.add_argument('--test-mae', type=float)
-    register_parser.add_argument('--stage', default='development',
-                                choices=['development', 'staging', 'production', 'archived'])
-    register_parser.add_argument('--tags', nargs='*', help='Tags for categorization')
-    register_parser.add_argument('--notes', help='Notes about this version')
+    register_parser = subparsers.add_parser(
+        "register", help="Register a new model version"
+    )
+    register_parser.add_argument("model_name", help="Logical model name")
+    register_parser.add_argument("experiment_name", help="Training experiment name")
+    register_parser.add_argument(
+        "--checkpoint-dir", type=Path, default=Path("./checkpoints")
+    )
+    register_parser.add_argument("--train-loss", type=float, required=True)
+    register_parser.add_argument("--val-loss", type=float, required=True)
+    register_parser.add_argument("--test-loss", type=float)
+    register_parser.add_argument("--train-mae", type=float)
+    register_parser.add_argument("--val-mae", type=float)
+    register_parser.add_argument("--test-mae", type=float)
+    register_parser.add_argument(
+        "--stage",
+        default="development",
+        choices=["development", "staging", "production", "archived"],
+    )
+    register_parser.add_argument("--tags", nargs="*", help="Tags for categorization")
+    register_parser.add_argument("--notes", help="Notes about this version")
     register_parser.set_defaults(func=cmd_register)
 
     # List command
-    list_parser = subparsers.add_parser('list', help='List all models')
+    list_parser = subparsers.add_parser("list", help="List all models")
     list_parser.set_defaults(func=cmd_list)
 
     # Versions command
-    versions_parser = subparsers.add_parser('versions', help='List versions of a model')
-    versions_parser.add_argument('model_name')
+    versions_parser = subparsers.add_parser("versions", help="List versions of a model")
+    versions_parser.add_argument("model_name")
     versions_parser.set_defaults(func=cmd_versions)
 
     # Info command
-    info_parser = subparsers.add_parser('info', help='Show version details')
-    info_parser.add_argument('model_name')
-    info_parser.add_argument('version', type=int, nargs='?', help='Version (default: latest)')
+    info_parser = subparsers.add_parser("info", help="Show version details")
+    info_parser.add_argument("model_name")
+    info_parser.add_argument(
+        "version", type=int, nargs="?", help="Version (default: latest)"
+    )
     info_parser.set_defaults(func=cmd_info)
 
     # Promote command
-    promote_parser = subparsers.add_parser('promote', help='Promote version to stage')
-    promote_parser.add_argument('model_name')
-    promote_parser.add_argument('version', type=int)
-    promote_parser.add_argument('stage', choices=['development', 'staging', 'production', 'archived'])
+    promote_parser = subparsers.add_parser("promote", help="Promote version to stage")
+    promote_parser.add_argument("model_name")
+    promote_parser.add_argument("version", type=int)
+    promote_parser.add_argument(
+        "stage", choices=["development", "staging", "production", "archived"]
+    )
     promote_parser.set_defaults(func=cmd_promote)
 
     # Compare command
-    compare_parser = subparsers.add_parser('compare', help='Compare versions')
-    compare_parser.add_argument('model_name')
-    compare_parser.add_argument('versions', type=int, nargs='+', help='Versions to compare')
+    compare_parser = subparsers.add_parser("compare", help="Compare versions")
+    compare_parser.add_argument("model_name")
+    compare_parser.add_argument(
+        "versions", type=int, nargs="+", help="Versions to compare"
+    )
     compare_parser.set_defaults(func=cmd_compare)
 
     # Set traffic command
-    traffic_parser = subparsers.add_parser('set-traffic', help='Set A/B testing traffic weight')
-    traffic_parser.add_argument('model_name')
-    traffic_parser.add_argument('version', type=int)
-    traffic_parser.add_argument('weight', type=float, help='Traffic weight (0-100)')
+    traffic_parser = subparsers.add_parser(
+        "set-traffic", help="Set A/B testing traffic weight"
+    )
+    traffic_parser.add_argument("model_name")
+    traffic_parser.add_argument("version", type=int)
+    traffic_parser.add_argument("weight", type=float, help="Traffic weight (0-100)")
     traffic_parser.set_defaults(func=cmd_set_traffic)
 
     args = parser.parse_args()

@@ -6,23 +6,29 @@ Verifies compatibility with the original Deep-Model-Identification-Toolbox
 use case: velocity/position data + control commands.
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+import h5py  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-import h5py  # noqa: E402
 import tensorflow as tf  # noqa: E402
 
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig  # noqa: E402
+from config import (  # noqa: E402
+    Config,
+    DataConfig,
+    LoggingConfig,
+    ModelConfig,
+    TrainingConfig,
+)
 from data_pipeline import TimeSeriesDataPipeline  # noqa: E402
-from models import MLP, LSTM  # noqa: E402
+from models import LSTM, MLP  # noqa: E402
 from trainer import Trainer  # noqa: E402
 
 
@@ -42,7 +48,8 @@ class TestDynamicSystemsData(unittest.TestCase):
     def test_7d_velocity_system_csv(self):
         """Test 7D velocity system (3 linear + 4 rotational) from CSV."""
 
-        # Create 7D velocity data: [vel_x, vel_y, vel_z, vel_roll, vel_pitch, vel_yaw, vel_w]
+        # Create 7D velocity data: [vel_x, vel_y, vel_z, vel_roll, vel_pitch, vel_yaw,
+        # vel_w]
         # + 7 commands: [cmd_x, cmd_y, cmd_z, cmd_roll, cmd_pitch, cmd_yaw, cmd_w]
         num_timesteps = 1000
         timestamps = pd.date_range("2024-01-01", periods=num_timesteps, freq="0.1s")
@@ -144,7 +151,8 @@ class TestDynamicSystemsData(unittest.TestCase):
         self.assertLess(trainer.best_val_loss, float("inf"))
 
         print(
-            f"✅ 7D velocity system test passed (val_loss: {float(trainer.best_val_loss.numpy()):.6f})"
+            "✅ 7D velocity system test passed (val_loss: "
+            f"{float(trainer.best_val_loss.numpy()):.6f})"
         )
 
     def test_robot_manipulator_hdf5(self):
@@ -226,7 +234,8 @@ class TestDynamicSystemsData(unittest.TestCase):
         self.assertLess(trainer.best_val_loss, float("inf"))
 
         print(
-            f"✅ Robot manipulator test passed (val_loss: {float(trainer.best_val_loss.numpy()):.6f})"
+            "✅ Robot manipulator test passed (val_loss: "
+            f"{float(trainer.best_val_loss.numpy()):.6f})"
         )
 
     def test_custom_feature_names(self):
@@ -284,7 +293,7 @@ class TestDynamicSystemsData(unittest.TestCase):
         train_ds, val_ds, test_ds = pipeline.build_datasets()
 
         # Verify feature count
-        for x_batch, y_batch in train_ds.take(1):
+        for x_batch, _ in train_ds.take(1):
             self.assertEqual(x_batch.shape[2], 6)  # 6 custom features
 
         model = MLP(config, output_dim=config.data.get_num_outputs())

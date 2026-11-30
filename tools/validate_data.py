@@ -6,10 +6,12 @@ Validates that your data files meet the requirements for TSForecaster training.
 
 Usage:
     # CSV data
-    python tools/validate_data.py --source-type csv --data-dir ./data/csv --product mydata
+    python tools/validate_data.py --source-type csv --data-dir ./data/csv --product
+    mydata
 
     # HDF5 data
-    python tools/validate_data.py --source-type hdf5 --data-dir ./data/hdf5 --product mydata
+    python tools/validate_data.py --source-type hdf5 --data-dir ./data/hdf5 --product
+    mydata
 
     # Synthetic data (no validation needed)
     python tools/validate_data.py --source-type synthetic --product easy
@@ -18,7 +20,7 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
-from typing import Tuple
+
 import numpy as np
 import pandas as pd
 
@@ -50,7 +52,7 @@ class DataValidator:
             if self.verbose:
                 print(f"✓ {message}")
 
-    def validate_csv(self, file_path: Path) -> Tuple[bool, pd.DataFrame]:
+    def validate_csv(self, file_path: Path) -> tuple[bool, pd.DataFrame]:
         """Validate CSV file format"""
         # Check file exists
         if not file_path.exists():
@@ -76,7 +78,8 @@ class DataValidator:
             )
         elif len(df) < 1000:
             self.log(
-                f"Small dataset: {len(df)} rows (recommended: 10000+ for deep learning)",
+                f"Small dataset: {len(df)} rows (recommended: 10000+ for deep "
+                "learning)",
                 "warning",
             )
         else:
@@ -92,7 +95,8 @@ class DataValidator:
 
         if time_col is None:
             self.log(
-                "No time column found. Expected one of: time, timestamp, date, datetime",
+                "No time column found. Expected one of: time, timestamp, date, "
+                "datetime",
                 "error",
             )
             self.log(f"Available columns: {list(df.columns)}", "error")
@@ -190,7 +194,8 @@ class DataValidator:
 
         # Data statistics
         self.log(
-            f"\nData shape: ({len(df)}, {len(feature_cols)}) - {len(df)} samples, {len(feature_cols)} features"
+            f"\nData shape: ({len(df)}, {len(feature_cols)}) - {len(df)} samples, "
+            f"{len(feature_cols)} features"
         )
         self.log(f"Time range: {df.index.min()} to {df.index.max()}")
         self.log(f"Duration: {df.index.max() - df.index.min()}")
@@ -271,7 +276,8 @@ class DataValidator:
                     self.log(f"Feature names: {feature_names}")
                 else:
                     self.log(
-                        "No feature names (will use generic names: feature_0, feature_1, ...)",
+                        "No feature names (will use generic names: feature_0, "
+                        "feature_1, ...)",
                         "warning",
                     )
 
@@ -339,10 +345,12 @@ def main():
         epilog="""
 Examples:
   # Validate CSV data
-  python tools/validate_data.py --source-type csv --data-dir ./data/csv --product bitcoin
+  python tools/validate_data.py --source-type csv --data-dir ./data/csv --product \
+bitcoin
 
   # Validate HDF5 data
-  python tools/validate_data.py --source-type hdf5 --data-dir ./data/hdf5 --product mydata
+  python tools/validate_data.py --source-type hdf5 --data-dir ./data/hdf5 --product \
+mydata
 
   # Validate data inside Docker container
   docker exec tsforecaster_training python tools/validate_data.py \\

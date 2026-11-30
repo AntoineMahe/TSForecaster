@@ -14,16 +14,17 @@ Tests:
 import sys
 import unittest
 from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from training.continuous_rnn import ContinuousRNNTrainer
-from models.lstm import LSTM, GRU
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
+from models.lstm import GRU, LSTM
 from models.rnn import RNN
-from config import Config, ModelConfig, DataConfig, TrainingConfig, LoggingConfig
+from training.continuous_rnn import ContinuousRNNTrainer
 
 
 class TestContinuousRNNTrainer(unittest.TestCase):
@@ -42,28 +43,26 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         # Create config
         cls.config = Config(
             data=DataConfig(
-                product='test',
+                product="test",
                 forecast_horizon=cls.forecast_horizon,
                 sequence_length=cls.sequence_length,
-                features=['feature1', 'feature2', 'feature3']
+                features=["feature1", "feature2", "feature3"],
             ),
             model=ModelConfig(
-                model_type='LSTM',
+                model_type="LSTM",
                 lstm_units=cls.hidden_units,
                 dropout=0.0,
-                activation='tanh'
+                activation="tanh",
             ),
             training=TrainingConfig(
                 epochs=5,
                 batch_size=cls.batch_size,
                 learning_rate=0.001,
-                optimizer='adam',
-                loss='mse',
-                patience=3
+                optimizer="adam",
+                loss="mse",
+                patience=3,
             ),
-            logging=LoggingConfig(
-                log_dir=Path('logs/test')
-            )
+            logging=LoggingConfig(log_dir=Path("logs/test")),
         )
 
     def setUp(self):
@@ -73,11 +72,13 @@ class TestContinuousRNNTrainer(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.input_dim))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.input_dim)
+        )
         _ = self.model(dummy_input, training=False)
 
         # Create synthetic dataset
@@ -89,11 +90,19 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         n_train = 100
         n_val = 20
 
-        train_x = np.random.randn(n_train, self.sequence_length, self.input_dim).astype(np.float32)
-        train_y = np.random.randn(n_train, self.forecast_horizon, self.output_dim).astype(np.float32)
+        train_x = np.random.randn(n_train, self.sequence_length, self.input_dim).astype(
+            np.float32
+        )
+        train_y = np.random.randn(
+            n_train, self.forecast_horizon, self.output_dim
+        ).astype(np.float32)
 
-        val_x = np.random.randn(n_val, self.sequence_length, self.input_dim).astype(np.float32)
-        val_y = np.random.randn(n_val, self.forecast_horizon, self.output_dim).astype(np.float32)
+        val_x = np.random.randn(n_val, self.sequence_length, self.input_dim).astype(
+            np.float32
+        )
+        val_y = np.random.randn(n_val, self.forecast_horizon, self.output_dim).astype(
+            np.float32
+        )
 
         # Create tf.data.Dataset (NO shuffling for continuous mode)
         train_dataset = tf.data.Dataset.from_tensor_slices((train_x, train_y))
@@ -111,12 +120,14 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         self.assertIsNotNone(trainer.model)
         self.assertTrue(trainer.model.stateful)
         self.assertEqual(trainer.global_step, 0)
-        self.assertEqual(trainer.best_val_loss, float('inf'))
+        self.assertEqual(trainer.best_val_loss, float("inf"))
 
     def test_initialization_fails_without_stateful_model(self):
         """Test trainer raises error for non-stateful models."""
         # Create non-stateful LSTM
-        non_stateful_model = LSTM(self.config, output_dim=self.output_dim, stateful=False)
+        non_stateful_model = LSTM(
+            self.config, output_dim=self.output_dim, stateful=False
+        )
 
         with self.assertRaises(ValueError) as context:
             ContinuousRNNTrainer(non_stateful_model, self.config)
@@ -131,10 +142,10 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         metrics = trainer.train_epoch(self.train_dataset, epoch=1)
 
         # Check metrics are valid
-        self.assertIn('loss', metrics)
-        self.assertIn('mae', metrics)
-        self.assertGreater(metrics['loss'], 0)
-        self.assertGreater(metrics['mae'], 0)
+        self.assertIn("loss", metrics)
+        self.assertIn("mae", metrics)
+        self.assertGreater(metrics["loss"], 0)
+        self.assertGreater(metrics["mae"], 0)
 
     def test_validate_resets_states(self):
         """Test that validation resets states properly."""
@@ -144,9 +155,9 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         val_metrics = trainer.validate(self.val_dataset, epoch=1)
 
         # Check metrics
-        self.assertIn('loss', val_metrics)
-        self.assertIn('mae', val_metrics)
-        self.assertGreater(val_metrics['loss'], 0)
+        self.assertIn("loss", val_metrics)
+        self.assertIn("mae", val_metrics)
+        self.assertGreater(val_metrics["loss"], 0)
 
     def test_full_training_loop(self):
         """Test full training loop runs without errors."""
@@ -156,14 +167,14 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         history = trainer.train(self.train_dataset, self.val_dataset, epochs=3)
 
         # Check history structure
-        self.assertIn('train_loss', history)
-        self.assertIn('train_mae', history)
-        self.assertIn('val_loss', history)
-        self.assertIn('val_mae', history)
+        self.assertIn("train_loss", history)
+        self.assertIn("train_mae", history)
+        self.assertIn("val_loss", history)
+        self.assertIn("val_mae", history)
 
         # Check history lengths
-        self.assertEqual(len(history['train_loss']), 3)
-        self.assertEqual(len(history['val_loss']), 3)
+        self.assertEqual(len(history["train_loss"]), 3)
+        self.assertEqual(len(history["val_loss"]), 3)
 
     def test_early_stopping(self):
         """Test early stopping triggers correctly."""
@@ -175,11 +186,11 @@ class TestContinuousRNNTrainer(unittest.TestCase):
                 epochs=100,  # Set high to test early stopping
                 batch_size=self.batch_size,
                 learning_rate=0.001,
-                optimizer='adam',
-                loss='mse',
-                patience=2
+                optimizer="adam",
+                loss="mse",
+                patience=2,
             ),
-            logging=self.config.logging
+            logging=self.config.logging,
         )
 
         trainer = ContinuousRNNTrainer(self.model, config)
@@ -188,7 +199,7 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         history = trainer.train(self.train_dataset, self.val_dataset)
 
         # Should stop before 100 epochs
-        self.assertLess(len(history['train_loss']), 100)
+        self.assertLess(len(history["train_loss"]), 100)
 
     def test_stateful_gru_model(self):
         """Test trainer works with stateful GRU."""
@@ -197,11 +208,13 @@ class TestContinuousRNNTrainer(unittest.TestCase):
             self.config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.input_dim))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.input_dim)
+        )
         _ = gru_model(dummy_input, training=False)
 
         # Create trainer
@@ -210,7 +223,7 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         # Train one epoch
         metrics = trainer.train_epoch(self.train_dataset, epoch=1)
 
-        self.assertGreater(metrics['loss'], 0)
+        self.assertGreater(metrics["loss"], 0)
 
     def test_stateful_rnn_model(self):
         """Test trainer works with stateful RNN."""
@@ -218,13 +231,13 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         rnn_config = Config(
             data=self.config.data,
             model=ModelConfig(
-                model_type='RNN',
+                model_type="RNN",
                 lstm_units=self.hidden_units,  # RNN uses lstm_units
                 dropout=0.0,
-                activation='tanh'
+                activation="tanh",
             ),
             training=self.config.training,
-            logging=self.config.logging
+            logging=self.config.logging,
         )
 
         # Create stateful RNN
@@ -232,11 +245,13 @@ class TestContinuousRNNTrainer(unittest.TestCase):
             rnn_config,
             output_dim=self.output_dim,
             stateful=True,
-            batch_size=self.batch_size
+            batch_size=self.batch_size,
         )
 
         # Build model
-        dummy_input = tf.random.normal((self.batch_size, self.sequence_length, self.input_dim))
+        dummy_input = tf.random.normal(
+            (self.batch_size, self.sequence_length, self.input_dim)
+        )
         _ = rnn_model(dummy_input, training=False)
 
         # Create trainer
@@ -245,7 +260,7 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         # Train one epoch
         metrics = trainer.train_epoch(self.train_dataset, epoch=1)
 
-        self.assertGreater(metrics['loss'], 0)
+        self.assertGreater(metrics["loss"], 0)
 
     def test_global_step_increments(self):
         """Test that global step increments correctly."""
@@ -267,8 +282,8 @@ class TestContinuousRNNTrainer(unittest.TestCase):
         history = trainer.train(self.train_dataset, self.val_dataset, epochs=2)
 
         # Best val loss should be finite and <= min of history
-        self.assertLess(trainer.best_val_loss, float('inf'))
-        self.assertLessEqual(trainer.best_val_loss, min(history['val_loss']))
+        self.assertLess(trainer.best_val_loss, float("inf"))
+        self.assertLessEqual(trainer.best_val_loss, min(history["val_loss"]))
 
 
 class TestContinuousRNNTrainerEdgeCases(unittest.TestCase):
@@ -278,10 +293,15 @@ class TestContinuousRNNTrainerEdgeCases(unittest.TestCase):
         """Test error when model is not stateful."""
         # Create non-stateful LSTM
         config = Config(
-            data=DataConfig(product='test', forecast_horizon=1, sequence_length=10, features=['f1', 'f2', 'f3']),
-            model=ModelConfig(model_type='LSTM', lstm_units=[16]),
+            data=DataConfig(
+                product="test",
+                forecast_horizon=1,
+                sequence_length=10,
+                features=["f1", "f2", "f3"],
+            ),
+            model=ModelConfig(model_type="LSTM", lstm_units=[16]),
             training=TrainingConfig(),
-            logging=LoggingConfig(log_dir=Path('logs/test'))
+            logging=LoggingConfig(log_dir=Path("logs/test")),
         )
 
         non_stateful_model = LSTM(config, output_dim=1, stateful=False)
@@ -291,7 +311,34 @@ class TestContinuousRNNTrainerEdgeCases(unittest.TestCase):
 
         self.assertIn("stateful", str(context.exception).lower())
 
+    def test_schedule_and_clipping_options_raise(self):
+        """Test the new LR schedule and clipnorm options are refused."""
+        options = [
+            {"lr_warmup_steps": 10},
+            {"lr_decay_steps": 10},
+            {"clipnorm": 1.0},
+        ]
+        for option in options:
+            with self.subTest(**option):
+                config = Config(
+                    data=DataConfig(
+                        product="test",
+                        forecast_horizon=1,
+                        sequence_length=10,
+                        features=["f1", "f2", "f3"],
+                    ),
+                    model=ModelConfig(model_type="LSTM", lstm_units=[16]),
+                    training=TrainingConfig(batch_size=4, **option),
+                    logging=LoggingConfig(log_dir=Path("logs/test")),
+                )
+                model = LSTM(config, output_dim=1, stateful=True, batch_size=4)
 
-if __name__ == '__main__':
+                with self.assertRaises(ValueError) as context:
+                    ContinuousRNNTrainer(model, config)
+
+                self.assertIn("LR schedules", str(context.exception))
+
+
+if __name__ == "__main__":
     # Run tests
     unittest.main(verbosity=2)

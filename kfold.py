@@ -5,12 +5,12 @@ K-Fold Cross-Validation utilities for time-series forecasting.
 Based on Deep-Model-Identification-Toolbox implementation with TensorFlow 2.x migration.
 """
 
-import numpy as np
-import pandas as pd
 import logging
-from typing import Tuple, List, Optional, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 
+import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +55,10 @@ class KFoldSplitter:
             raise ValueError(f"n_folds must be >= 3, got {n_folds}")
 
         if not (0 <= test_idx < n_folds):
-            raise ValueError(f"test_idx must be in [0, {n_folds-1}], got {test_idx}")
+            raise ValueError(f"test_idx must be in [0, {n_folds - 1}], got {test_idx}")
 
         if not (0 <= val_idx < n_folds - 1):
-            raise ValueError(f"val_idx must be in [0, {n_folds-2}], got {val_idx}")
+            raise ValueError(f"val_idx must be in [0, {n_folds - 2}], got {val_idx}")
 
         self.n_folds = n_folds
         self.test_idx = test_idx
@@ -71,8 +71,8 @@ class KFoldSplitter:
     def split_array(
         self,
         data: np.ndarray,
-        train_transform: Optional[Callable[[np.ndarray], np.ndarray]] = None,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        train_transform: Callable[[np.ndarray], np.ndarray] | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Split numpy array into train/val/test using k-fold strategy.
 
@@ -137,7 +137,8 @@ class KFoldSplitter:
             original_train_len = len(train_data)
             train_data = train_transform(train_data)
             logger.info(
-                f"Applied train_transform: {original_train_len} -> {len(train_data)} samples"
+                f"Applied train_transform: {original_train_len} -> {len(train_data)} "
+                "samples"
             )
 
         return train_data, val_data, test_data
@@ -145,8 +146,8 @@ class KFoldSplitter:
     def split_dataframe(
         self,
         df: pd.DataFrame,
-        train_transform: Optional[Callable[[pd.DataFrame], pd.DataFrame]] = None,
-    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        train_transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
+    ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """
         Split pandas DataFrame into train/val/test using k-fold strategy.
 
@@ -224,12 +225,13 @@ class KFoldSplitter:
             original_train_len = len(train_df)
             train_df = train_transform(train_df)
             logger.info(
-                f"Applied train_transform: {original_train_len} -> {len(train_df)} samples"
+                f"Applied train_transform: {original_train_len} -> {len(train_df)} "
+                "samples"
             )
 
         return train_df, val_df, test_df
 
-    def get_all_fold_combinations(self) -> List[Tuple[int, int]]:
+    def get_all_fold_combinations(self) -> list[tuple[int, int]]:
         """
         Get all valid (test_idx, val_idx) combinations for exhaustive k-fold CV.
 
@@ -277,7 +279,7 @@ class KFoldResults:
         val_mae: float,
         test_idx: int,
         val_idx: int,
-        additional_metrics: Optional[dict] = None,
+        additional_metrics: dict | None = None,
     ):
         """
         Add results from a single fold.
@@ -343,13 +345,16 @@ class KFoldResults:
         self.logger.info(f"K-Fold CV Summary ({summary['n_folds']} folds)")
         self.logger.info("=" * 70)
         self.logger.info(
-            f"Test Loss:  {summary['test_loss_mean']:.6f} ± {summary['test_loss_std']:.6f}"
+            f"Test Loss:  {summary['test_loss_mean']:.6f} ± "
+            f"{summary['test_loss_std']:.6f}"
         )
         self.logger.info(
-            f"Test MAE:   {summary['test_mae_mean']:.6f} ± {summary['test_mae_std']:.6f}"
+            f"Test MAE:   {summary['test_mae_mean']:.6f} ± "
+            f"{summary['test_mae_std']:.6f}"
         )
         self.logger.info(
-            f"Val Loss:   {summary['val_loss_mean']:.6f} ± {summary['val_loss_std']:.6f}"
+            f"Val Loss:   {summary['val_loss_mean']:.6f} ± "
+            f"{summary['val_loss_std']:.6f}"
         )
         self.logger.info(
             f"Val MAE:    {summary['val_mae_mean']:.6f} ± {summary['val_mae_std']:.6f}"

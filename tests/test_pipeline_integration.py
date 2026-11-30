@@ -5,22 +5,24 @@ Integration test for complete training pipeline.
 Tests the full flow: Database → DataPipeline → Model → Training
 """
 
-import unittest
-import sys
-from pathlib import Path
-import tempfile
+import logging
 import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import tensorflow as tf
-from config import Config, DataConfig, ModelConfig, TrainingConfig, LoggingConfig
+
+from config import Config, DataConfig, LoggingConfig, ModelConfig, TrainingConfig
 from data_pipeline import TimeSeriesDataPipeline
-from models import MLP, CNN, MHCNN, RNN, LSTM, GRU, Attention
-from trainer import Trainer
 from database.dbmanager import DBManager, get_available_products
-from tests.test_utils import timed_test, print_test_summary, start_test_suite
+from models import CNN, GRU, LSTM, MHCNN, MLP, RNN, Attention
+from tests.test_utils import print_test_summary, start_test_suite, timed_test
+from trainer import Trainer
 
 
 class TestPipelineIntegration(unittest.TestCase):
@@ -55,7 +57,7 @@ class TestPipelineIntegration(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         """Cleanup."""
-        if hasattr(cls, 'db'):
+        if hasattr(cls, "db"):
             cls.db.close_connection()
 
     def setUp(self):
@@ -71,26 +73,26 @@ class TestPipelineIntegration(unittest.TestCase):
                 forecast_horizon=1,
                 train_ratio=0.7,
                 val_ratio=0.2,
-                test_ratio=0.1
+                test_ratio=0.1,
             ),
             model=ModelConfig(
-                model_type='MLP',
+                model_type="MLP",
                 hidden_units=[16, 8],  # Small model for fast testing
-                dropout=0.0
+                dropout=0.0,
             ),
             training=TrainingConfig(
                 batch_size=8,
                 epochs=2,  # Just 2 epochs for testing
                 learning_rate=0.001,
-                patience=10
+                patience=10,
             ),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-                log_frequency=5
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+                log_frequency=5,
+            ),
         )
 
     def tearDown(self):
@@ -144,6 +146,7 @@ class TestPipelineIntegration(unittest.TestCase):
 
         # Create dummy data
         import numpy as np
+
         data = np.random.randn(100, 5)  # 100 timesteps, 5 features
         target_indices = [3]  # Close price index (as list)
 
@@ -151,7 +154,12 @@ class TestPipelineIntegration(unittest.TestCase):
         X, y = pipeline.create_windows(data, target_indices)
 
         # Check shapes
-        expected_num_windows = 100 - self.config.data.sequence_length - self.config.data.forecast_horizon + 1
+        expected_num_windows = (
+            100
+            - self.config.data.sequence_length
+            - self.config.data.forecast_horizon
+            + 1
+        )
         self.assertEqual(X.shape[0], expected_num_windows)
         self.assertEqual(X.shape[1], self.config.data.sequence_length)
         self.assertEqual(X.shape[2], 5)
@@ -202,7 +210,7 @@ class TestPipelineIntegration(unittest.TestCase):
         trainer.train(train_ds, val_ds)
 
         # Verify training happened
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         # Verify checkpoint was created
         self.assertIsNotNone(trainer.checkpoint_manager.latest_checkpoint)
@@ -211,7 +219,6 @@ class TestPipelineIntegration(unittest.TestCase):
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
         self.assertGreater(test_mae, 0)
-
 
     @timed_test
     def test_cnn_end_to_end(self):
@@ -223,18 +230,18 @@ class TestPipelineIntegration(unittest.TestCase):
                 forecast_horizon=1,
             ),
             model=ModelConfig(
-                model_type='CNN',
+                model_type="CNN",
                 conv_filters=[16, 32],  # CNN-specific parameter
                 hidden_units=[16],
-                dropout=0.0
+                dropout=0.0,
             ),
             training=TrainingConfig(batch_size=8, epochs=2),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         pipeline = TimeSeriesDataPipeline(config)
@@ -244,7 +251,7 @@ class TestPipelineIntegration(unittest.TestCase):
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
@@ -259,18 +266,18 @@ class TestPipelineIntegration(unittest.TestCase):
                 forecast_horizon=1,
             ),
             model=ModelConfig(
-                model_type='LSTM',
+                model_type="LSTM",
                 lstm_units=[32, 16],  # LSTM-specific parameter
                 hidden_units=[16],
-                dropout=0.0
+                dropout=0.0,
             ),
             training=TrainingConfig(batch_size=8, epochs=2),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         pipeline = TimeSeriesDataPipeline(config)
@@ -280,7 +287,7 @@ class TestPipelineIntegration(unittest.TestCase):
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
@@ -295,18 +302,18 @@ class TestPipelineIntegration(unittest.TestCase):
                 forecast_horizon=1,
             ),
             model=ModelConfig(
-                model_type='GRU',
+                model_type="GRU",
                 lstm_units=[32, 16],  # GRU uses lstm_units parameter
                 hidden_units=[16],
-                dropout=0.0
+                dropout=0.0,
             ),
             training=TrainingConfig(batch_size=8, epochs=2),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         pipeline = TimeSeriesDataPipeline(config)
@@ -316,7 +323,7 @@ class TestPipelineIntegration(unittest.TestCase):
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
@@ -330,18 +337,14 @@ class TestPipelineIntegration(unittest.TestCase):
                 sequence_length=24,  # Attention needs longer sequences
                 forecast_horizon=1,
             ),
-            model=ModelConfig(
-                model_type='Attention',
-                hidden_units=[16],
-                dropout=0.0
-            ),
+            model=ModelConfig(model_type="Attention", hidden_units=[16], dropout=0.0),
             training=TrainingConfig(batch_size=8, epochs=2),
             logging=LoggingConfig(
-                log_dir=self.temp_path / 'logs',
-                checkpoint_dir=self.temp_path / 'checkpoints',
-                result_dir=self.temp_path / 'results',
-                tensorboard_dir=self.temp_path / 'tensorboard',
-            )
+                log_dir=self.temp_path / "logs",
+                checkpoint_dir=self.temp_path / "checkpoints",
+                result_dir=self.temp_path / "results",
+                tensorboard_dir=self.temp_path / "tensorboard",
+            ),
         )
 
         pipeline = TimeSeriesDataPipeline(config)
@@ -351,7 +354,7 @@ class TestPipelineIntegration(unittest.TestCase):
         trainer = Trainer(model, config)
         trainer.train(train_ds, val_ds)
 
-        self.assertLess(trainer.best_val_loss, float('inf'))
+        self.assertLess(trainer.best_val_loss, float("inf"))
 
         test_loss, test_mae = trainer.validate(test_ds)
         self.assertGreater(test_loss, 0)
@@ -360,13 +363,21 @@ class TestPipelineIntegration(unittest.TestCase):
     def test_all_models_same_data(self):
         """Test all models on the same dataset for comparison."""
         models_to_test = [
-            ('MLP', MLP, {'hidden_units': [16]}),
-            ('CNN', CNN, {'conv_filters': [16, 32], 'hidden_units': [16]}),
-            ('MHCNN', MHCNN, {'conv_filters': [16], 'kernel_sizes': [3, 4, 5, 6], 'hidden_units': [16]}),
-            ('RNN', RNN, {'lstm_units': [32, 16], 'hidden_units': [16]}),
-            ('LSTM', LSTM, {'lstm_units': [32, 16], 'hidden_units': [16]}),
-            ('GRU', GRU, {'lstm_units': [32, 16], 'hidden_units': [16]}),
-            ('Attention', Attention, {'attention_dim': 32, 'hidden_units': [16]}),
+            ("MLP", MLP, {"hidden_units": [16]}),
+            ("CNN", CNN, {"conv_filters": [16, 32], "hidden_units": [16]}),
+            (
+                "MHCNN",
+                MHCNN,
+                {
+                    "conv_filters": [16],
+                    "kernel_sizes": [3, 4, 5, 6],
+                    "hidden_units": [16],
+                },
+            ),
+            ("RNN", RNN, {"lstm_units": [32, 16], "hidden_units": [16]}),
+            ("LSTM", LSTM, {"lstm_units": [32, 16], "hidden_units": [16]}),
+            ("GRU", GRU, {"lstm_units": [32, 16], "hidden_units": [16]}),
+            ("Attention", Attention, {"attention_dim": 32, "hidden_units": [16]}),
         ]
 
         results = {}
@@ -378,18 +389,14 @@ class TestPipelineIntegration(unittest.TestCase):
                     sequence_length=24,
                     forecast_horizon=1,
                 ),
-                model=ModelConfig(
-                    model_type=model_name,
-                    **model_kwargs,
-                    dropout=0.0
-                ),
+                model=ModelConfig(model_type=model_name, **model_kwargs, dropout=0.0),
                 training=TrainingConfig(batch_size=8, epochs=2),
                 logging=LoggingConfig(
-                    log_dir=self.temp_path / f'logs_{model_name}',
-                    checkpoint_dir=self.temp_path / f'checkpoints_{model_name}',
-                    result_dir=self.temp_path / f'results_{model_name}',
-                    tensorboard_dir=self.temp_path / f'tensorboard_{model_name}',
-                )
+                    log_dir=self.temp_path / f"logs_{model_name}",
+                    checkpoint_dir=self.temp_path / f"checkpoints_{model_name}",
+                    result_dir=self.temp_path / f"results_{model_name}",
+                    tensorboard_dir=self.temp_path / f"tensorboard_{model_name}",
+                ),
             )
 
             pipeline = TimeSeriesDataPipeline(config)
@@ -401,28 +408,33 @@ class TestPipelineIntegration(unittest.TestCase):
 
             test_loss, test_mae = trainer.validate(test_ds)
             results[model_name] = {
-                'test_loss': test_loss,
-                'test_mae': test_mae,
-                'best_val_loss': trainer.best_val_loss
+                "test_loss": test_loss,
+                "test_mae": test_mae,
+                "best_val_loss": trainer.best_val_loss,
             }
 
         # Verify all models trained successfully
         for model_name, metrics in results.items():
-            self.assertGreater(metrics['test_loss'], 0, f"{model_name} failed to train")
-            self.assertLess(metrics['best_val_loss'], float('inf'), f"{model_name} did not update val loss")
+            self.assertGreater(metrics["test_loss"], 0, f"{model_name} failed to train")
+            self.assertLess(
+                metrics["best_val_loss"],
+                float("inf"),
+                f"{model_name} did not update val loss",
+            )
 
         print("\n" + "=" * 70)
         print("Model Comparison Results (2 epochs)")
         print("=" * 70)
         for model_name, metrics in results.items():
-            print(f"{model_name:12s} - Val Loss: {metrics['best_val_loss']:.4f}, "
-                  f"Test Loss: {metrics['test_loss']:.4f}, Test MAE: {metrics['test_mae']:.4f}")
+            print(
+                f"{model_name:12s} - Val Loss: {metrics['best_val_loss']:.4f}, "
+                f"Test Loss: {metrics['test_loss']:.4f}, Test MAE: "
+                f"{metrics['test_mae']:.4f}"
+            )
         print("=" * 70)
 
 
-import logging
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     print("=" * 70)
     print("Pipeline Integration Tests")
     print("=" * 70)

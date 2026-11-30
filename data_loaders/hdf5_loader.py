@@ -18,11 +18,11 @@ Example boat data:
     - Total: 1 (timestamp) + 1 (continuity) + 6 (states) + 2 (commands) = 10 columns
 """
 
+from pathlib import Path
+
 import h5py
 import numpy as np
-import logging
-from pathlib import Path
-from typing import Union, List, Optional
+
 from data_loaders.base_loader import BaseDataLoader, DataLoaderConfig
 
 
@@ -40,10 +40,10 @@ class HDF5Loader(BaseDataLoader):
     def __init__(
         self,
         config: DataLoaderConfig,
-        hdf5_key: str = 'train_X',
-        feature_names: Optional[List[str]] = None,
+        hdf5_key: str = "train_X",
+        feature_names: list[str] | None = None,
         has_timestamp: bool = True,
-        has_continuity: bool = True
+        has_continuity: bool = True,
     ):
         """
         Initialize HDF5 loader.
@@ -53,7 +53,8 @@ class HDF5Loader(BaseDataLoader):
             hdf5_key: Key for data in HDF5 file (default: 'train_X')
             feature_names: List of feature names (excluding timestamp/continuity)
             has_timestamp: Whether data has timestamp column (first column)
-            has_continuity: Whether data has continuity bit (second column after timestamp)
+            has_continuity: Whether data has continuity bit (second column after
+            timestamp)
         """
         super().__init__(config)
 
@@ -66,7 +67,7 @@ class HDF5Loader(BaseDataLoader):
         self.num_state_features = None
         self.num_command_features = None
 
-    def _load_raw_data(self, data_path: Union[str, Path]) -> np.ndarray:
+    def _load_raw_data(self, data_path: str | Path) -> np.ndarray:
         """
         Load data from HDF5 file(s).
 
@@ -93,7 +94,7 @@ class HDF5Loader(BaseDataLoader):
         """Load single HDF5 file."""
         self.logger.debug(f"Loading HDF5 file: {file_path}")
 
-        with h5py.File(file_path, 'r') as f:
+        with h5py.File(file_path, "r") as f:
             if self.hdf5_key not in f:
                 available_keys = list(f.keys())
                 raise KeyError(
@@ -109,7 +110,7 @@ class HDF5Loader(BaseDataLoader):
     def _load_hdf5_directory(self, dir_path: Path) -> np.ndarray:
         """Load and concatenate all HDF5 files in directory."""
         # Find all HDF5 files
-        h5_files = sorted(list(dir_path.glob('*.h5')) + list(dir_path.glob('*.hdf5')))
+        h5_files = sorted(list(dir_path.glob("*.h5")) + list(dir_path.glob("*.hdf5")))
 
         if not h5_files:
             raise FileNotFoundError(f"No HDF5 files found in {dir_path}")
@@ -123,7 +124,9 @@ class HDF5Loader(BaseDataLoader):
             data_arrays.append(data)
 
         concatenated = np.concatenate(data_arrays, axis=0)
-        self.logger.info(f"Concatenated {len(h5_files)} files: total {len(concatenated)} samples")
+        self.logger.info(
+            f"Concatenated {len(h5_files)} files: total {len(concatenated)} samples"
+        )
 
         return concatenated
 
@@ -165,7 +168,7 @@ class HDF5Loader(BaseDataLoader):
 
         return data
 
-    def _get_feature_names(self) -> List[str]:
+    def _get_feature_names(self) -> list[str]:
         """
         Get feature names.
 
@@ -176,13 +179,10 @@ class HDF5Loader(BaseDataLoader):
             return self.feature_names
 
         # Auto-generate feature names if not provided
-        if self.train_x is not None:
-            num_features = self.train_x.shape[-1]
-        else:
-            # Estimate from data shape
-            num_features = 10  # Default fallback
+        # Estimate from data shape, falling back to 10
+        num_features = self.train_x.shape[-1] if self.train_x is not None else 10
 
-        return [f'feature_{i}' for i in range(num_features)]
+        return [f"feature_{i}" for i in range(num_features)]
 
 
 class BoatDataLoader(HDF5Loader):
@@ -203,7 +203,7 @@ class BoatDataLoader(HDF5Loader):
         self,
         config: DataLoaderConfig,
         num_command_features: int = 0,
-        predict_all_states: bool = False
+        predict_all_states: bool = False,
     ):
         """
         Initialize boat data loader.
@@ -217,23 +217,23 @@ class BoatDataLoader(HDF5Loader):
         # Define boat-specific feature names
         if num_command_features == 0:
             # States only: [vx, vy, vz, x, y, z]
-            feature_names = ['vx', 'vy', 'vz', 'x', 'y', 'z']
+            feature_names = ["vx", "vy", "vz", "x", "y", "z"]
         elif num_command_features == 2:
             # States + commands: [vx, vy, vz, x, y, z, thrust, rudder]
-            feature_names = ['vx', 'vy', 'vz', 'x', 'y', 'z', 'thrust', 'rudder']
+            feature_names = ["vx", "vy", "vz", "x", "y", "z", "thrust", "rudder"]
         else:
             # Generic names
             num_states = 6
-            feature_names = [f'state_{i}' for i in range(num_states)]
-            feature_names += [f'cmd_{i}' for i in range(num_command_features)]
+            feature_names = [f"state_{i}" for i in range(num_states)]
+            feature_names += [f"cmd_{i}" for i in range(num_command_features)]
 
         # Set output features
         if predict_all_states:
             # Predict all states (no commands)
-            output_features = ['vx', 'vy', 'vz', 'x', 'y', 'z']
+            output_features = ["vx", "vy", "vz", "x", "y", "z"]
         else:
             # Predict only velocities (common for dynamics modeling)
-            output_features = ['vx', 'vy', 'vz']
+            output_features = ["vx", "vy", "vz"]
 
         # Update config with feature names
         config.input_features = feature_names
@@ -241,10 +241,10 @@ class BoatDataLoader(HDF5Loader):
 
         super().__init__(
             config=config,
-            hdf5_key='train_X',
+            hdf5_key="train_X",
             feature_names=feature_names,
             has_timestamp=True,
-            has_continuity=True
+            has_continuity=True,
         )
 
         self.num_command_features = num_command_features
@@ -260,7 +260,7 @@ class BoatDataLoader(HDF5Loader):
 
 # Convenience function
 def load_boat_data(
-    data_path: Union[str, Path],
+    data_path: str | Path,
     sequence_length: int = 10,
     forecast_horizon: int = 1,
     trajectory_length: int = 20,
@@ -268,7 +268,7 @@ def load_boat_data(
     predict_all_states: bool = False,
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
-    normalize: bool = True
+    normalize: bool = True,
 ) -> dict:
     """
     Convenience function to load boat data with sensible defaults.
@@ -295,13 +295,13 @@ def load_boat_data(
         val_ratio=val_ratio,
         test_ratio=1.0 - train_ratio - val_ratio,
         normalize=normalize,
-        normalization_method='zscore'
+        normalization_method="zscore",
     )
 
     loader = BoatDataLoader(
         config=config,
         num_command_features=num_command_features,
-        predict_all_states=predict_all_states
+        predict_all_states=predict_all_states,
     )
 
     return loader.load_and_prepare(data_path)
