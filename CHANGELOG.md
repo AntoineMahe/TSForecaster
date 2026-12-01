@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-01
+
 ### Fixed
 - **`reproduce.py` (JINT) reused checkpoints across folds.** All folds of
   one process shared the checkpoint directory of a given scheme and seed,
@@ -228,7 +230,8 @@ correctly implements the paper's GRAD method and PER protocol.
 
 ---
 
-[Unreleased]: https://github.com/AntoineMahe/TSForecaster/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/AntoineMahe/TSForecaster/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.3.1
 [0.3.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.3.0
 [0.2.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.1.0
