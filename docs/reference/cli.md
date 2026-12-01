@@ -110,6 +110,8 @@ python3 train.py [OPTIONS]
 #### Output Configuration
 ```bash
 --experiment-name NAME      # Custom experiment name
+--resume                    # Continue an existing run of this experiment name
+                            # (default: error if its checkpoint exists)
 --results-dir PATH          # Results directory (default: results)
 --checkpoint-dir PATH       # Checkpoint directory (default: checkpoints)
 --log-level LEVEL           # Logging level: DEBUG, INFO, WARNING, ERROR

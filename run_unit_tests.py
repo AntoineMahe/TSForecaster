@@ -109,6 +109,8 @@ UNIT_TEST_FILES = [
     "tests/test_config_save.py",
     "tests/test_visualization.py",
     "tests/test_enhanced_checkpointing.py",
+    "tests/test_trainer_resume_guard.py",  # opt-in resume
+    "tests/test_jint_reproduce_folds.py",  # per-fold checkpoint dirs
     "tests/test_power_monitoring.py",
     # GPU tests (gracefully skips if no GPU available)
     "tests/test_models_gpu.py",

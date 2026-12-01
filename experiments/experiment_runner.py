@@ -775,8 +775,12 @@ class ExperimentRunner:
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
         result_dir.mkdir(parents=True, exist_ok=True)
 
+        # --resume continues interrupted experiments from their checkpoints.
         logging_config = LoggingConfig(
-            log_dir=log_dir, checkpoint_dir=checkpoint_dir, result_dir=result_dir
+            log_dir=log_dir,
+            checkpoint_dir=checkpoint_dir,
+            result_dir=result_dir,
+            resume=self.resume,
         )
 
         return Config(

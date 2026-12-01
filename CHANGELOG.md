@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`reproduce.py` (JINT) reused checkpoints across folds.** All folds of
+  one process shared the checkpoint directory of a given scheme and seed,
+  so fold k started from the model of the earlier folds, trained or
+  selected on files that are fold k's test files (uniform runs on folds
+  2-5 did no training at all).
+  Each run (fold, grid-search combination) now has its own checkpoint
+  tree. The v5 numbers for folds 2-5 are affected; corrected numbers
+  will follow. `train_kfold.py` had the same flaw and now uses one
+  experiment name per fold.
+
+### Changed
+- **The Trainer no longer resumes silently.** It raises `RuntimeError` when
+  `checkpoint_dir/experiment_name` already holds a checkpoint, unless
+  `logging.resume=True` (CLI: `--resume`) is set. `experiment_runner.py
+  --resume` sets it for the experiments it continues.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
