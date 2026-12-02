@@ -1,4 +1,31 @@
-# JINT paper reproduction: v5 5-fold report (timestamp fix)
+# JINT paper reproduction: v6 5-fold report (clean folds)
+
+## Erratum (2026-12-01): v5 folds 2-5 started from earlier folds' models
+
+`reproduce.py` runs all folds in one process, and every run of a given
+scheme and seed used the same checkpoint directory
+(`workdir/{scheme}_s{seed}`). The Trainer silently restored the latest
+checkpoint it found there, so fold k did not start from scratch: it
+continued the model trained on the earlier folds, whose training files
+include fold k's test files. Uniform runs on folds 2-5 did no training
+at all (1 s each in v5, 17-22 s in v6); PER and GRAD kept training on
+top of the earlier folds, which inflated their gains more and more from
+fold 2 to fold 5.
+
+Each run now has its own checkpoint tree, and the Trainer refuses to
+start in a directory that already holds a checkpoint unless
+`logging.resume=True` (`--resume`) is set (regression tests in
+`tests/test_jint_reproduce_folds.py` and
+`tests/test_trainer_resume_guard.py`). The full 5-fold × 5-seed run was
+repeated with the same hyperparameters (v6). The v5 tables are kept
+below, under "Superseded v5 results", for reference. The v3 numbers
+(0.2.0) came from the same harness and are very likely affected the same
+way; they were not rerun.
+
+**Effect:** uniform barely moves (0.0937 → 0.0950). The gains shrink:
+PER from −13.8% to −9.9%, GRAD from −13.5% to −5.9% (single-step).
+Both still beat uniform on every fold; PER on 25/25 paired runs, GRAD
+on 24/25.
 
 ## Erratum (2026-11-05): v3 numbers measured the wrong targets
 
@@ -17,26 +44,64 @@ repeated with the same hyperparameters. The v3 tables are kept below,
 under "Superseded v3 results", for reference.
 
 **Effect:** absolute RMSE rises by about 20% (the easy target is gone).
-The relative claim holds: PER and GRAD beat uniform on 25/25 paired
-(seed, fold) runs, for both single-step and multi-step RMSE.
+The relative claim held in v5: PER and GRAD beat uniform on 25/25
+paired (seed, fold) runs, for both single-step and multi-step RMSE.
+(v5 itself was later found to leak across folds; see the erratum
+above.)
 
-## TL;DR: paper claim reproduced (v5, corrected targets)
+## TL;DR: PER reproduced at the paper's lower end, GRAD short (v6)
 
 5-fold cross-validation × 5 seeds × 3 schemes (75 runs) on the
-simulated Heron USV dataset. Targets: `v_lin, v_lat, v_rot`. RMSE in
-train-normalised units; "vs uniform" is the ratio of means.
+simulated Heron USV dataset, every run from scratch. Targets:
+`v_lin, v_lat, v_rot`. RMSE in train-normalised units; "vs uniform" is
+the ratio of means.
 
 | Scheme | single-step RMSE (n=25) | vs uniform | multi-step RMSE (n=25) | vs uniform | Paper claim (single-step) |
 |---|---:|---:|---:|---:|---:|
-| uniform | 0.0937 ± 0.0038 | — | 0.1703 ± 0.0028 | — | 0.066 ± 0.014 (random) / 0.082 ± 0.003 (unbalanced) |
-| **PER warm-start** (α=β=0.7) | **0.0807 ± 0.0039** | **−13.8%** | **0.1508 ± 0.0061** | **−11.5%** | −9% (random) to −17% (unbalanced) |
-| **GRAD** (sbs=512) | **0.0810 ± 0.0044** | **−13.5%** | **0.1556 ± 0.0060** | **−8.6%** | −21% (random) to −15% (unbalanced) |
+| uniform | 0.0950 ± 0.0049 | — | 0.1703 ± 0.0025 | — | 0.066 ± 0.014 (random) / 0.082 ± 0.003 (unbalanced) |
+| **PER warm-start** (α=β=0.7) | **0.0856 ± 0.0032** | **−9.9%** | **0.1601 ± 0.0019** | **−6.0%** | −9% (random) to −17% (unbalanced) |
+| **GRAD** (sbs=512) | **0.0894 ± 0.0034** | **−5.9%** | **0.1653 ± 0.0015** | **−2.9%** | −21% (random) to −15% (unbalanced) |
 
-PER lands in the paper's range; GRAD is about 1.5 points short of the
-paper's lower bound, as in v3. PER and GRAD are now tied on single-step
-RMSE; PER is ahead on multi-step. Absolute levels (uniform 0.094, PER
-0.081) are close to the paper's "unbalanced" column (0.082, 0.068),
-with a similar gap between schemes.
+PER beats uniform on 25/25 paired (seed, fold) runs and GRAD on 24/25,
+for both single-step and multi-step RMSE. PER lands at the lower end of
+the paper's range (−9% on its random split). GRAD's gain is real but
+well short of the paper's −15% to −21%. Unlike v5, the gains are about
+the same on every fold.
+
+### Per-fold breakdown (v6, single-step RMSE, mean over 5 seeds)
+
+| fold | uniform | PER warm | Δ PER | GRAD | Δ GRAD |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0908 | 0.0827 | −8.9% | 0.0854 | −6.0% |
+| 2 | 0.0989 | 0.0895 | −9.5% | 0.0938 | −5.1% |
+| 3 | 0.0951 | 0.0863 | −9.3% | 0.0905 | −4.9% |
+| 4 | 0.0918 | 0.0834 | −9.2% | 0.0870 | −5.2% |
+| 5 | 0.0985 | 0.0861 | −12.6% | 0.0905 | −8.1% |
+| **mean** | **0.0950** | **0.0856** | **−9.9%** | **0.0894** | **−5.9%** |
+
+Mean step-1 MSE per target (normalised), all folds and seeds:
+
+| Scheme | v_lin | v_lat | v_rot |
+|---|---:|---:|---:|
+| uniform | 0.0042 | 0.0124 | 0.0106 |
+| PER | 0.0027 | 0.0103 | 0.0090 |
+| GRAD | 0.0034 | 0.0110 | 0.0096 |
+
+Fold 1 matches v5 (it was the only fold that started from scratch
+there): uniform 0.0899 → 0.0908, PER 0.0800 → 0.0827, GRAD 0.0855 →
+0.0854, within seed noise.
+
+## Superseded v5 results (folds 2-5 leaked across folds)
+
+Same targets and hyperparameters as v6, but folds 2-5 started from the
+earlier folds' models (see the erratum above). Raw runs in
+`comparison_v5_fold_leak.json`.
+
+| Scheme | single-step RMSE (n=25) | vs uniform | multi-step RMSE (n=25) | vs uniform |
+|---|---:|---:|---:|---:|
+| uniform | 0.0937 ± 0.0038 | — | 0.1703 ± 0.0028 | — |
+| PER warm-start (α=β=0.7) | 0.0807 ± 0.0039 | −13.8% | 0.1508 ± 0.0061 | −11.5% |
+| GRAD (sbs=512) | 0.0810 ± 0.0044 | −13.5% | 0.1556 ± 0.0060 | −8.6% |
 
 ### Per-fold breakdown (v5, single-step RMSE, mean over 5 seeds)
 
@@ -57,8 +122,9 @@ Mean step-1 MSE per target (normalised), all folds and seeds:
 | PER | 0.0020 | 0.0096 | 0.0080 |
 | GRAD | 0.0021 | 0.0096 | 0.0080 |
 
-Fold 1 is still the weakest fold for GRAD, folds 4–5 the strongest,
-as in v3.
+In v5 (and v3) fold 1 was the weakest fold for GRAD and folds 4–5 the
+strongest. That trend was the leak: each later fold started from a
+model that had already trained on more folds. It is gone in v6.
 
 ## Superseded v3 results (timestamp bug, targets `[t, v_lin, v_lat]`)
 
@@ -127,8 +193,9 @@ Cumulative across the JINT reproduction:
 | Hardcoded OOM-prevention knobs | `ecb21ff` hygiene | Configurable via TrainingConfig |
 | Visualization correctness (PIT div-by-zero, mislabeled CI bands, denormalize indices, etc.) | `ad23d91` Pass 3 | Publication figures truthful |
 | Timestamp column kept as input and selected as target 0 | `2e2f073` (v5) | Targets are now `v_lin, v_lat, v_rot`; RMSE +20%, relative claim unchanged |
+| Folds 2-5 restored the earlier folds' checkpoint (shared checkpoint dir, silent resume) | v6 | Every run from scratch; PER −13.8% → −9.9%, GRAD −13.5% → −5.9% |
 
-## Setup recap (v5 / 5-fold; same as v3 apart from the timestamp fix)
+## Setup recap (v6 / 5-fold; same as v5 apart from the checkpoint fix)
 
 - Data: 67 `simu_heron_walk_*.bag.h5` files in `boat_simu/`, pooled,
   5-fold split BY FILE. The timestamp column is dropped on read, so
@@ -147,8 +214,11 @@ Cumulative across the JINT reproduction:
 
 ## Files
 
-- `experiments/paper_reproduction_jint/comparison.json` — v5, 75 runs
-  (5×5 uniform + 5×5 warm PER + 5×5 GRAD), corrected targets
+- `experiments/paper_reproduction_jint/comparison.json` — v6, 75 runs
+  (5×5 uniform + 5×5 warm PER + 5×5 GRAD), corrected targets, every
+  run from scratch
+- `experiments/paper_reproduction_jint/comparison_v5_fold_leak.json` —
+  v5, 75 runs, superseded (folds 2-5 leaked across folds)
 - `experiments/paper_reproduction_jint/comparison_v3_timestamp_bug.json`
   — v3, 80 runs (adds 5 cold PER), superseded (timestamp bug)
 - `results/paper_reproduction_jint/comparison_v3_5fold.json` — local
@@ -164,10 +234,12 @@ Cumulative across the JINT reproduction:
 
 ## Open follow-ups (not blocking publication)
 
-1. **GRAD upper-end magnitude.** Folds 4-5 hit -20%, fold 2 only -4%.
-   Reconstructing the paper's fully-random vs unbalanced split
-   (filesystem metadata not preserved) might consistently put us at
-   the -20% end. Reads as fold-luck currently.
+1. **GRAD magnitude.** v6 gives −5% to −8% on every fold, against the
+   paper's −15% to −21%. (The −20% that v5 showed on folds 4-5 was the
+   fold leak.) The paper's exact random and unbalanced splits are not
+   preserved (no filesystem metadata), so the gap may come from the
+   split, from the GRAD settings (only sbs=512 tried), or from the
+   implementation.
 2. **(α, β) grid for PER** — `--grid-search per` (~13h for 81 cells × 5
    seeds × 1 fold). v3 default α=β=0.7 reproduces paper's range; grid
    would confirm it's actually optimal.
@@ -184,7 +256,7 @@ Cumulative across the JINT reproduction:
 # .env: EXTERNAL_DATA_PATH=/home/nol/Data/Workspace/archive/thesis/rss_boat_paper/rss-kingfisher-drone/data
 docker compose down && docker compose up -d
 
-# v5 5-fold (this report):
+# v6 5-fold (this report):
 docker compose exec tsforecastertraining python3 \
     experiments/paper_reproduction_jint/reproduce.py \
     --schemes uniform per grad --seeds 1 2 3 4 5 \

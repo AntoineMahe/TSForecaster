@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-01
+
+### Fixed
+- **`reproduce.py` (JINT) reused checkpoints across folds.** All folds of
+  one process shared the checkpoint directory of a given scheme and seed,
+  so fold k started from the model of the earlier folds, trained or
+  selected on files that are fold k's test files (uniform runs on folds
+  2-5 did no training at all).
+  Each run (fold, grid-search combination) now has its own checkpoint
+  tree. `train_kfold.py` had the same flaw and now uses one experiment
+  name per fold.
+
+### Changed
+- **Erratum for the 0.3.0 JINT reproduction numbers.** The timestamp
+  fix in 0.3.0 stands, but its corrected numbers came from the leaky
+  harness above. Rerun with every run from scratch (5 folds × 5 seeds),
+  single-step RMSE: uniform 0.0950, PER warm-start 0.0856 (−9.9%),
+  GRAD 0.0894 (−5.9%), previously reported as −13.8% and −13.5%. PER
+  beats uniform on 25/25 paired runs, GRAD on 24/25. The 0.2.0 numbers
+  came from the same harness and are very likely affected too; they
+  were not rerun. Raw v5 runs kept as `comparison_v5_fold_leak.json`;
+  details in `experiments/paper_reproduction_jint/REPORT.md`.
+- **The Trainer no longer resumes silently.** It raises `RuntimeError` when
+  `checkpoint_dir/experiment_name` already holds a checkpoint, unless
+  `logging.resume=True` (CLI: `--resume`) is set. `experiment_runner.py
+  --resume` sets it for the experiments it continues.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
@@ -203,7 +230,8 @@ correctly implements the paper's GRAD method and PER protocol.
 
 ---
 
-[Unreleased]: https://github.com/AntoineMahe/TSForecaster/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/AntoineMahe/TSForecaster/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.3.1
 [0.3.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.3.0
 [0.2.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AntoineMahe/TSForecaster/releases/tag/v0.1.0

@@ -249,6 +249,9 @@ class LoggingConfig:
     )
     log_frequency: int = 10  # Log every N batches
     save_best_only: bool = True
+    # Continue from an existing checkpoint in checkpoint_dir/experiment_name.
+    # When False, the Trainer raises if that directory already holds one.
+    resume: bool = False
 
 
 @dataclass
@@ -804,6 +807,11 @@ def parse_args() -> Config:
     )
     log_group.add_argument("--result-dir", type=Path, default=_PROJECT_ROOT / "results")
     log_group.add_argument("--experiment-name", type=str)
+    log_group.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue from an existing checkpoint of the same experiment name",
+    )
     log_group.add_argument("--log-frequency", type=int, default=10)
 
     # Misc arguments
@@ -884,6 +892,7 @@ def parse_args() -> Config:
             checkpoint_dir=args.checkpoint_dir,
             result_dir=args.result_dir,
             log_frequency=args.log_frequency,
+            resume=args.resume,
         ),
         experiment_name=args.experiment_name,
         seed=args.seed,

@@ -14,6 +14,7 @@ Example usage:
     --run-all-folds
 """
 
+import copy
 import logging
 import sys
 
@@ -140,6 +141,11 @@ def train_single_fold(
     logger = setup_logging(config, fold_number)
 
     logger.info(f"Fold {fold_number}: test_idx={test_idx}, val_idx={val_idx}")
+
+    # Each fold needs its own checkpoint directory: a shared one would start
+    # fold k from the weights of fold k-1 (trained on fold k's test data).
+    config = copy.deepcopy(config)
+    config.experiment_name = f"{config.experiment_name}_fold{fold_number}"
 
     # Set random seeds for reproducibility
     tf.random.set_seed(config.seed + fold_number)  # Different seed per fold

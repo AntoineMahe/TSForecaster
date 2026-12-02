@@ -21,6 +21,7 @@ Usage:
     python3 examples/train_with_per.py --product btc_eur_5m --model MLP
 """
 
+import copy
 import logging
 import sys
 from pathlib import Path
@@ -137,7 +138,10 @@ def main():
     # Compare with standard training (optional)
     logger.info("\n[Optional] Running standard training for comparison...")
     model_std = MLP(config, output_dim=config.data.get_num_outputs())
-    trainer_std = PERTrainer(model_std, config, use_per=False)
+    # Own experiment name: the PER run already wrote checkpoints to config's.
+    config_std = copy.deepcopy(config)
+    config_std.experiment_name = f"{config.experiment_name}_std"
+    trainer_std = PERTrainer(model_std, config_std, use_per=False)
     trainer_std.train(train_ds, val_ds)
     test_loss_std, test_mae_std = trainer_std.validate(test_ds)
 

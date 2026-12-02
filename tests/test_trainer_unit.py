@@ -377,6 +377,7 @@ class TestTrainerCheckpointing(unittest.TestCase):
 
         # Create new model with same config
         model2 = MLP(self.config, output_dim=self.config.data.get_num_outputs())
+        self.config.logging.resume = True  # same run, continued
         trainer2 = Trainer(model2, self.config)
 
         # Restore checkpoint
