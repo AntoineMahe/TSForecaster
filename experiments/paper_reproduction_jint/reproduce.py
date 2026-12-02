@@ -697,7 +697,9 @@ def main() -> int:
             entry = _train_one(
                 scheme=c["scheme"],
                 seed=c["seed"],
-                workdir=workdir,
+                # One checkpoint tree per run: runs that differ only by fold
+                # or by grid-search hyperparameters must never share one.
+                workdir=workdir / f"run{i:04d}",
                 data_dir=data_dir,
                 iterations=args.iterations,
                 sequence_length=args.sequence_length,

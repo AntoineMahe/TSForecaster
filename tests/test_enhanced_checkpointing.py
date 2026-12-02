@@ -227,6 +227,7 @@ class TestEnhancedCheckpointing(unittest.TestCase):
             )
         )
 
+        config.logging.resume = True  # restart of the same run
         trainer2 = Trainer(model2, config)
 
         # Verify state was restored
@@ -342,6 +343,7 @@ class TestEnhancedCheckpointing(unittest.TestCase):
             )
         )
 
+        config.logging.resume = True  # restart of the same run
         Trainer(model2, config)
 
         # Generate same random numbers - should match if state was restored
@@ -423,6 +425,7 @@ class TestEnhancedCheckpointing(unittest.TestCase):
             )
         )
 
+        config.logging.resume = True  # restart of the same run
         trainer2 = Trainer(model2, config)
 
         # Verify resumption

@@ -345,6 +345,14 @@ class Trainer:
         best_weights_dir.mkdir(parents=True, exist_ok=True)
         best_weights_path = best_weights_dir / "best_model"
 
+        has_best = (best_weights_dir / "best_model.index").exists()
+        if (manager.latest_checkpoint or has_best) and not self.config.logging.resume:
+            raise RuntimeError(
+                f"Checkpoint directory {checkpoint_dir} already contains a "
+                "checkpoint. Use a fresh experiment_name/checkpoint_dir, or set "
+                "logging.resume=True (--resume) to continue that run."
+            )
+
         # Check for existing best weights (resume support)
         if (best_weights_dir / "best_model.index").exists():
             self.best_model_weights_path = str(best_weights_path)

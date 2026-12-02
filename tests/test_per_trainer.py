@@ -5,6 +5,7 @@ Integration tests for PER Trainer.
 Tests the integration of Prioritized Experience Replay with the training pipeline.
 """
 
+import copy
 import logging
 import shutil
 import sys
@@ -258,7 +259,10 @@ class TestPERTrainer(unittest.TestCase):
 
         # Test 2: PER training
         model_per = MLP(self.config, output_dim=self.config.data.get_num_outputs())
-        trainer_per = PERTrainer(model_per, self.config, use_per=True)
+        # Independent run: its own experiment name, hence its own checkpoints.
+        config_per = copy.deepcopy(self.config)
+        config_per.experiment_name = f"{self.config.experiment_name}_per"
+        trainer_per = PERTrainer(model_per, config_per, use_per=True)
 
         per_buffer = PrioritizedReplayBuffer(capacity=200, alpha=0.6, beta=0.4)
         trainer_per.populate_per_buffer_from_dataset(
